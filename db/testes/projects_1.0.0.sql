@@ -504,6 +504,12 @@ begin
   perform ok(avisos(47, 'atividade_atribuida') = m + 1, 'um aviso só para quem é responsável por duas');
   perform ok((select pessoas from atividades where id = (r->'ids'->>'3')::uuid) @> '{60,61}'
              and not (select pessoas from atividades where id = (r->'ids'->>'3')::uuid) @> '{47}', 'quem é alocado entra no cartão; o responsável não se repete');
+  r := pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', jsonb_build_array(
+    jsonb_build_object('chave', 'r', 'titulo', 'Revisão do laudo', 'status', 'revisao', 'progresso', 80),
+    jsonb_build_object('chave', 's', 'titulo', 'Coleta', 'status', 'backlog', 'progresso', 30))));
+  perform ok((select status from atividades where id = (r->'ids'->>'r')::uuid) = 'revisao'
+             and (select status from atividades where id = (r->'ids'->>'s')::uuid) = 'fazendo',
+             'o status do arquivo vale quando combina com o progresso');
   n := (select count(*) from atividades);
   r := pj_importar(jsonb_build_object('plano_id', v_pl,
     'itens', jsonb_build_array(jsonb_build_object('chave', 'a', 'titulo', 'A'), jsonb_build_object('chave', 'b', 'titulo', 'B')),

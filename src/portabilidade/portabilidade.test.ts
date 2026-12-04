@@ -4,7 +4,7 @@ import { cronogramaDeCsv, csvDoCronograma, lerCsv, lerData, lerDuracao, lerPrede
 import { dobrar, escreverIcal } from './ical';
 import { formatoDe, lerArquivo } from './index';
 import { escreverJson, lerJson } from './json';
-import { associarRecurso, ordenarPaiAntes, paraImportar, prioridadeDeMsp } from './modelo';
+import { associarRecurso, ordenarPaiAntes, paraImportar, prioridadeDeMsp, vazio } from './modelo';
 import { escreverMspdi, horasDeIso, lerMspdi } from './mspdi';
 
 /* Um MSPDI como o MS Project grava (resumido): tarefa de projeto UID 0,
@@ -202,7 +202,8 @@ describe('JSON e iCal', () => {
     const { cronograma, plano } = lerJson(txt);
     expect(plano).toEqual({ codigo: 'AMP' });
     expect(cronograma.tarefas).toEqual(c.tarefas.map(t => ({ ...t, codigo: null, status: null, etiquetas: [],
-      descricao: t.descricao ?? null, estimativa_h: t.estimativa_h ?? null })));
+      descricao: t.descricao ?? null, estimativa_h: t.estimativa_h ?? null, responsavel: null })));
+    expect(lerJson('{"tarefas":[{"chave":"a","titulo":"A","responsavel":11}]}').cronograma.tarefas[0].responsavel).toBe(11);
     expect(cronograma.relacoes).toEqual(c.relacoes);
     expect(() => lerJson('{')).toThrow(/JSON válido/);
     expect(() => lerJson('{"formato":"outro"}')).toThrow(/desconhecido/);
@@ -245,6 +246,23 @@ describe('para o banco', () => {
     expect(associarRecurso({ chave: 'x', nome: 'Ninguém' }, pessoas)).toBeNull();
     expect(ordenarPaiAntes([{ chave: 'b', pai: 'a', titulo: 'b', tipo: 'tarefa' }, { chave: 'a', titulo: 'a', tipo: 'fase' }]).map(t => t.chave))
       .toEqual(['a', 'b']);
+  });
+
+  it('a associação da prévia manda, e o responsável do JSON passa por ela', () => {
+    const c = vazio();
+    c.tarefas = [
+      { chave: 'a', titulo: 'A', tipo: 'tarefa', responsavel: 11 },
+      { chave: 'b', titulo: 'B', tipo: 'tarefa', responsavel: 42 },
+      { chave: 'c', titulo: 'C', tipo: 'tarefa', responsavel: 99 },
+    ];
+    c.recursos = [{ chave: 'r11', nome: 'Bruno Tavares', registro: 11 }, { chave: 'r42', nome: 'Hugo Reis', registro: 42 }];
+    c.alocacoes = [{ item: 'a', recurso: 'r42', unidades: 0.5 }];
+    // na prévia, o 11 do arquivo virou a pessoa 7 e o 42 ficou sem associação
+    const escolha = new Map<string, number | null>([['r11', 7], ['r42', null]]);
+    const p = paraImportar(c, 'plano-1', r => escolha.get(r.chave) ?? null);
+    // o 99 não está entre os recursos do arquivo: não vira responsável sem passar pela prévia
+    expect(p.itens.map(i => i.responsavel)).toEqual([7, null, null]);
+    expect(p.alocacoes).toEqual([]);
   });
 
   it('descobre o formato pelo nome e pelo conteúdo', () => {

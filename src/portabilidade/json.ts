@@ -79,6 +79,7 @@ export function lerJson(texto: string): { cronograma: CronogramaPortavel; plano:
       etiquetas: Array.isArray(t0.etiquetas) ? t0.etiquetas.map(String).slice(0, 12) : [],
       eap: str(t0.eap),
       codigo: str(t0.codigo),
+      responsavel: num(t0.responsavel),
     };
     c.tarefas.push(t);
   }

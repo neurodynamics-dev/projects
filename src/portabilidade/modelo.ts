@@ -107,15 +107,24 @@ export function prioridadeParaMsp(p: Prioridade | null | undefined): number {
 
 /**
  * A carga para pj_importar: as tarefas já em ordem de pai antes do filho,
- * os recursos trocados pelo registro do SOMA (quem não foi associado fica
- * de fora) e o status a partir do progresso.
+ * os recursos trocados pela pessoa do SOMA que registroDe escolhe (a
+ * associação da prévia; quem ficou sem pessoa fica de fora) e o status a
+ * partir do progresso. O responsável que o arquivo traz (um registro do
+ * SOMA, no JSON do Projects) passa pela mesma associação: vale o que se
+ * escolheu para o recurso com esse registro.
  */
 export function paraImportar(c: CronogramaPortavel, planoId: string, registroDe: (r: RecursoPortavel) => number | null) {
   const regs = new Map<string, number>();
+  const recursoDoRegistro = new Map<number, string>();
   for (const r of c.recursos) {
-    const reg = r.registro ?? registroDe(r);
+    const reg = registroDe(r);
     if (reg) regs.set(r.chave, reg);
+    if (r.registro) recursoDoRegistro.set(r.registro, r.chave);
   }
+  const responsavelDe = (t: TarefaPortavel) => {
+    const k = t.responsavel ? recursoDoRegistro.get(t.responsavel) : undefined;
+    return k ? regs.get(k) ?? null : null;
+  };
   const porItem = new Map<string, AlocacaoPortavel[]>();
   for (const a of c.alocacoes) {
     if (!porItem.has(a.item)) porItem.set(a.item, []);
@@ -133,7 +142,7 @@ export function paraImportar(c: CronogramaPortavel, planoId: string, registroDe:
       descricao: t.descricao || null,
       status: t.status ?? statusPorProgresso(t.progresso),
       prioridade: t.prioridade ?? 'media',
-      responsavel: t.responsavel ?? pessoas[0] ?? null,
+      responsavel: responsavelDe(t) ?? pessoas[0] ?? null,
       pessoas,
       etiquetas: t.etiquetas ?? [],
       inicio: t.inicio ?? null,

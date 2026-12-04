@@ -1,6 +1,6 @@
 /* MS Project XML (MSPDI): o formato aberto do MS Project, que também
-   abrem e gravam o ProjectLibre, o GanttProject, o OpenProject e o
-   Primavera (via MPXJ). Lê e escreve tarefas, EAP, ligações com
+   abrem e gravam o ProjectLibre, o GanttProject e as ferramentas que usam
+   a biblioteca MPXJ. Lê e escreve tarefas, EAP, ligações com
    defasagem, restrições, datas limite, realizado, calendário com
    exceções, recursos e atribuições.
 

@@ -82,7 +82,9 @@ export function cronogramaDoPlano(pc: PlanoCalculado, nomeDe: (r: number) => str
     pessoas.add(a.registro);
     c.alocacoes.push({ item: a.atividade_id, recurso: `r${a.registro}`, unidades: Number(a.unidades), trabalho_h: a.trabalho_h });
   }
-  for (const reg of pessoas) c.recursos.push({ chave: `r${reg}`, nome: nomeDe(reg), registro: reg });
+  // os responsáveis também, mesmo sem alocação: na importação, a prévia mostra cada pessoa que o arquivo traz
+  for (const t of c.tarefas) if (t.responsavel) pessoas.add(t.responsavel);
+  for (const reg of [...pessoas].sort((a, b) => a - b)) c.recursos.push({ chave: `r${reg}`, nome: nomeDe(reg), registro: reg });
   return c;
 }
 

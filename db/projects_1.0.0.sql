@@ -2210,7 +2210,9 @@ begin
 
       v_r := public.atividade_criar(jsonb_build_object(
         'grupo_id', v_g, 'titulo', left(btrim(coalesce(v_it->>'titulo','')), 300), 'descricao', v_it->>'descricao',
-        'status', case when v_prog >= 100 then 'concluida' when v_prog > 0 then 'fazendo'
+        -- o status segue o progresso; o do arquivo vale quando combina com ele (o "em revisão" de um JSON do Projects)
+        'status', case when v_prog >= 100 then 'concluida'
+                       when v_prog > 0 then case when v_it->>'status' = 'revisao' then 'revisao' else 'fazendo' end
                        else coalesce(nullif(v_it->>'status',''), 'a_fazer') end,
         'prioridade', v_it->>'prioridade', 'etiquetas', v_it->'etiquetas', 'prazo', v_fim,
         'estimativa_h', case when nullif(v_it->>'estimativa_h','') is not null

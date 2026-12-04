@@ -303,7 +303,9 @@ function Importar() {
       const r = lerArquivo(f.name, texto, { horasDia: pc.horasDia });
       if (!r.cronograma.tarefas.length) { setErro('Não achei tarefas no arquivo.'); return; }
       const pessoas = s.membros.map(m => ({ registro: m.registro, nome: m.nome }));
-      setMapa(new Map(r.cronograma.recursos.map(x => [x.chave, x.registro ?? associarRecurso(x, pessoas)])));
+      const existe = new Set(pessoas.map(m => m.registro));
+      // o registro que o arquivo traz (JSON do Projects) vale se a pessoa está no SOMA; senão, procura pelo nome
+      setMapa(new Map(r.cronograma.recursos.map(x => [x.chave, x.registro && existe.has(x.registro) ? x.registro : associarRecurso(x, pessoas)])));
       setLido({ nome: f.name, formato: r.formato, c: r.cronograma });
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { if (arquivo.current) arquivo.current.value = ''; }
   };
