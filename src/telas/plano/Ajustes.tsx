@@ -1,0 +1,376 @@
+/* Os ajustes do plano: as datas e o modo de agendar, o calendário (dias
+   úteis, feriados da NeuroDynamics e exceções do plano), as linhas de
+   base, a importação (MS Project XML, CSV, JSON) e a exportação. Quem
+   gere o plano muda; quem só vê, lê. */
+
+import { useMemo, useRef, useState } from 'react';
+import { acao } from '../../lib/api';
+import { dataBr, dataMedia, lerNumero, num, relativo } from '../../lib/formato';
+import { useNome, useSessao } from '../../lib/sessao';
+import type { LinhaBase, Plano, Saude } from '../../lib/tipos';
+import { hoje, iso } from '../../motor/datas';
+import { associarRecurso, type CronogramaPortavel, lerArquivo, paraImportar } from '../../portabilidade';
+import { Alerta, Campo, Dialogo, Escolha, Pill, SAUDE, useAvisos, useConfirmar } from '../../ui/comum';
+import { Ic } from '../../ui/icones';
+import { MdEditor, useMencoes } from '../../ui/Markdown';
+import { CampoData } from '../Tarefa';
+import { usePlanoAtual } from './contexto';
+import { MenuExportar } from './Exportar';
+
+const DIAS = [['1', 'Seg'], ['2', 'Ter'], ['3', 'Qua'], ['4', 'Qui'], ['5', 'Sex'], ['6', 'Sáb'], ['7', 'Dom']] as const;
+
+export default function Ajustes() {
+  const { gestor, editor } = usePlanoAtual();
+  return (
+    <div className="aj">
+      {!gestor && <Alerta tom="signal" titulo="Somente leitura">Os ajustes do plano são de quem gere o projeto ou o trabalho e da gestão.</Alerta>}
+      <DadosDoPlano />
+      <Calendario />
+      <LinhasDeBase />
+      {editor && <Importar />}
+      <section className="painel">
+        <div className="painel-cab"><h2>Exportar</h2><MenuExportar /></div>
+        <p className="mini">O plano sai em MS Project XML (abre no MS Project, no ProjectLibre e no GanttProject), em planilha CSV, em JSON (o plano inteiro, sem perda, para guardar ou versionar) e em iCalendar (os marcos na agenda). Os formatos estão descritos em docs/FORMATOS.md.</p>
+      </section>
+      <section className="painel">
+        <div className="painel-cab"><h2>Painéis de gestão</h2></div>
+        <p className="mini">Os mesmos dados alimentam os painéis do Apache Superset pelo esquema <code>bi</code> do banco (planos, itens, dependências, alocações, engajamentos, horas, custos mensais, riscos, relatórios, progresso diário, carga semanal e valor agregado semanal), só para leitura. A configuração está em superset/LEIAME.md.</p>
+      </section>
+    </div>
+  );
+}
+
+/* ---------------- datas, modo e saúde ---------------- */
+
+function DadosDoPlano() {
+  const { id, dados, gestor, codigo, referencias, recalcularEGravar } = usePlanoAtual();
+  const p = dados.plano;
+  const mencoes = useMencoes();
+  const { falhou } = useAvisos();
+  const [inicio, setInicio] = useState<string | null>(p.inicio);
+  const [fimAlvo, setFimAlvo] = useState<string | null>(p.fim_alvo);
+  const [dataStatus, setDataStatus] = useState<string | null>(p.data_status);
+  const [modo, setModo] = useState<Plano['modo_padrao']>(p.modo_padrao);
+  const [horasDia, setHorasDia] = useState(p.horas_dia === null ? '' : num(Number(p.horas_dia), 2));
+  const [orcamento, setOrcamento] = useState(p.orcamento === null ? '' : num(Number(p.orcamento), 2));
+  const [saude, setSaude] = useState<Saude>(p.saude);
+  const [saudeTexto, setSaudeTexto] = useState(p.saude_texto ?? '');
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const salvar = async () => {
+    setErro(null);
+    const hd = horasDia.trim() ? lerNumero(horasDia) : null;
+    if (horasDia.trim() && (hd === null || hd <= 0 || hd > 24)) { setErro('As horas por dia vão de 1 a 24.'); return; }
+    const orc = orcamento.trim() ? lerNumero(orcamento) : null;
+    if (orcamento.trim() && (orc === null || orc < 0)) { setErro('Confira o orçamento.'); return; }
+    if (inicio && fimAlvo && fimAlvo < inicio) { setErro('O fim desejado vem depois do início.'); return; }
+    setOcupado(true);
+    try {
+      await acao('pj_plano_salvar', {
+        id, inicio, fim_alvo: fimAlvo, data_status: dataStatus, modo_padrao: modo, horas_dia: hd,
+        ...(p.eu.ve_custos ? { orcamento: orc } : {}), saude, saude_texto: saudeTexto, mencionados: mencoes(saudeTexto),
+      });
+      await recalcularEGravar('Plano salvo.');
+    } catch (e) { falhou(e); } finally { setOcupado(false); }
+  };
+
+  return (
+    <section className="painel">
+      <div className="painel-cab"><h2>Plano</h2>{gestor && <button className="btn claro mini" disabled={ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar'}</button>}</div>
+      <fieldset disabled={!gestor} className="aj-campos">
+        <div className="form-grade">
+          <Campo rotulo="Início do plano" htmlFor="aj-ini" ajuda="Nada automático começa antes."><CampoData id="aj-ini" valor={inicio} onMudar={setInicio} /></Campo>
+          <Campo rotulo="Fim desejado" htmlFor="aj-fim" ajuda="As folgas também se medem contra ele."><CampoData id="aj-fim" valor={fimAlvo} onMudar={setFimAlvo} /></Campo>
+          <Campo rotulo="Data de status" htmlFor="aj-ds" ajuda={dataStatus ? undefined : 'Sem data: vale hoje.'}>
+            <span className="aj-linha"><CampoData key={dataStatus ?? ''} id="aj-ds" valor={dataStatus} onMudar={setDataStatus} /><button className="btn ghost mini" type="button" onClick={() => setDataStatus(iso(hoje()))}>Hoje</button></span>
+          </Campo>
+          <Campo rotulo="Tarefas novas" ajuda={modo === 'automatico' ? 'As datas vêm das dependências.' : 'As datas digitadas valem.'}>
+            <div className="chave" role="radiogroup" aria-label="Modo de agendar das tarefas novas">
+              <button type="button" role="radio" aria-checked={modo === 'automatico'} onClick={() => setModo('automatico')}>Automáticas</button>
+              <button type="button" role="radio" aria-checked={modo === 'manual'} onClick={() => setModo('manual')}>Manuais</button>
+            </div>
+          </Campo>
+          <Campo rotulo="Horas por dia útil" htmlFor="aj-hd" ajuda={`Sem valor: ${num(dados.config?.horas_dia ?? 8, 1)} h (a da NeuroDynamics).`}>
+            <input id="aj-hd" inputMode="decimal" value={horasDia} onChange={e => setHorasDia(e.target.value)} placeholder={num(dados.config?.horas_dia ?? 8, 1)} />
+          </Campo>
+          {p.eu.ve_custos && (
+            <Campo rotulo={`Orçamento (${dados.config?.moeda ?? 'BRL'})`} htmlFor="aj-orc" ajuda="Para o valor agregado em dinheiro.">
+              <input id="aj-orc" inputMode="decimal" value={orcamento} onChange={e => setOrcamento(e.target.value)} />
+            </Campo>
+          )}
+          <Campo rotulo="Saúde" htmlFor="aj-saude" ajuda="O relatório de status também muda a saúde.">
+            <Escolha id="aj-saude" valor={saude} desativado={!gestor} opcoes={(Object.keys(SAUDE) as Saude[]).map(k => ({ valor: k, rotulo: SAUDE[k].rotulo }))} onMudar={setSaude} />
+          </Campo>
+        </div>
+        {erro && <p className="erro-tx">{erro}</p>}
+        <MdEditor valor={saudeTexto} onMudar={setSaudeTexto} rotulo="Comentário de saúde" plano={codigo} referencias={referencias} linhas={3} desativado={!gestor}
+          placeholder="O que explica a saúde do plano agora. Aparece na visão geral e na carteira." />
+      </fieldset>
+    </section>
+  );
+}
+
+/* ---------------- calendário ---------------- */
+
+function Calendario() {
+  const { id, dados, gestor, recalcularEGravar } = usePlanoAtual();
+  const p = dados.plano;
+  const { falhou } = useAvisos();
+  const [dias, setDias] = useState<Set<number>>(new Set(p.dias_uteis.map(Number)));
+  const [feriados, setFeriados] = useState(p.usar_feriados);
+  const [excecoes, setExcecoes] = useState(() => [...dados.excecoes].sort((a, b) => (a.data < b.data ? -1 : 1)));
+  const [nova, setNova] = useState<{ data: string | null; util: boolean; nome: string }>({ data: null, util: false, nome: '' });
+  const [verFeriados, setVerFeriados] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const ano = new Date().getFullYear();
+  const mudou = useMemo(() => {
+    const a = [...dias].sort().join(','), b = p.dias_uteis.map(Number).sort().join(',');
+    return a !== b || feriados !== p.usar_feriados || JSON.stringify(excecoes) !== JSON.stringify([...dados.excecoes].sort((x, y) => (x.data < y.data ? -1 : 1)));
+  }, [dias, feriados, excecoes, p, dados.excecoes]);
+
+  const salvar = async () => {
+    if (!dias.size) return;
+    setOcupado(true);
+    try {
+      await acao('pj_plano_salvar', { id, dias_uteis: [...dias].sort(), usar_feriados: feriados, excecoes });
+      await recalcularEGravar('Calendário salvo e cronograma recalculado.');
+    } catch (e) { falhou(e); } finally { setOcupado(false); }
+  };
+  const incluir = () => {
+    if (!nova.data) return;
+    setExcecoes(x => [...x.filter(e => e.data !== nova.data), { data: nova.data!, util: nova.util, nome: nova.nome.trim() || null }].sort((a, b) => (a.data < b.data ? -1 : 1)));
+    setNova({ data: null, util: false, nome: '' });
+  };
+
+  return (
+    <section className="painel">
+      <div className="painel-cab"><h2>Calendário</h2>{gestor && <button className="btn claro mini" disabled={!mudou || ocupado || !dias.size} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar e recalcular'}</button>}</div>
+      <fieldset disabled={!gestor} className="aj-campos">
+        <div className="form-grade">
+          <Campo rotulo="Dias úteis">
+            <div className="aj-dias" role="group" aria-label="Dias úteis da semana">
+              {DIAS.map(([k, r]) => {
+                const n = Number(k), on = dias.has(n);
+                return <button key={k} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on} onClick={() => setDias(d => { const x = new Set(d); if (x.has(n)) x.delete(n); else x.add(n); return x; })}>{r}</button>;
+              })}
+            </div>
+          </Campo>
+          <Campo rotulo="Feriados da NeuroDynamics" ajuda={`${dados.feriados.length} no calendário da equipe.`}>
+            <div className="chave" role="radiogroup" aria-label="Usar os feriados da NeuroDynamics">
+              <button type="button" role="radio" aria-checked={feriados} onClick={() => setFeriados(true)}>Valem</button>
+              <button type="button" role="radio" aria-checked={!feriados} onClick={() => setFeriados(false)}>Não valem</button>
+            </div>
+          </Campo>
+        </div>
+        {dados.feriados.length > 0 && (
+          <button type="button" className="btn ghost mini" onClick={() => setVerFeriados(v => !v)} aria-expanded={verFeriados}>{verFeriados ? 'Esconder os feriados' : 'Ver os feriados'}</button>
+        )}
+        {verFeriados && (
+          <ul className="aj-feriados">{dados.feriados.map(f => <li key={f.inicio + (f.nome ?? '')}><span className="mini">{dataMedia(f.inicio, ano)}{f.fim && f.fim !== f.inicio ? ` a ${dataMedia(f.fim, ano)}` : ''}</span> {f.nome ?? 'Feriado'}</li>)}</ul>
+        )}
+        <h3>Exceções deste plano</h3>
+        <p className="mini">Um dia de folga só do projeto (uma viagem, uma parada) ou um dia útil extra (um sábado de entrega). Vencem os feriados e os dias da semana.</p>
+        {excecoes.length > 0 && (
+          <table className="tabela aj-exc">
+            <thead><tr><th>Data</th><th>Tipo</th><th>Nome</th><th><span className="sr">Ações</span></th></tr></thead>
+            <tbody>
+              {excecoes.map(e => (
+                <tr key={e.data}>
+                  <td>{dataBr(e.data)}</td>
+                  <td>{e.util ? <Pill tom="signal">Dia útil</Pill> : <Pill>Folga</Pill>}</td>
+                  <td>{e.nome ?? ''}</td>
+                  <td className="acoes">{gestor && <button type="button" className="icbtn sm" aria-label={`Tirar ${dataBr(e.data)}`} onClick={() => setExcecoes(x => x.filter(y => y.data !== e.data))}><Ic n="lixo" /></button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {gestor && (
+          <div className="aj-nova">
+            <Campo rotulo="Data" htmlFor="aj-exc-data"><CampoData key={nova.data ?? 'vazia'} id="aj-exc-data" valor={nova.data} onMudar={v => setNova(n => ({ ...n, data: v }))} /></Campo>
+            <Campo rotulo="Tipo">
+              <div className="chave" role="radiogroup" aria-label="Tipo de exceção">
+                <button type="button" role="radio" aria-checked={!nova.util} onClick={() => setNova(n => ({ ...n, util: false }))}>Folga</button>
+                <button type="button" role="radio" aria-checked={nova.util} onClick={() => setNova(n => ({ ...n, util: true }))}>Dia útil</button>
+              </div>
+            </Campo>
+            <Campo rotulo="Nome" htmlFor="aj-exc-nome"><input id="aj-exc-nome" value={nova.nome} onChange={e => setNova(n => ({ ...n, nome: e.target.value }))} placeholder="Opcional" /></Campo>
+            <button type="button" className="btn ghost mini" disabled={!nova.data} onClick={incluir}><Ic n="mais" />Incluir</button>
+          </div>
+        )}
+      </fieldset>
+    </section>
+  );
+}
+
+/* ---------------- linhas de base ---------------- */
+
+function LinhasDeBase() {
+  const { id, dados, gestor, recarregar, pc } = usePlanoAtual();
+  const nome = useNome();
+  const { avisar, falhou } = useAvisos();
+  const { confirmar, elemento } = useConfirmar();
+  const [gravando, setGravando] = useState<{ numero: number; nome: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const ativa = dados.plano.linha_base_ativa;
+  const lbs = [...dados.linhas_base].sort((a, b) => a.numero - b.numero);
+  const livre = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find(n => !lbs.some(l => l.numero === n)) ?? 0;
+
+  const gravar = async () => {
+    if (!gravando) return;
+    const existe = lbs.find(l => l.numero === gravando.numero);
+    if (existe && !await confirmar(`Regravar a linha de base ${gravando.numero}?`, `A fotografia de ${relativo(existe.criado_em)} é trocada pelas datas de agora.`, { sim: 'Regravar', perigo: true })) return;
+    setOcupado(true);
+    try {
+      const r = await acao<{ status: string; n?: number }>('pj_linha_base_salvar', { plano_id: id, numero: gravando.numero, nome: gravando.nome.trim() || null });
+      // sem nenhuma ativa ainda, a que acabou de ser gravada passa a ser a da comparação
+      if (!lbs.some(l => l.numero === ativa) && gravando.numero !== ativa) await acao('pj_plano_salvar', { id, linha_base_ativa: gravando.numero });
+      await recarregar();
+      avisar(`Linha de base ${gravando.numero} gravada com ${r.n ?? 0} tarefas.`);
+      setGravando(null);
+    } catch (e) { falhou(e); } finally { setOcupado(false); }
+  };
+  const ativar = async (l: LinhaBase) => {
+    try { await acao('pj_plano_salvar', { id, linha_base_ativa: l.numero }); await recarregar(); avisar(`A comparação agora é com a linha de base ${l.numero}.`); } catch (e) { falhou(e); }
+  };
+  const excluir = async (l: LinhaBase) => {
+    if (!await confirmar(`Excluir a linha de base ${l.numero}?`, 'A fotografia some: as variações deixam de ser medidas contra ela.', { sim: 'Excluir', perigo: true })) return;
+    try { await acao('pj_linha_base_excluir', { id: l.id }); await recarregar(); avisar('Linha de base excluída.'); } catch (e) { falhou(e); }
+  };
+  const pendentes = pc.resultado.itens.size > 0 && dados.itens.some(i => { const c = pc.resultado.itens.get(i.id); return c && (c.inicio !== i.inicio || c.prazo !== i.prazo); });
+
+  return (
+    <section className="painel">
+      <div className="painel-cab"><h2>Linhas de base</h2>{gestor && <button className="btn claro mini" onClick={() => setGravando({ numero: livre, nome: '' })}><Ic n="bandeira" />Gravar linha de base</button>}</div>
+      <p className="mini">A linha de base é a fotografia do plano aprovado: datas, durações, trabalho e custo. O Gantt mostra a barra dela embaixo da atual, e a variação e o valor agregado medem contra a ativa. Até 11 (0 a 10), como no MS Project.</p>
+      {lbs.length === 0 ? <p>Nenhuma linha de base ainda.</p> : (
+        <table className="tabela">
+          <thead><tr><th className="num">Nº</th><th>Nome</th><th>Gravada</th><th>Estado</th><th><span className="sr">Ações</span></th></tr></thead>
+          <tbody>
+            {lbs.map(l => (
+              <tr key={l.id}>
+                <td className="num">{l.numero}</td>
+                <td>{l.nome}</td>
+                <td>{relativo(l.criado_em)}{l.criado_por ? `, ${nome(l.criado_por)}` : ''}</td>
+                <td>{l.numero === ativa ? <Pill tom="signal">Ativa</Pill> : gestor ? <button className="btn ghost mini" onClick={() => void ativar(l)}>Comparar com esta</button> : null}</td>
+                <td className="acoes">
+                  {gestor && <button className="icbtn sm" aria-label={`Regravar a linha de base ${l.numero}`} onClick={() => setGravando({ numero: l.numero, nome: l.nome })}><Ic n="calcular" /></button>}
+                  {gestor && <button className="icbtn sm" aria-label={`Excluir a linha de base ${l.numero}`} onClick={() => void excluir(l)}><Ic n="lixo" /></button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <Dialogo aberto={!!gravando} onFechar={() => setGravando(null)} titulo="Gravar linha de base"
+        rodape={<><button className="btn ghost" onClick={() => setGravando(null)}>Cancelar</button><button className="btn claro" disabled={ocupado} onClick={() => void gravar()}>{ocupado ? 'Gravando' : 'Gravar'}</button></>}>
+        {pendentes && <Alerta tom="caution" titulo="O cronograma tem recálculo pendente">A linha de base fotografa as datas gravadas. Grave o recálculo antes (a faixa no topo do plano).</Alerta>}
+        <div className="form-grade">
+          <Campo rotulo="Número" htmlFor="lb-n"><Escolha id="lb-n" valor={gravando?.numero ?? 0} opcoes={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ valor: n, rotulo: `Linha de base ${n}`, sub: lbs.some(l => l.numero === n) ? 'já gravada: será trocada' : undefined }))} onMudar={n => setGravando(g => g && { ...g, numero: n })} /></Campo>
+          <Campo rotulo="Nome" htmlFor="lb-nome"><input id="lb-nome" value={gravando?.nome ?? ''} onChange={e => setGravando(g => g && { ...g, nome: e.target.value })} placeholder={`Linha de base ${gravando?.numero ?? 0}`} /></Campo>
+        </div>
+      </Dialogo>
+      {elemento}
+    </section>
+  );
+}
+
+/* ---------------- importar ---------------- */
+
+/** Lê o arquivo como UTF-8; se não for, como Windows-1252 (o CSV do Excel no Brasil). */
+async function lerTexto(f: File): Promise<string> {
+  const buf = await f.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); }
+}
+
+function Importar() {
+  const { id, dados, pc, recalcularEGravar } = usePlanoAtual();
+  const s = useSessao();
+  const { falhou } = useAvisos();
+  const arquivo = useRef<HTMLInputElement>(null);
+  const [lido, setLido] = useState<{ nome: string; formato: string; c: CronogramaPortavel } | null>(null);
+  const [mapa, setMapa] = useState<Map<string, number | null>>(new Map());
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  const escolher = async (f: File | undefined) => {
+    setErro(null);
+    if (!f) return;
+    if (f.size > 15 * 1024 * 1024) { setErro('O arquivo passa de 15 MB.'); return; }
+    try {
+      const texto = await lerTexto(f);
+      const r = lerArquivo(f.name, texto, { horasDia: pc.horasDia });
+      if (!r.cronograma.tarefas.length) { setErro('Não achei tarefas no arquivo.'); return; }
+      const pessoas = s.membros.map(m => ({ registro: m.registro, nome: m.nome }));
+      setMapa(new Map(r.cronograma.recursos.map(x => [x.chave, x.registro ?? associarRecurso(x, pessoas)])));
+      setLido({ nome: f.name, formato: r.formato, c: r.cronograma });
+    } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { if (arquivo.current) arquivo.current.value = ''; }
+  };
+
+  const importar = async () => {
+    if (!lido) return;
+    setOcupado(true);
+    try {
+      const carga = paraImportar(lido.c, id, r => mapa.get(r.chave) ?? null);
+      const r = await acao<{ status: string; itens?: number; relacoes?: number; alocacoes?: number }>('pj_importar', carga);
+      setLido(null);
+      await recalcularEGravar(`${r.itens ?? 0} tarefas, ${r.relacoes ?? 0} dependências e ${r.alocacoes ?? 0} alocações importadas.`);
+    } catch (e) { falhou(e); } finally { setOcupado(false); }
+  };
+
+  const FORMATO: Record<string, string> = { mspdi: 'MS Project XML', csv: 'Planilha (CSV)', json: 'Projects (JSON)' };
+  const opcoesPessoas = useMemo(() => [{ valor: null as number | null, rotulo: 'Não associar' }, ...s.membros.map(m => ({ valor: m.registro as number | null, rotulo: m.nome }))], [s.membros]);
+  const c = lido?.c;
+  const marcos = c?.tarefas.filter(t => t.tipo === 'marco').length ?? 0;
+  const fases = c?.tarefas.filter(t => t.tipo === 'fase').length ?? 0;
+
+  return (
+    <section className="painel">
+      <div className="painel-cab"><h2>Importar</h2></div>
+      <p className="mini">Traga um cronograma do MS Project (Salvar como, XML), do ProjectLibre, do GanttProject, de uma planilha (CSV com Nome, Início, Término ou Duração, Predecessoras, Recursos) ou de um JSON do Projects. As tarefas viram cartões no quadro da equipe, com a hierarquia, as dependências e as alocações.</p>
+      <div className="aj-linha">
+        <input ref={arquivo} type="file" accept=".xml,.csv,.txt,.json,.mpp" aria-label="Arquivo do cronograma" onChange={e => void escolher(e.target.files?.[0])} />
+      </div>
+      {erro && <Alerta tom="critical" titulo="Não deu para ler">{erro}</Alerta>}
+      <Dialogo aberto={!!lido} onFechar={() => setLido(null)} largo titulo={`Importar ${lido?.nome ?? ''}`}
+        rodape={<><button className="btn ghost" onClick={() => setLido(null)}>Cancelar</button><button className="btn claro" disabled={ocupado} onClick={() => void importar()}>{ocupado ? 'Importando' : `Importar ${c?.tarefas.length ?? 0} tarefas`}</button></>}>
+        {c && (
+          <>
+            <dl className="spec">
+              <dt>Formato</dt><dd>{FORMATO[lido!.formato]}</dd>
+              {c.nome && <><dt>Projeto no arquivo</dt><dd>{c.nome}</dd></>}
+              <dt>Tarefas</dt><dd>{c.tarefas.length - marcos - fases} tarefas, {fases} fases, {marcos} marcos</dd>
+              <dt>Dependências</dt><dd>{c.relacoes.length}</dd>
+              <dt>Recursos</dt><dd>{c.recursos.length}, com {c.alocacoes.length} alocações</dd>
+              {c.inicio && <><dt>Início</dt><dd>{dataBr(c.inicio)}</dd></>}
+            </dl>
+            {dados.itens.length > 0 && <Alerta tom="caution" titulo={`O plano já tem ${dados.itens.length} tarefas`}>As do arquivo entram junto, no fim da lista. Nada do que já existe muda.</Alerta>}
+            {c.avisos.length > 0 && (
+              <Alerta tom="signal" titulo="Ajustes na leitura">
+                {c.avisos.slice(0, 8).join(' ')}{c.avisos.length > 8 ? ` E mais ${c.avisos.length - 8}.` : ''}
+              </Alerta>
+            )}
+            {c.recursos.length > 0 && (
+              <>
+                <h3>Pessoas</h3>
+                <p className="mini">Cada recurso do arquivo vira a pessoa do SOMA escolhida aqui (achada pelo e-mail ou pelo nome). Quem ficar sem associação fica de fora das alocações.</p>
+                <table className="tabela">
+                  <thead><tr><th>No arquivo</th><th>No SOMA</th></tr></thead>
+                  <tbody>
+                    {c.recursos.map(r => (
+                      <tr key={r.chave}>
+                        <td>{r.nome}</td>
+                        <td><Escolha valor={mapa.get(r.chave) ?? null} opcoes={opcoesPessoas} rotulo={`Pessoa para ${r.nome}`} onMudar={v => setMapa(m => new Map(m).set(r.chave, v))} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </>
+        )}
+      </Dialogo>
+    </section>
+  );
+}
