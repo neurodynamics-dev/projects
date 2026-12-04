@@ -83,8 +83,10 @@ export function CurvaS({ pontos, series, unidade, dataStatus, titulo, formatar }
   const [ref, largura] = useLargura<HTMLDivElement>();
   const [tabela, setTabela] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
-  const altura = 260, m = { t: 14, r: 112, b: 28, l: 56 };
-  const w = Math.max(320, largura), h = altura;
+  // estreito (o celular): sem os rótulos no fim das linhas, que tomariam metade da largura; a legenda fica
+  const estreito = largura > 0 && largura < 440;
+  const altura = 260, m = { t: 14, r: estreito ? 14 : 112, b: 28, l: 52 };
+  const w = Math.max(240, largura), h = altura;
   const iw = w - m.l - m.r, ih = h - m.t - m.b;
 
   const geo = useMemo(() => {
@@ -183,7 +185,10 @@ export function CurvaS({ pontos, series, unidade, dataStatus, titulo, formatar }
                 {dataStatus && dia(dataStatus) >= geo.t0 && dia(dataStatus) <= geo.t1 && (
                   <g>
                     <line className="viz-status" x1={geo.x(dataStatus)} x2={geo.x(dataStatus)} y1={0} y2={ih} />
-                    <text className="viz-eixo" x={geo.x(dataStatus) + 4} y={10}>Data de status</text>
+                    {/* perto do fim, o rótulo vai para a esquerda da linha, para não sair do gráfico */}
+                    {geo.x(dataStatus) > iw * 0.6
+                      ? <text className="viz-eixo" x={geo.x(dataStatus) - 4} y={10} textAnchor="end">Data de status</text>
+                      : <text className="viz-eixo" x={geo.x(dataStatus) + 4} y={10}>Data de status</text>}
                   </g>
                 )}
                 {geo.caminhos.map(c => (
@@ -192,9 +197,11 @@ export function CurvaS({ pontos, series, unidade, dataStatus, titulo, formatar }
                 {geo.caminhos.map(c => c.ultimo && (
                   <g key={c.s.chave} transform={`translate(${c.ultimo.x},0)`}>
                     <circle className={`viz-ponto c${c.s.cor}`} cy={c.ultimo.y} r={4} />
-                    <text className="viz-rotulo" x={10} y={geo.yRotulo.get(c.s.chave)} dy="0.32em">
-                      {c.s.rotulo} <tspan className="viz-rotulo-v">{formatar(c.ultimo.v)}</tspan>
-                    </text>
+                    {!estreito && (
+                      <text className="viz-rotulo" x={10} y={geo.yRotulo.get(c.s.chave)} dy="0.32em">
+                        {c.s.rotulo} <tspan className="viz-rotulo-v">{formatar(c.ultimo.v)}</tspan>
+                      </text>
+                    )}
                   </g>
                 ))}
                 {ph && (

@@ -29,7 +29,9 @@ a .cod{margin-right:2px}
 .atrasado{color:var(--bad-tx)}
 input.atrasado{border-color:color-mix(in srgb,var(--bad) 60%,transparent)}
 .tabela .neg,.spec .neg,.neg{color:var(--bad-tx)}
-.tabela-rola{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+/* as caixas que rolam são posicionadas: o texto só para leitor de tela (.sr, absoluto) fica
+   dentro delas, em vez de ir para a direita da página e alargá-la no celular */
+.tabela-rola{position:relative;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
 .tabela td.acoes{width:1%;white-space:nowrap;text-align:right;padding-top:6px;padding-bottom:6px}
 .tabela td.acoes .icbtn{display:inline-flex}
 .tabela a:hover{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
@@ -74,8 +76,9 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 /* o seletor (Escolha) */
 .nro-select-vazio{color:var(--dim)}
 .op-sub{display:block;font-size:11px;color:var(--dim);margin-top:1px;font-weight:400}
-.ferramentas .nro-select{min-width:170px}
-.ferramentas .nro-select-button{min-height:34px;padding-top:6px;padding-bottom:6px;font-size:12.5px}
+/* nas barras de ferramentas, a escolha tem a altura e o corpo dos botões ao lado */
+.ferramentas .nro-select,.gt-barra-ferr .nro-select{min-width:170px}
+.ferramentas .nro-select-button,.gt-barra-ferr .nro-select-button{min-height:34px;padding-top:6px;padding-bottom:6px;font-size:12.5px;border-radius:9px}
 
 .tag-leitura{font-family:var(--fd);font-weight:600;font-size:10px;letter-spacing:.12em;text-transform:uppercase;
   color:var(--muted);border:1px dashed var(--line2);border-radius:var(--r-tag);padding:3px 9px}
@@ -101,6 +104,8 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .tm-marca{display:flex;align-items:center;gap:10px;margin-right:auto;min-width:0}
 .tm-marca .lt-imagotipo{width:112px}
 @media (max-width:900px){
+  /* no neuro.css, body.lt-recolhida (o trilho de 68px) vence a regra do celular, onde a lateral é gaveta */
+  body.lt-recolhida{--lt-w:0px}
   .lt-conteudo{padding:70px 16px 64px}
   .lt-topo-m{gap:9px;padding:0 12px}
 }
@@ -158,7 +163,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .tabela .num.ruim,.ruim{color:var(--bad-tx)}
 
 /* a linha do tempo da carteira (roadmap) */
-.roadmap{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px 10px;overflow-x:auto}
+.roadmap{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px 10px;overflow-x:auto}
 .roadmap svg{display:block;min-width:720px}
 .rm-grade{stroke:var(--line);stroke-width:1}
 .rm-mes{fill:var(--dim);font-family:var(--fd);font-weight:600;font-size:10px;letter-spacing:.08em;text-transform:uppercase}
@@ -198,11 +203,19 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .gt-grade{display:grid;grid-template-rows:auto auto;width:max-content;min-width:100%}
 .gt-canto{position:sticky;top:0;left:0;z-index:4;display:grid;grid-template-columns:var(--gt-tabela);align-items:end;
   background:var(--panel);border-bottom:1px solid var(--line2);border-right:1px solid var(--line2)}
-.gt-canto .gt-c{height:auto;padding-bottom:9px;font-family:var(--fd);font-weight:600;font-size:9.5px;letter-spacing:.12em;
+.gt-canto .gt-c,.gt-canto .gt-c.num{height:auto;padding-bottom:9px;font-family:var(--fd);font-weight:600;font-size:9.5px;letter-spacing:.12em;
   text-transform:uppercase;color:var(--dim);border-right:0}
 .gt-cab{position:sticky;top:0;z-index:3;background:var(--panel);border-bottom:1px solid var(--line2)}
 .gt-cab-svg{display:block}
-.gt-tab{position:sticky;left:0;z-index:2;background:var(--panel);border-right:1px solid var(--line2)}
+.gt-tab{position:sticky;left:0;z-index:2;background:var(--panel);border-right:1px solid var(--line2);overflow:hidden}
+.gt-canto{overflow:hidden}
+/* o divisor entre a tabela e o gráfico (a tabela esconde as colunas que passam dele) */
+.gt-area{position:relative;min-width:0}
+.gt-divisor{position:absolute;top:1px;bottom:1px;width:11px;margin-left:-5px;z-index:6;cursor:col-resize;touch-action:none}
+.gt-divisor::after{content:'';position:absolute;left:5px;top:0;bottom:0;width:1px;background:transparent;transition:background .15s,width .15s}
+.gt-divisor:hover::after,.gt-divisor.arrastando::after{background:var(--syn-borda);width:2px}
+.gt-divisor:focus-visible{outline:none}
+.gt-divisor:focus-visible::after{background:var(--syn-borda);width:3px}
 .gt-desenho{position:relative;min-width:0}
 .gt-linha{display:grid;grid-template-columns:var(--gt-tabela);align-items:stretch;font-size:12.5px;color:var(--ink);
   border-bottom:1px solid var(--line);cursor:default;box-sizing:border-box}
@@ -354,7 +367,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .md a.mencao,a.mencao{color:var(--syn-tx);background:rgba(var(--syn-rgb),.10);border-radius:6px;padding:0 4px;
   font-weight:600;text-decoration:none}
 .md a.mencao.eu,a.mencao.eu{background:rgba(var(--syn-rgb),.22);color:var(--ink)}
-.md-tabela{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.md-tabela{position:relative;overflow-x:auto;border:1px solid var(--line);border-radius:10px}
 .md-tabela table{width:100%;border-collapse:collapse;font-size:12.5px}
 .md-tabela th{font-family:var(--fd);font-weight:600;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
   text-align:left;padding:8px 10px;border-bottom:1px solid var(--line2)}
@@ -422,7 +435,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .viz-rotulo-v{fill:var(--muted);font-family:var(--fm);font-weight:400}
 .viz-mira{stroke:var(--dim);stroke-width:1;pointer-events:none}
 .viz-alvo{fill:transparent;cursor:crosshair}
-.viz-tabela{max-height:320px;overflow-y:auto}
+.viz-tabela{position:relative;max-height:320px;overflow-y:auto}
 .viz-tabela .tabela td{padding:7px 10px}
 .viz-dica{position:fixed;z-index:140;pointer-events:none;display:flex;flex-direction:column;gap:2px;
   max-width:280px;padding:8px 10px;background:var(--toast);border:1px solid var(--line2);border-radius:10px;
@@ -497,7 +510,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .qd-acoes{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:8px}
 .qd-ferr .nro-select.qd-raias{min-width:180px}
 .qd-dica{margin:-4px 0 12px}
-.qd-rolo{overflow-x:auto;padding-bottom:10px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.qd-rolo{position:relative;overflow-x:auto;padding-bottom:10px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 .qd-cabecas{display:grid;gap:12px;margin-bottom:8px;padding:6px 0 4px}
 .qd-cabeca{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:6px 10px;
   border-bottom:2px solid var(--line2);font-family:var(--fd);font-weight:600;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
@@ -536,8 +549,10 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 
 /* ---- tarefa ---------------------------------------------------- */
 .tf-titulo{display:inline-flex;align-items:center;gap:8px;overflow-wrap:anywhere}
-.tf-titulo .icbtn{opacity:.6}
-.tf-titulo:hover .icbtn,.tf-titulo .icbtn:focus-visible{opacity:1}
+.tf-titulo .icbtn,.cab-titulo>.icbtn{opacity:.6}
+.tf-titulo:hover .icbtn,.tf-titulo .icbtn:focus-visible,.cab-titulo:hover>.icbtn,.cab-titulo>.icbtn:focus-visible{opacity:1}
+.cab-titulo{display:flex;align-items:center;gap:8px;min-width:0}
+.cab-titulo>.icbtn{flex:none}
 .tf-titulo-ed{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%}
 .tf-titulo-ed input{flex:1 1 320px;font-family:var(--fd);font-size:20px;font-weight:600;padding:6px 10px}
 .tf-grade{display:grid;grid-template-columns:minmax(0,1fr) var(--w-lateral);gap:16px;align-items:start}
@@ -620,7 +635,7 @@ a.rc-pessoa:hover{color:var(--syn-tx)}
 .rk-tarefas a:hover{text-decoration:underline}
 .rk-tipo{margin-bottom:14px}
 .rk-exp{display:flex;flex-direction:column;gap:6px;padding-top:4px}
-@media (max-width:900px){.rk-topo{grid-template-columns:minmax(0,1fr)}.rk-matriz{overflow-x:auto}}
+@media (max-width:900px){.rk-topo{grid-template-columns:minmax(0,1fr)}.rk-matriz{position:relative;overflow-x:auto}}
 
 /* ---- plano: status -------------------------------------------- */
 .st-trilha{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 10px}
@@ -702,7 +717,7 @@ a.rc-pessoa:hover{color:var(--syn-tx)}
 
 /* ---- impressão: o cronograma e os relatórios saem sem a casca ---- */
 @media print{
-  .nd-lateral,.lt-topo-m,.lt-veu,.notif-pop,.gt-barra-ferr,.nav1,.cab-acoes,.ferramentas button,.st-rel-acoes{display:none!important}
+  .nd-lateral,.lt-topo-m,.lt-veu,.notif-pop,.gt-barra-ferr,.nav1,.cab-acoes,.cab-titulo>.icbtn,.ferramentas button,.st-rel-acoes{display:none!important}
   .lt-conteudo{margin:0;padding:0}
   .gt-rolo{max-height:none;overflow:visible;border:0}
   .painel,.viz{break-inside:avoid}
@@ -718,3 +733,29 @@ a.rc-pessoa:hover{color:var(--syn-tx)}
    o texto continua no tom de texto */
 .pill[class*="st-"] .dt{background:var(--st)}
 .pill[class*="st-"]{border-color:color-mix(in srgb,var(--st) 40%,var(--line2))}
+
+/* o ícone sem regra do contexto: do tamanho do texto, nunca do contêiner
+   (as regras de contexto, mais específicas, continuam valendo) */
+.ic{width:16px;height:16px;flex:none}
+/* a busca com a lupa dentro do campo */
+.busca{position:relative;display:flex;align-items:center}
+.busca>.ic{position:absolute;left:12px;top:50%;width:15px;height:15px;transform:translateY(-50%);color:var(--dim);pointer-events:none}
+.busca>.ic+input{padding-left:35px}
+/* adicionar cartão: o + ao lado do texto */
+.kb-add{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.kb-add .ic{width:14px;height:14px}
+.kb-rostos .avx{margin-left:-4px}
+.kb-rostos .avx:first-child{margin-left:0}
+/* fora da tela, mas no leitor de tela e no teclado */
+.so-leitor{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* o seletor de arquivo: o rótulo é o botão e mostra o foco do campo escondido */
+.btn.arquivo{position:relative;cursor:pointer}
+.btn.arquivo:focus-within{outline:2px solid var(--syn-borda);outline-offset:2px}
+.aj-linha .mini{color:var(--dim)}
+/* minhas tarefas: os grupos (atrasadas, hoje, depois) com as colunas alinhadas */
+.tabela.mn-tab{table-layout:fixed;width:100%}
+.mn-tab .c-cod{width:120px}
+.mn-tab .c-plano{width:30%}
+.mn-tab .c-status{width:140px}
+.mn-tab .c-prazo{width:150px}
+

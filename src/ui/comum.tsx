@@ -18,6 +18,8 @@ export function Cab(props: {
   voltar?: { href: string; rotulo: string };
   eyebrow?: ReactNode;
   titulo: ReactNode;
+  /** um controle junto do título (editar o nome), fora do h1 para não entrar no nome dele */
+  aposTitulo?: ReactNode;
   codigo?: string | null;
   meta?: ReactNode;
   acoes?: ReactNode;
@@ -30,7 +32,7 @@ export function Cab(props: {
       )}
       {props.eyebrow && <span className="eyebrow">{props.eyebrow}</span>}
       <div className="cab-linha">
-        <h1>{props.titulo}</h1>
+        {props.aposTitulo ? <div className="cab-titulo"><h1>{props.titulo}</h1>{props.aposTitulo}</div> : <h1>{props.titulo}</h1>}
         {props.acoes && <div className="cab-acoes">{props.acoes}</div>}
       </div>
       {(props.codigo || props.meta) && (
@@ -308,14 +310,18 @@ export function Escolha<T extends string | number | null>({ valor, opcoes, onMud
 
 /* ---------------- pessoas ---------------- */
 
-export function Avatar({ registro, tamanho = 24, titulo }: { registro: number | null | undefined; tamanho?: number; titulo?: boolean }) {
+/** O rosto (ou as iniciais) de alguém. Ao lado do nome escrito, é
+    decorativo: o leitor de tela não lê o nome duas vezes. */
+export function Avatar({ registro, tamanho = 24, titulo, decorativo }: {
+  registro: number | null | undefined; tamanho?: number; titulo?: boolean; decorativo?: boolean;
+}) {
   const s = useSessao();
   const m = registro ? s.porRegistro.get(registro) : undefined;
   const [falhou, setFalhou] = useState(false);
   const nome = m?.nome ?? (registro ? `Registro ${registro}` : 'Sem responsável');
+  const rotulo = decorativo ? { 'aria-hidden': true } : { 'aria-label': nome, role: 'img', title: titulo === false ? undefined : nome };
   return (
-    <span className="avx" style={{ width: tamanho, height: tamanho, fontSize: Math.max(9, Math.round(tamanho * 0.4)) }}
-      title={titulo === false ? undefined : nome} aria-label={nome} role="img">
+    <span className="avx" style={{ width: tamanho, height: tamanho, fontSize: Math.max(9, Math.round(tamanho * 0.4)) }} {...rotulo}>
       {registro ? iniciais(m?.nome) : '–'}
       {m?.foto_url && !falhou && <img src={m.foto_url} alt="" loading="lazy" onError={() => setFalhou(true)} />}
     </span>

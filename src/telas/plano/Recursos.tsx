@@ -104,7 +104,7 @@ function Equipe() {
       ) : (
         <MapaCalor titulo="FTE engajado por mês" linhas={tabela.linhas} colunas={colunas}
           legenda={{ titulo: 'FTE engajado', faixas: ['até 0,25', 'até 0,5', 'até 0,75', 'até 1'], acima: 'Acima de 1 FTE' }}
-          rotuloLinha={l => <span className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} />{nome(l.registro)}</span>}
+          rotuloLinha={l => <span className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} decorativo />{nome(l.registro)}</span>}
           rotuloColuna={c => { const x = new Date(c.m * 86400000); return `${nomeMes(x.getUTCMonth() + 1)}${x.getUTCMonth() === 0 || c === colunas[0] ? ' ' + String(x.getUTCFullYear()).slice(2) : ''}`; }}
           celula={(l, c) => {
             const e = tabela.eng.get(`${l.registro}|${c.m}`) ?? 0;
@@ -128,7 +128,7 @@ function Equipe() {
             <tbody>
               {engajamentos.map(e => (
                 <tr key={e.id}>
-                  <td className="nome"><span className="rc-pessoa"><Avatar registro={e.registro} tamanho={22} />{nome(e.registro)}</span></td>
+                  <td className="nome"><span className="rc-pessoa"><Avatar registro={e.registro} tamanho={22} decorativo />{nome(e.registro)}</span></td>
                   <td>{e.papel ?? ''}</td>
                   <td>{dataMedia(e.inicio, ano)} a {dataMedia(e.fim, ano)}</td>
                   <td className="num">{num(Number(e.fte), 2)}</td>
@@ -250,7 +250,7 @@ function CargaDoPlano() {
       </div>
       {q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : q.isLoading ? <Esqueleto linhas={pessoas.length} /> : (
         <MapaCalor titulo="Carga semanal (horas alocadas em todos os planos)" linhas={linhas} colunas={semanas}
-          rotuloLinha={l => <a href={`#/pessoas/${l.registro}`} className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} />{nome(l.registro)}</a>}
+          rotuloLinha={l => <a href={`#/pessoas/${l.registro}`} className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} decorativo />{nome(l.registro)}</a>}
           rotuloColuna={c => dataCurta(c.p).slice(0, 5)}
           celula={(l, c) => {
             const x = mapa.get(`${l.registro}|${c.p}`);

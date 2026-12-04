@@ -24,6 +24,20 @@ const LIG_PT: Record<string, string> = { fs: 'TI', ss: 'II', ff: 'TT', sf: 'IT' 
 type Campo = 'titulo' | 'duracao' | 'inicio' | 'prazo' | 'pred' | 'progresso';
 type Filtro = 'todas' | 'criticas' | 'atrasadas' | 'minhas' | 'marcos';
 
+/* as colunas da tabela (a mesma conta de --gt-tabela no CSS): o divisor
+   entre a tabela e o gráfico para nas bordas delas */
+const COLUNAS = [34, 46, 300, 66, 74, 74, 86, 48, 92];
+const BORDAS = COLUNAS.map((_, k) => COLUNAS.slice(0, k + 1).reduce((a, b) => a + b, 0));
+const LARGURA_TABELA = BORDAS[BORDAS.length - 1];
+const MIN_TABELA = BORDAS[1] + 160;
+const CHAVE_DIVISAO = 'nd.projects.divisao';
+const divisaoSalva = (): number | null => {
+  try { const v = Number(localStorage.getItem(CHAVE_DIVISAO)); if (v >= MIN_TABELA && v <= LARGURA_TABELA) return v; } catch { /* ok */ }
+  return null;
+};
+/** sem escolha da pessoa, a tabela fica com as colunas inteiras que cabem em 55% da largura */
+const divisaoPadrao = (tela: number) => (tela ? Math.max(MIN_TABELA, ...BORDAS.filter(b => b <= tela * 0.55)) : LARGURA_TABELA);
+
 const CHAVE_ESCALA = 'nd.projects.escala';
 const escalaSalva = (): Escala => {
   try { const v = localStorage.getItem(CHAVE_ESCALA); if (v === 'dia' || v === 'semana' || v === 'mes' || v === 'trimestre') return v; } catch { /* ok */ }
@@ -46,6 +60,8 @@ export default function Cronograma() {
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [editando, setEditando] = useState<{ id: string; campo: Campo; valor: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [divisao, setDivisao] = useState<number | null>(divisaoSalva);
+  const [tela, setTela] = useState(0);
   const rolo = useRef<HTMLDivElement>(null);
   const r = pc.resultado.itens;
   const eu = dados.plano.eu.registro;
@@ -88,6 +104,16 @@ export default function Cronograma() {
     }
     return m;
   }, [dados.relacoes, dados.externos, idLinha]);
+
+  // a largura visível, para a divisão padrão e para o gráfico nunca sumir
+  useEffect(() => {
+    const el = rolo.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setTela(el.clientWidth));
+    ro.observe(el);
+    setTela(el.clientWidth);
+    return () => ro.disconnect();
+  }, [dados.itens.length > 0]);
 
   // rolar até hoje na primeira vez
   useEffect(() => {
@@ -318,7 +344,13 @@ export default function Cronograma() {
     );
   };
 
-  const larguraTabela = 34 + 46 + 300 + 66 + 74 + 74 + 86 + 48 + 92;
+  // a largura da tabela: a que a pessoa arrastou ou a padrão, sempre deixando o gráfico à vista
+  const largura = Math.max(MIN_TABELA, Math.min(divisao ?? divisaoPadrao(tela), LARGURA_TABELA, tela ? tela - 160 : LARGURA_TABELA));
+  const mudarDivisao = (v: number | null, gravar: boolean) => {
+    const n = v === null ? null : Math.round(Math.max(MIN_TABELA, Math.min(v, LARGURA_TABELA)));
+    setDivisao(n);
+    if (gravar) try { if (n === null) localStorage.removeItem(CHAVE_DIVISAO); else localStorage.setItem(CHAVE_DIVISAO, String(n)); } catch { /* ok */ }
+  };
 
   if (!dados.itens.length) {
     return (
@@ -399,8 +431,9 @@ export default function Cronograma() {
       )}
 
       <div className={`gt-corpo-tela${inspetor && itemSel ? ' com-inspetor' : ''}`}>
+        <div className="gt-area">
         <div className="gt-rolo" ref={rolo} tabIndex={0} onKeyDown={tecla} aria-label="Cronograma: use as setas para escolher a tarefa">
-          <div className="gt-grade" style={{ gridTemplateColumns: `${larguraTabela}px auto` }}>
+          <div className="gt-grade" style={{ gridTemplateColumns: `${largura}px auto` }}>
             <div className="gt-canto" role="row" style={{ height: ALTURA_CAB }}>
               <div role="columnheader" className="gt-c num">Id</div>
               <div role="columnheader" className="gt-c">EAP</div>
@@ -468,6 +501,9 @@ export default function Cronograma() {
             </div>
           </div>
         </div>
+        <Divisor largura={largura} min={MIN_TABELA} max={Math.min(LARGURA_TABELA, tela ? tela - 160 : LARGURA_TABELA)}
+          onMudar={mudarDivisao} />
+        </div>
         {inspetor && itemSel && (
           <Inspetor no={itemSel} onFechar={() => setInspetor(false)} onSelecionar={setSel} />
         )}
@@ -491,4 +527,37 @@ const ROTULO: Record<Campo, string> = { titulo: 'Nome', duracao: 'Duração em d
 function temAncestralRecolhido(n: NoEap<ItemMotor>, recolhidos: Set<string>): boolean {
   for (let p = n.pai; p; p = p.pai) if (recolhidos.has(p.item.id)) return true;
   return false;
+}
+
+/** O divisor entre a tabela e o gráfico: arrasta com o mouse ou o dedo,
+    anda pelas setas do teclado e volta ao padrão com dois cliques. */
+function Divisor({ largura, min, max, onMudar }: {
+  largura: number; min: number; max: number; onMudar: (v: number | null, gravar: boolean) => void;
+}) {
+  const inicio = useRef<{ x: number; l: number } | null>(null);
+  const [arrastando, setArrastando] = useState(false);
+  return (
+    <div className={`gt-divisor${arrastando ? ' arrastando' : ''}`} style={{ left: largura + 1 }}
+      role="separator" aria-orientation="vertical" aria-label="Divisão entre a tabela e o gráfico"
+      aria-valuenow={largura} aria-valuemin={min} aria-valuemax={max} tabIndex={0}
+      title="Arraste para mudar a largura da tabela; dois cliques voltam ao padrão"
+      onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); inicio.current = { x: e.clientX, l: largura }; setArrastando(true); }}
+      onPointerMove={e => { if (inicio.current) onMudar(inicio.current.l + e.clientX - inicio.current.x, false); }}
+      onPointerUp={e => {
+        if (!inicio.current) return;
+        onMudar(inicio.current.l + e.clientX - inicio.current.x, true);
+        inicio.current = null;
+        setArrastando(false);
+      }}
+      onPointerCancel={() => { inicio.current = null; setArrastando(false); }}
+      onDoubleClick={() => onMudar(null, true)}
+      onKeyDown={e => {
+        const passo = e.shiftKey ? 80 : 24;
+        const v = e.key === 'ArrowLeft' ? largura - passo : e.key === 'ArrowRight' ? largura + passo
+          : e.key === 'Home' ? min : e.key === 'End' ? max : null;
+        if (v === null) return;
+        e.preventDefault();
+        onMudar(v, true);
+      }} />
+  );
 }

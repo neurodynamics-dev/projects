@@ -71,7 +71,7 @@ export default function Riscos({ codigoAberto }: { codigoAberto: string | null }
         <div className="rk-resumo">
           {(['risco', 'problema', 'premissa', 'decisao'] as TipoRaid[]).map(t => (
             <button key={t} className={`metrica rk-metrica${tipo === t ? ' on' : ''}`} aria-pressed={tipo === t} onClick={() => { setTipo(tipo === t ? 'todos' : t); setCelula(null); }}>
-              <span className="rot">{TIPO[t].plural} {t === 'decisao' ? 'registradas' : 'abertos'}</span>
+              <span className="rot">{TIPO[t].plural} {t === 'decisao' ? 'registradas' : t === 'premissa' ? 'abertas' : 'abertos'}</span>
               <span className="val">{t === 'decisao' ? todos.filter(r => r.tipo === 'decisao').length : contar(t)}</span>
             </button>
           ))}
@@ -113,7 +113,7 @@ export default function Riscos({ codigoAberto }: { codigoAberto: string | null }
                     <td className="num">{r.impacto ?? ''}</td>
                     <td>{n.e !== null ? <Pill tom={n.tom}>{n.rotulo} {n.e}</Pill> : <span className="mini">{r.tipo === 'risco' || r.tipo === 'problema' ? 'Sem avaliação' : ''}</span>}</td>
                     <td>{r.estrategia ? ESTRATEGIA[r.estrategia] : ''}</td>
-                    <td>{r.responsavel ? <span className="rc-pessoa"><Avatar registro={r.responsavel} tamanho={20} />{nome(r.responsavel)}</span> : ''}</td>
+                    <td>{r.responsavel ? <span className="rc-pessoa"><Avatar registro={r.responsavel} tamanho={20} decorativo />{nome(r.responsavel)}</span> : ''}</td>
                     <td>{STATUS[r.status]}</td>
                     <td className={vencida ? 'atrasado' : undefined}>{r.revisar_em ? dataCurta(r.revisar_em) : ''}{vencida && <span className="sr"> (vencida)</span>}</td>
                   </tr>
@@ -243,7 +243,7 @@ function EditorRisco({ r, tipoNovo, onFechar }: { r: Risco | null; tipoNovo: Tip
             <span>{STATUS[ver.status]}</span>
             {n.e !== null && <Pill tom={n.tom}>{n.rotulo}: P{prob} × I{imp} = {n.e}</Pill>}
             {ver.estrategia && <span>Estratégia: {ESTRATEGIA[ver.estrategia]}</span>}
-            {ver.responsavel && <span className="rc-pessoa"><Avatar registro={ver.responsavel} tamanho={20} />{nome(ver.responsavel)}</span>}
+            {ver.responsavel && <span className="rc-pessoa"><Avatar registro={ver.responsavel} tamanho={20} decorativo />{nome(ver.responsavel)}</span>}
             {ver.revisar_em && <span>Revisar em {dataCurta(ver.revisar_em)}</span>}
           </div>
           <h3>Descrição</h3>

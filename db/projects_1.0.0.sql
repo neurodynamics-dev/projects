@@ -1752,9 +1752,13 @@ begin
     end if;
     v_resp := case when p ? 'responsavel' then nullif(p->>'responsavel','')::integer else v_r.responsavel end;
     if p ? 'atividades' then
-      select coalesce(array_agg(distinct x::uuid), '{}') into v_ativs
-        from jsonb_array_elements_text(case when jsonb_typeof(p->'atividades') = 'array' then p->'atividades' else '[]'::jsonb end) t(x)
-       where exists (select 1 from pj_itens i where i.atividade_id = x::uuid and i.plano_id = v_plano);
+      -- na ordem em que vieram, sem repetir
+      select coalesce(array_agg(d.u order by d.k), '{}') into v_ativs
+        from (select distinct on (x::uuid) x::uuid as u, k
+                from jsonb_array_elements_text(case when jsonb_typeof(p->'atividades') = 'array' then p->'atividades' else '[]'::jsonb end)
+                     with ordinality t(x, k)
+               where exists (select 1 from pj_itens i where i.atividade_id = x::uuid and i.plano_id = v_plano)
+               order by x::uuid, k) d;
     end if;
   exception when others then return jsonb_build_object('status','invalido','detalhe',sqlerrm); end;
   if not exists (select 1 from pj_planos where id = v_plano) then return jsonb_build_object('status','nao_encontrado'); end if;
@@ -2358,12 +2362,12 @@ begin
   with vis as (
     select i.*, a.codigo, a.titulo, a.status, a.prioridade, a.responsavel, a.pessoas, a.etiquetas, a.prazo,
            a.estimativa_h, a.grupo_id, a.sinalizada, a.ordem as ordem_cartao, a.concluida_em,
-           a.descricao is not null as tem_descricao, a.atualizado_em as cartao_atualizado_em
+           a.descricao is not null as tem_descricao, a.atualizado_em as cartao_atualizado_em, a.seq as cartao_seq
       from pj_itens i join atividades a on a.id = i.atividade_id
      where i.plano_id = p_plano and not a.arquivada and (a.grupo_id = any(v_vejo) or a.id = any(v_esp))
   ),
   rel as (
-    select r.* from pj_relacoes r
+    select r.*, ad.seq as de_seq, ap.seq as para_seq from pj_relacoes r
       join atividades ad on ad.id = r.de_id join atividades ap on ap.id = r.para_id
      where (r.de_id in (select atividade_id from vis) or r.para_id in (select atividade_id from vis))
        and (ad.grupo_id = any(v_vejo) or ad.id = any(v_esp)) and (ap.grupo_id = any(v_vejo) or ap.id = any(v_esp))
@@ -2406,22 +2410,24 @@ begin
                  'custo_fixo', case when v_custos or v_gestor then v.custo_fixo end,
                  'custo', case when v_custos then public.pj_custo_item(v.atividade_id) end,
                  'folga_total', v.folga_total, 'critica', v.critica,
-                 'atualizado_em', greatest(v.atualizado_em, v.cartao_atualizado_em)) order by v.ordem), '[]'::jsonb)
+                 'atualizado_em', greatest(v.atualizado_em, v.cartao_atualizado_em)) order by v.ordem, v.cartao_seq), '[]'::jsonb)
                 from vis v),
     'relacoes', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'de_id', r.de_id, 'para_id', r.para_id, 'tipo', r.tipo,
-                                                              'defasagem', r.defasagem, 'descricao', r.descricao)), '[]'::jsonb)
+                                                              'defasagem', r.defasagem, 'descricao', r.descricao)
+                                           order by r.de_seq, r.para_seq, r.tipo), '[]'::jsonb)
                    from rel r),
     -- o outro lado das dependências com outros planos: entra no cálculo como data fixa
     'externos', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'codigo', a.codigo, 'titulo', a.titulo, 'status', a.status,
                                                               'tipo', i.tipo, 'inicio', i.inicio, 'prazo', a.prazo, 'plano_id', i.plano_id,
-                                                              'plano_codigo', public.pj_plano_codigo(i.plano_id))), '[]'::jsonb)
+                                                              'plano_codigo', public.pj_plano_codigo(i.plano_id)) order by a.seq), '[]'::jsonb)
                    from pj_itens i join atividades a on a.id = i.atividade_id
                   where i.plano_id <> p_plano
                     and i.atividade_id in (select de_id from rel union select para_id from rel)),
     'alocacoes', (select coalesce(jsonb_agg(jsonb_build_object('atividade_id', al.atividade_id, 'registro', al.registro,
-                                                               'unidades', al.unidades, 'trabalho_h', al.trabalho_h)), '[]'::jsonb)
-                    from pj_alocacoes al where al.atividade_id in (select atividade_id from vis)),
-    'engajamentos', (select coalesce(jsonb_agg(to_jsonb(e) order by e.inicio, e.registro), '[]'::jsonb)
+                                                               'unidades', al.unidades, 'trabalho_h', al.trabalho_h)
+                                            order by v.cartao_seq, al.registro), '[]'::jsonb)
+                    from pj_alocacoes al join vis v on v.atividade_id = al.atividade_id),
+    'engajamentos', (select coalesce(jsonb_agg(to_jsonb(e) order by e.inicio, e.registro, e.fim, e.criado_em), '[]'::jsonb)
                        from pj_engajamentos e where e.plano_id = p_plano),
     'linhas_base', (select coalesce(jsonb_agg(jsonb_build_object('id', lb.id, 'numero', lb.numero, 'nome', lb.nome,
                                                                  'criado_por', lb.criado_por, 'criado_em', lb.criado_em) order by lb.numero), '[]'::jsonb)
@@ -2429,7 +2435,7 @@ begin
     'linha_base', (select coalesce(jsonb_agg(jsonb_build_object(
                       'atividade_id', b.atividade_id, 'codigo', b.codigo, 'titulo', b.titulo, 'tipo', b.tipo, 'pai_id', b.pai_id,
                       'inicio', b.inicio, 'fim', b.fim, 'duracao', b.duracao, 'trabalho_h', b.trabalho_h, 'progresso', b.progresso,
-                      'custo', case when v_custos then b.custo end) order by b.ordem), '[]'::jsonb)
+                      'custo', case when v_custos then b.custo end) order by b.ordem, length(b.codigo), b.codigo), '[]'::jsonb)
                      from pj_linha_base_itens b
                     where b.linha_base_id = v_lb
                       and (b.atividade_id in (select atividade_id from vis)
@@ -2439,14 +2445,18 @@ begin
                     'colunas', (select coalesce(jsonb_agg(to_jsonb(c) order by c.ordem), '[]'::jsonb)
                                   from pj_quadro_colunas c where c.quadro_id = q.id),
                     'cartoes', (select coalesce(jsonb_agg(jsonb_build_object('atividade_id', k.atividade_id, 'coluna_id', k.coluna_id,
-                                                                             'ordem', k.ordem) order by k.ordem), '[]'::jsonb)
-                                  from pj_quadro_cartoes k where k.quadro_id = q.id
-                                   and k.atividade_id in (select atividade_id from vis)))
-                  order by q.ordem), '[]'::jsonb)
+                                                                             'ordem', k.ordem) order by k.ordem, v.cartao_seq), '[]'::jsonb)
+                                  from pj_quadro_cartoes k join vis v on v.atividade_id = k.atividade_id
+                                 where k.quadro_id = q.id))
+                  order by q.ordem, q.nome), '[]'::jsonb)
                   from pj_quadros q where q.plano_id = p_plano),
-    'riscos_abertos', (select count(*) from pj_riscos r where r.plano_id = p_plano and r.status in ('aberto','monitorando','ocorreu')),
+    -- os registros abertos do RAID (o risco que ocorreu já saiu: vira problema)
+    'riscos_abertos', (select count(*) from pj_riscos r where r.plano_id = p_plano and r.status in ('aberto','monitorando')),
+    -- o que a pessoa tem a fazer: quem gere aprova as horas dos outros (nunca
+    -- as próprias); quem não gere vê as próprias esperando aprovação
     'horas_pendentes', (select count(*) from pj_horas h where h.plano_id = p_plano and h.estado = 'enviado'
-                          and (v_gestor or h.registro = public.portal_registro_atual()))
+                          and case when v_gestor then h.registro is distinct from public.portal_registro_atual()
+                                   else h.registro = public.portal_registro_atual() end)
   ) into v_r;
   return v_r;
 end $$;

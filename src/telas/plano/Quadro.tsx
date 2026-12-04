@@ -8,8 +8,8 @@
 
 import {
   type Announcements, type CollisionDetection, closestCenter, DndContext, type DragEndEvent, type DragOverEvent, DragOverlay,
-  type DragStartEvent, KeyboardCode, KeyboardSensor, MeasuringStrategy, MouseSensor, pointerWithin, rectIntersection, TouchSensor,
-  useDroppable, useSensor, useSensors,
+  type DragStartEvent, KeyboardCode, type KeyboardCoordinateGetter, KeyboardSensor, MeasuringStrategy, MouseSensor, pointerWithin,
+  rectIntersection, TouchSensor, useDroppable, useSensor, useSensors,
 } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -236,7 +236,7 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
     useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
+      coordinateGetter: coordenadasDoTeclado,
       keyboardCodes: { start: [KeyboardCode.Space], cancel: [KeyboardCode.Esc], end: [KeyboardCode.Space, KeyboardCode.Enter] },
     }),
   );
@@ -369,14 +369,17 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
   const codDe = (id: string | number) => porId.get(String(id))?.codigo ?? 'cartão';
   const anuncios: Announcements = {
     onDragStart: ({ active }) => `Pegou ${codDe(active.id)}. Use as setas para mover, espaço para soltar e Esc para cancelar.`,
-    onDragOver: ({ active, over }) => over ? `${codDe(active.id)} sobre ${String(over.id).includes(SEP) ? nomeCont(String(over.id)) : codDe(over.id)}.` : `${codDe(active.id)} fora de uma coluna.`,
+    // sobre o próprio lugar (logo ao pegar) não diz nada: fica a instrução de como mover
+    onDragOver: ({ active, over }) => over?.id === active.id ? undefined
+      : over ? `${codDe(active.id)} sobre ${String(over.id).includes(SEP) ? nomeCont(String(over.id)) : codDe(over.id)}.` : `${codDe(active.id)} fora de uma coluna.`,
     onDragEnd: ({ active, over }) => over ? `${codDe(active.id)} solto.` : `${codDe(active.id)} solto fora de uma coluna: nada mudou.`,
     onDragCancel: ({ active }) => `Movimento cancelado. ${codDe(active.id)} voltou ao lugar.`,
   };
 
   const ativo = arrasto ? porId.get(arrasto.id) : null;
   const n = colunas.length;
-  const modelo = { gridTemplateColumns: `repeat(${n}, minmax(236px, 1fr))` };
+  // cinco colunas cabem em 1440px; mais do que isso, o quadro rola de lado
+  const modelo = { gridTemplateColumns: `repeat(${n}, minmax(212px, 1fr))` };
 
   return (
     <>
@@ -478,6 +481,31 @@ function ColunaKanban({ id, coluna, ids, porId, onAbrir, podeMover, onCriar, arr
     </div>
   );
 }
+
+/* As setas pelo teclado: para cima e para baixo, a ordem dentro da coluna
+   (como o dnd-kit faz); para os lados, a coluna vizinha, na altura mais
+   perto da do cartão (ou a coluna vazia). Sem isso, a seta para a direita
+   podia parar num cartão da mesma coluna. */
+const coordenadasDoTeclado: KeyboardCoordinateGetter = (evento, args) => {
+  const { active, collisionRect, droppableRects, droppableContainers } = args.context;
+  if ((evento.code !== KeyboardCode.Right && evento.code !== KeyboardCode.Left) || !active || !collisionRect) {
+    return sortableKeyboardCoordinates(evento, args);
+  }
+  evento.preventDefault();
+  const lado = evento.code === KeyboardCode.Right ? 1 : -1;
+  const cx = collisionRect.left + collisionRect.width / 2;
+  let melhor: { x: number; y: number; d: number } | null = null;
+  for (const c of droppableContainers.getEnabled()) {
+    if (c.id === active.id) continue;
+    const r = droppableRects.get(c.id);
+    if (!r) continue;
+    const dx = (r.left + r.width / 2 - cx) * lado;
+    if (dx < collisionRect.width / 2) continue;   // na mesma coluna ou do outro lado
+    const d = dx * 1000 + Math.abs(r.top - collisionRect.top);
+    if (!melhor || d < melhor.d) melhor = { x: r.left, y: r.top, d };
+  }
+  return melhor ? { x: melhor.x, y: melhor.y } : undefined;
+};
 
 function CartaoArrastavel({ it, onAbrir, pode }: { it: Item; onAbrir: (codigo: string) => void; pode: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: it.id, disabled: !pode });
@@ -647,7 +675,7 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
       </div>
 
       {tipo !== 'manual' ? (
-        <table className="tabela qd-wip">
+        <div className="tabela-rola"><table className="tabela qd-wip">
           <thead><tr><th>Coluna</th><th className="num">Limite</th></tr></thead>
           <tbody>
             {derivadas.map(d => (
@@ -657,10 +685,10 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       ) : (
         <div className="qd-cols">
-          <table className="tabela qd-wip">
+          <div className="tabela-rola"><table className="tabela qd-wip">
             <thead><tr><th>Coluna</th><th className="num">Limite</th><th>Ao entrar, conclui</th><th><span className="sr">Ordem</span></th></tr></thead>
             <tbody>
               {cols.map((c, k) => (
@@ -681,7 +709,7 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <button className="btn ghost mini" onClick={() => setCols(cs => [...cs, { nome: '', wip: '', conclui: false }])}><Ic n="mais" />Coluna</button>
           <p className="mini">Cartões de uma coluna removida voltam para <b>A distribuir</b>.</p>
         </div>

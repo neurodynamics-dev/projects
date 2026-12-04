@@ -270,7 +270,7 @@ export function MdEditor({
           {sugestoes.map((sg, i) => (
             <button key={sg.chave} type="button" role="option" aria-selected={i === hi} className={`menc-op${i === hi ? ' ativo' : ''}`}
               onMouseDown={e => { e.preventDefault(); aplicarSugestao(sg); }} onMouseEnter={() => setHi(i)}>
-              {sg.registro ? <Avatar registro={sg.registro} tamanho={22} titulo={false} /> : <span className="menc-cod">{sg.sub}</span>}
+              {sg.registro ? <Avatar registro={sg.registro} tamanho={22} decorativo /> : <span className="menc-cod">{sg.sub}</span>}
               <span className="nm">{sg.rotulo}</span>
               {sg.registro && <span className="sub">{sg.sub}</span>}
             </button>

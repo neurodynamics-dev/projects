@@ -121,6 +121,9 @@ function PlanoAberto({ codigo, id, resto }: { codigo: string; id: string; resto:
   const p = dados.plano;
   const ano = new Date().getFullYear();
   const contador = (k: string) => k === 'riscos' ? dados.riscos_abertos : k === 'horas' ? dados.horas_pendentes : 0;
+  const dica = (k: string, n: number) => k === 'riscos'
+    ? `${n} ${n === 1 ? 'registro aberto' : 'registros abertos'} no RAID (riscos, problemas, premissas e decisões)`
+    : `${n} ${n === 1 ? 'lançamento' : 'lançamentos'} de horas ${p.eu.gestor ? 'para você aprovar' : 'esperando aprovação'}`;
 
   return (
     <ContextoPlano.Provider value={ctx}>
@@ -134,7 +137,9 @@ function PlanoAberto({ codigo, id, resto }: { codigo: string; id: string; resto:
       <nav className="nav1" aria-label="Seções do plano">
         {SECOES.map(s => (
           <a key={s.k} href={`#/p/${codigo}${s.k ? '/' + s.k : ''}`} className={secao === s.k ? 'on' : ''} aria-current={secao === s.k ? 'page' : undefined}>
-            {s.rotulo}{contador(s.k) > 0 && <span className={`n${s.k === 'horas' && p.eu.gestor ? ' sua' : ''}`}>{contador(s.k)}</span>}
+            {s.rotulo}{contador(s.k) > 0 && (
+              <span className={`n${s.k === 'horas' && p.eu.gestor ? ' sua' : ''}`} title={dica(s.k, contador(s.k))}>{contador(s.k)}</span>
+            )}
           </a>
         ))}
       </nav>

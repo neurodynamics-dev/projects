@@ -5,8 +5,9 @@
    ['carga', ...], ['capacidades'], ['config']. */
 
 import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { acao, ErroApi, ler, type Resposta, rpc, tabela } from './api';
+import { useSessao } from './sessao';
 import { sb } from './supabase';
 import type {
   Cartao, Comentario, ConfigProjects, DadosPlano, Engajamento, EntradaCarteira, EventoLog, Hora, Indicadores, LinhaCarga, Notificacao,
@@ -35,6 +36,27 @@ export function useCarteira() {
     queryFn: async () => (await rpc<EntradaCarteira[] | null>('pj_carteira')) ?? [],
     staleTime: 60_000,
   });
+}
+
+/** O grupo de um projeto ou trabalho tem nome técnico no SOMA (NRO_PROJECT_EQUIO):
+    para as pessoas, aparece o nome do projeto (ou do trabalho). Os outros grupos, como estão. */
+export function useNomeDoGrupo(): (nomeOuId: string | number | null | undefined) => string {
+  const s = useSessao();
+  const carteira = useCarteira();
+  return useMemo(() => {
+    const porGrupo = new Map<number, string>();
+    for (const e of carteira.data ?? []) {
+      if (e.grupo_id == null) continue;
+      if (!porGrupo.has(e.grupo_id) || e.tipo === 'projeto') porGrupo.set(e.grupo_id, e.nome);
+    }
+    const porNome = new Map(s.grupos.map(g => [g.nome, g.id]));
+    return (x) => {
+      if (x === null || x === undefined || x === '') return '';
+      const id = typeof x === 'number' ? x : porNome.get(x);
+      const nome = id !== undefined ? porGrupo.get(id) : undefined;
+      return nome ?? (typeof x === 'number' ? s.grupoPorId.get(x)?.nome ?? '' : x);
+    };
+  }, [carteira.data, s.grupos, s.grupoPorId]);
 }
 
 export function usePlano(id: string | null | undefined) {

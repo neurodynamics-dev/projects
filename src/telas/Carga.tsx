@@ -8,7 +8,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { acao } from '../lib/api';
-import { chaves, useCapacidades, useCarga, useCarteira, useConfig, useEngajamentosDe, useMinhasTarefas } from '../lib/consultas';
+import { chaves, useCapacidades, useCarga, useCarteira, useConfig, useEngajamentosDe, useMinhasTarefas, useNomeDoGrupo } from '../lib/consultas';
 import { dataBr, dataCurta, dataMedia, horas, lerNumero, nomeMes, num, pct } from '../lib/formato';
 import { useNome, useSessao } from '../lib/sessao';
 import type { LinhaCarga } from '../lib/tipos';
@@ -142,7 +142,9 @@ function Equipe() {
     return { cap, uso, livre, acima };
   }, [pessoas, colunas, mapa, medida]);
 
-  const opcoesGrupo = useMemo(() => s.grupos.filter(g => !g.reservado).map(g => ({ valor: g.nome as string | null, rotulo: g.nome })), [s.grupos]);
+  const nomeDoGrupo = useNomeDoGrupo();
+  const opcoesGrupo = useMemo(() => s.grupos.filter(g => !g.reservado).map(g => ({ valor: g.nome as string | null, rotulo: nomeDoGrupo(g.id) }))
+    .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')), [s.grupos, nomeDoGrupo]);
   const unidade = passo === 'mes' ? 'mês' : 'semana';
 
   return (
@@ -172,7 +174,7 @@ function Equipe() {
           {!pessoas.lista.length ? <Vazio icone="carga" titulo="Ninguém neste filtro" /> : (
             <MapaCalor titulo={`Carga por ${unidade} (${medida === 'alocado' ? 'horas alocadas' : 'horas engajadas'} em todos os planos)`}
               linhas={pessoas.lista.map(r => ({ chave: String(r), registro: r }))} colunas={colunas}
-              rotuloLinha={l => <a href={`#/pessoas/${l.registro}`} className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} />{nome(l.registro)}</a>}
+              rotuloLinha={l => <a href={`#/pessoas/${l.registro}`} className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} decorativo />{nome(l.registro)}</a>}
               rotuloColuna={c => rotuloPeriodo(c.p, passo)}
               celula={(l, c) => {
                 const x = mapa.get(`${l.registro}|${c.p}`);
@@ -209,6 +211,7 @@ function Equipe() {
 /* ---------------- uma pessoa ---------------- */
 
 function Pessoa({ registro }: { registro: number }) {
+  const nomeDoGrupo = useNomeDoGrupo();
   const s = useSessao();
   const nome = useNome();
   const m = s.porRegistro.get(registro);
@@ -243,8 +246,8 @@ function Pessoa({ registro }: { registro: number }) {
 
   return (
     <>
-      <Cab voltar={{ href: '#/carga', rotulo: 'Carga da equipe' }} titulo={<span className="ca-titulo"><Avatar registro={registro} tamanho={36} />{m.nome}</span>}
-        meta={<>{m.cargo && <span>{m.cargo}</span>}{m.departamento && <span>{m.departamento}</span>}{(m.grupos ?? []).length > 0 && <span>{(m.grupos ?? []).join(', ')}</span>}</>} />
+      <Cab voltar={{ href: '#/carga', rotulo: 'Carga da equipe' }} titulo={<span className="ca-titulo"><Avatar registro={registro} tamanho={36} decorativo />{m.nome}</span>}
+        meta={<>{m.cargo && <span>{m.cargo}</span>}{m.departamento && <span>{m.departamento}</span>}{(m.grupos ?? []).length > 0 && <span>{(m.grupos ?? []).map(nomeDoGrupo).join(', ')}</span>}</>} />
       <div className="ferramentas"><Controles {...{ passo, setPasso, medida, setMedida, desloc, setDesloc, de, ate }} /></div>
       {q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : q.isLoading ? <Esqueleto linhas={4} /> : (
         <MapaCalor titulo={`Carga por plano (${medida === 'alocado' ? 'horas alocadas' : 'horas engajadas'})`} rotuloCanto="Plano"
@@ -310,7 +313,7 @@ function Capacidade({ registro }: { registro: number }) {
         <>
           <p className="ca-cap"><span className="val">{num(vigente?.horas_semana ?? padrao, 1)} h</span> por semana{!vigente && <span className="mini"> (o padrão da organização)</span>}</p>
           {hist.length > 0 && (
-            <table className="tabela">
+            <div className="tabela-rola"><table className="tabela">
               <thead><tr><th>Desde</th><th className="num">Horas por semana</th><th>Observação</th>{pode && <th><span className="sr">Ações</span></th>}</tr></thead>
               <tbody>
                 {hist.map(c => (
@@ -327,7 +330,7 @@ function Capacidade({ registro }: { registro: number }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
           <p className="mini">A capacidade conta 5 dias por semana; feriados e ausências saem dela na carga.</p>
         </>
@@ -384,7 +387,7 @@ function EngajamentosDe({ registro }: { registro: number }) {
       {q.isLoading ? <Esqueleto linhas={2} /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : !lista.length ? (
         <p className="mini">Nenhum engajamento em curso. Quem gere um plano engaja as pessoas na aba Recursos.</p>
       ) : (
-        <table className="tabela">
+        <div className="tabela-rola"><table className="tabela">
           <thead><tr><th>Plano</th><th>Papel</th><th>Período</th><th className="num">FTE</th><th>Estado</th></tr></thead>
           <tbody>
             {lista.map(e => {
@@ -400,7 +403,7 @@ function EngajamentosDe({ registro }: { registro: number }) {
               );
             })}
           </tbody>
-        </table>
+        </table></div>
       )}
     </section>
   );
@@ -414,7 +417,7 @@ function TarefasDe({ registro }: { registro: number }) {
     <section className="painel">
       <div className="painel-cab"><h2>Tarefas abertas</h2><span className="mini">{lista.length ? `${lista.length} no total, as que você pode ver` : ''}</span></div>
       {q.isLoading ? <Esqueleto linhas={3} /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : !lista.length ? <p className="mini">Nenhuma tarefa aberta visível para você.</p> : (
-        <table className="tabela trabalho">
+        <div className="tabela-rola"><table className="tabela trabalho">
           <thead><tr><th>Código</th><th>Tarefa</th><th>Status</th><th>Prazo</th></tr></thead>
           <tbody>
             {lista.slice(0, 15).map(c => (
@@ -426,7 +429,7 @@ function TarefasDe({ registro }: { registro: number }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </section>
   );

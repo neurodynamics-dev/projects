@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { PORTAL_URL } from '../config';
 import { acao, rpc } from '../lib/api';
-import { chaves, doPlano, useCarteira, useCartao, useComentarios, useItemDoCartao, useLog } from '../lib/consultas';
+import { chaves, doPlano, useCarteira, useCartao, useComentarios, useItemDoCartao, useLog, useNomeDoGrupo } from '../lib/consultas';
 import { dataBr, dataHora, horas, lerNumero, num, relativo } from '../lib/formato';
 import { ativoNaEquipe, useNome, useSessao } from '../lib/sessao';
 import type { Cartao, Comentario, EventoLog, Prioridade, StatusCartao } from '../lib/tipos';
@@ -55,6 +55,8 @@ function TarefaAberta({ c, compacto, onAbrirPagina }: { c: Cartao; compacto?: bo
   const carteira = useCarteira();
   const pode = useQuery({ queryKey: ['pode', c.id], queryFn: () => rpc<boolean>('posso_editar_atividade', { p_id: c.id }), staleTime: 5 * 60_000 });
   const plano = item.data ? carteira.data?.find(e => e.plano_id === item.data!.plano_id) ?? null : null;
+  const nomeDoGrupo = useNomeDoGrupo();
+  const grupoAmigavel = nomeDoGrupo(c.grupo_id ?? c.grupo);
   const editavel = !!pode.data || !!(plano && c.responsavel === s.perfil.registro);
   const [editandoTitulo, setEditandoTitulo] = useState(false);
   const [titulo, setTitulo] = useState(c.titulo);
@@ -87,6 +89,10 @@ function TarefaAberta({ c, compacto, onAbrirPagina }: { c: Cartao; compacto?: bo
     if (!t || t === c.titulo) { setEditandoTitulo(false); return; }
     if (await editar({ titulo: t })) setEditandoTitulo(false);
   };
+  // na página, o lápis fica fora do h1: o nome do título é só o título
+  const botaoTitulo = editavel && !editandoTitulo
+    ? <button className="icbtn sm" aria-label="Editar o título" onClick={() => { setTitulo(c.titulo); setEditandoTitulo(true); }}><Ic n="editar" /></button>
+    : null;
   const tituloEl = editandoTitulo ? (
     <span className="tf-titulo-ed">
       <input autoFocus value={titulo} maxLength={300} aria-label="Título" onChange={e => setTitulo(e.target.value)}
@@ -97,7 +103,7 @@ function TarefaAberta({ c, compacto, onAbrirPagina }: { c: Cartao; compacto?: bo
   ) : (
     <span className="tf-titulo">
       {c.titulo}
-      {editavel && <button className="icbtn sm" aria-label="Editar o título" onClick={() => { setTitulo(c.titulo); setEditandoTitulo(true); }}><Ic n="editar" /></button>}
+      {compacto && botaoTitulo}
     </span>
   );
 
@@ -105,14 +111,14 @@ function TarefaAberta({ c, compacto, onAbrirPagina }: { c: Cartao; compacto?: bo
     <div className="tf-cab">
       <div className="tf-cab-linha">
         <span className="cod">{c.codigo}</span>
-        <span className="tf-grupo">{c.grupo}</span>
+        <span className="tf-grupo">{grupoAmigavel}</span>
         {onAbrirPagina && <button className="btn ghost mini" onClick={onAbrirPagina}><Ic n="expandir" />Abrir a página</button>}
       </div>
       {tituloEl}
     </div>
   ) : (
     <Cab voltar={plano ? { href: `#/p/${plano.codigo}/gantt`, rotulo: `${plano.codigo} ${plano.nome}` } : { href: '#/minhas', rotulo: 'Minhas tarefas' }}
-      eyebrow={c.grupo} titulo={tituloEl} codigo={c.codigo}
+      eyebrow={item.data ? ROTULO_TIPO[item.data.tipo] ?? 'Tarefa' : grupoAmigavel} titulo={tituloEl} aposTitulo={botaoTitulo} codigo={c.codigo}
       meta={<>
         <span className={`pill${c.status === 'concluida' ? ' st-signal' : ''}`}>{c.status === 'concluida' && <span className="dt" aria-hidden="true" />}{STATUS_CARTAO[c.status]}</span>
         {atrasada && <span className="pill st-critical"><span className="dt" aria-hidden="true" />Atrasada</span>}
@@ -237,7 +243,7 @@ function Pessoas({ c, editavel, opcoes, salvar }: { c: Cartao; editavel: boolean
       <div className="tf-pessoas">
         {outras.map(r => (
           <span key={r} className="pessoa-chip">
-            <Avatar registro={r} tamanho={20} /> {nome(r)}
+            <Avatar registro={r} tamanho={20} decorativo /> {nome(r)}
             {editavel && <button className="icbtn sm" aria-label={`Tirar ${nome(r)}`} onClick={() => void salvar(outras.filter(x => x !== r))}><Ic n="fechar" /></button>}
           </span>
         ))}
@@ -337,7 +343,7 @@ function Comentarios({ c, plano }: { c: Cartao; plano: string | null }) {
           const meu = k.registro === s.perfil.registro;
           return (
             <li key={k.id} className="tf-comentario">
-              <Avatar registro={k.registro} tamanho={28} />
+              <Avatar registro={k.registro} tamanho={28} decorativo />
               <div className="tf-coment-corpo">
                 <div className="tf-coment-cab">
                   <b>{k.registro ? s.porRegistro.get(k.registro)?.nome ?? `Registro ${k.registro}` : 'Sistema'}</b>
@@ -397,9 +403,13 @@ function Historico({ atividadeId }: { atividadeId: string }) {
   );
 }
 
+// os campos que o portal e o Projects registram em "editou"
 const ROTULO_CAMPO: Record<string, string> = {
-  titulo: 'o título', descricao: 'a descrição', prioridade: 'a prioridade', estimativa_h: 'a estimativa', ordem: 'a ordem',
+  conteudo: 'o título ou a descrição', titulo: 'o título', descricao: 'a descrição', prioridade: 'a prioridade',
+  estimativa_h: 'a estimativa', ordem: 'a ordem', grupo: 'o quadro', etiquetas: 'as etiquetas',
 };
+
+const ROTULO_TIPO: Record<string, string> = { tarefa: 'Tarefa', marco: 'Marco', fase: 'Fase' };
 
 function frase(e: EventoLog, nome: (r: number) => string): string {
   const pessoa = (v: string | null) => (v && /^\d+$/.test(v) ? nome(Number(v)) : v ?? '');

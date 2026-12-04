@@ -172,7 +172,7 @@ function Calendario() {
         <h3>Exceções deste plano</h3>
         <p className="mini">Um dia de folga só do projeto (uma viagem, uma parada) ou um dia útil extra (um sábado de entrega). Vencem os feriados e os dias da semana.</p>
         {excecoes.length > 0 && (
-          <table className="tabela aj-exc">
+          <div className="tabela-rola"><table className="tabela aj-exc">
             <thead><tr><th>Data</th><th>Tipo</th><th>Nome</th><th><span className="sr">Ações</span></th></tr></thead>
             <tbody>
               {excecoes.map(e => (
@@ -184,7 +184,7 @@ function Calendario() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         {gestor && (
           <div className="aj-nova">
@@ -245,7 +245,7 @@ function LinhasDeBase() {
       <div className="painel-cab"><h2>Linhas de base</h2>{gestor && <button className="btn claro mini" onClick={() => setGravando({ numero: livre, nome: '' })}><Ic n="bandeira" />Gravar linha de base</button>}</div>
       <p className="mini">A linha de base é a fotografia do plano aprovado: datas, durações, trabalho e custo. O Gantt mostra a barra dela embaixo da atual, e a variação e o valor agregado medem contra a ativa. Até 11 (0 a 10), como no MS Project.</p>
       {lbs.length === 0 ? <p>Nenhuma linha de base ainda.</p> : (
-        <table className="tabela">
+        <div className="tabela-rola"><table className="tabela">
           <thead><tr><th className="num">Nº</th><th>Nome</th><th>Gravada</th><th>Estado</th><th><span className="sr">Ações</span></th></tr></thead>
           <tbody>
             {lbs.map(l => (
@@ -261,7 +261,7 @@ function LinhasDeBase() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       <Dialogo aberto={!!gravando} onFechar={() => setGravando(null)} titulo="Gravar linha de base"
         rodape={<><button className="btn ghost" onClick={() => setGravando(null)}>Cancelar</button><button className="btn claro" disabled={ocupado} onClick={() => void gravar()}>{ocupado ? 'Gravando' : 'Gravar'}</button></>}>
@@ -330,7 +330,13 @@ function Importar() {
       <div className="painel-cab"><h2>Importar</h2></div>
       <p className="mini">Traga um cronograma do MS Project (Salvar como, XML), do ProjectLibre, do GanttProject, de uma planilha (CSV com Nome, Início, Término ou Duração, Predecessoras, Recursos) ou de um JSON do Projects. As tarefas viram cartões no quadro da equipe, com a hierarquia, as dependências e as alocações.</p>
       <div className="aj-linha">
-        <input ref={arquivo} type="file" accept=".xml,.csv,.txt,.json,.mpp" aria-label="Arquivo do cronograma" onChange={e => void escolher(e.target.files?.[0])} />
+        {/* o campo nativo fica escondido (o texto dele vem na língua do navegador); o rótulo é o botão */}
+        <label className="btn ghost mini arquivo">
+          <input ref={arquivo} type="file" accept=".xml,.csv,.txt,.json,.mpp" className="so-leitor"
+            onChange={e => void escolher(e.target.files?.[0])} />
+          <Ic n="subir" />Escolher o arquivo
+        </label>
+        <span className="mini">MS Project XML, CSV ou JSON, até 15 MB</span>
       </div>
       {erro && <Alerta tom="critical" titulo="Não deu para ler">{erro}</Alerta>}
       <Dialogo aberto={!!lido} onFechar={() => setLido(null)} largo titulo={`Importar ${lido?.nome ?? ''}`}
@@ -355,7 +361,7 @@ function Importar() {
               <>
                 <h3>Pessoas</h3>
                 <p className="mini">Cada recurso do arquivo vira a pessoa do SOMA escolhida aqui (achada pelo e-mail ou pelo nome). Quem ficar sem associação fica de fora das alocações.</p>
-                <table className="tabela">
+                <div className="tabela-rola"><table className="tabela">
                   <thead><tr><th>No arquivo</th><th>No SOMA</th></tr></thead>
                   <tbody>
                     {c.recursos.map(r => (
@@ -365,7 +371,7 @@ function Importar() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               </>
             )}
           </>

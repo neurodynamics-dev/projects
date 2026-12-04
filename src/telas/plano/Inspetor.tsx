@@ -304,7 +304,7 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
           <ul className="insp-lista pessoas">
             {rasc.map((x, k) => (
               <li key={x.registro}>
-                <Avatar registro={x.registro} tamanho={24} />
+                <Avatar registro={x.registro} tamanho={24} decorativo />
                 <span className="insp-pessoa">{nome(x.registro)}</span>
                 <input className="insp-un-in" aria-label={`Unidades de ${nome(x.registro)} em %`} value={x.unidades} disabled={!editor}
                   onChange={e => setRasc(rasc.map((y, j) => (j === k ? { ...y, unidades: e.target.value } : y)))} /><span className="insp-un">%</span>

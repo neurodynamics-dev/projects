@@ -169,7 +169,7 @@ export function Casca({ children }: { children: ReactNode }) {
           <div className="lt-sec lt-conta">
             <div className="lt-linha">
               <div className="lt-item lt-eu">
-                <Avatar registro={s.perfil.registro} tamanho={28} titulo={false} />
+                <Avatar registro={s.perfil.registro} tamanho={28} decorativo />
                 <span className="lt-rot"><b>{nome}</b><small>{papel}</small></span>
               </div>
               <button className="lt-seta lt-tema" onClick={alternarTema} aria-label={`Usar o tema ${tema === 'claro' ? 'escuro' : 'claro'}`}
@@ -197,7 +197,8 @@ export function Casca({ children }: { children: ReactNode }) {
           <img className="lt-imagotipo" src={tema === 'claro' ? '/marca/imagotipo-preto.png' : '/marca/imagotipo-branco.webp'} alt="NeuroDynamics" />
           <span className="lt-app">Projects</span>
         </a>
-        <button className="tm-bt" onClick={() => setSino(v => !v)} aria-label="Notificações">
+        <button className="tm-bt" onClick={() => setSino(v => !v)} aria-expanded={sino} aria-haspopup="dialog"
+          aria-label={naoLidas ? `Notificações, ${naoLidas} novas` : 'Notificações'}>
           <Ic n="sino" className="" />{naoLidas > 0 && <span className="bolha">{naoLidas}</span>}
         </button>
       </div>

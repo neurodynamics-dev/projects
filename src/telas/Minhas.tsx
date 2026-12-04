@@ -83,6 +83,8 @@ function Tabela({ lista, planoDe, ano, concluidas }: { lista: MinhaTarefa[]; pla
   return (
     <div className="tabela-rola">
       <table className="tabela trabalho mn-tab">
+        {/* as mesmas larguras em todos os grupos, para as colunas se alinharem */}
+        <colgroup><col className="c-cod" /><col /><col className="c-plano" /><col className="c-status" /><col className="c-prazo" /></colgroup>
         <thead><tr><th>Código</th><th>Tarefa</th><th>Plano ou quadro</th><th>Status</th><th>{concluidas ? 'Concluída' : 'Prazo'}</th></tr></thead>
         <tbody>
           {lista.map(c => {

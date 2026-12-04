@@ -135,17 +135,17 @@ function Metricas({ i, ano, fimCalculado }: { i: Indicadores; ano: number; fimCa
       <div className="metrica">
         <span className="rot">Tarefas concluídas</span>
         <span className="val">{i.concluidas} <small>de {i.tarefas}</small></span>
-        <span className={`var${i.atrasadas ? ' st-critical' : ''}`}>{i.atrasadas ? `${i.atrasadas} atrasadas` : 'Nenhuma atrasada'}</span>
+        <span className={`var${i.atrasadas ? ' st-critical' : ''}`}>{i.atrasadas ? `${i.atrasadas} ${i.atrasadas === 1 ? 'atrasada' : 'atrasadas'}` : 'Nenhuma atrasada'}</span>
       </div>
       <div className="metrica">
         <span className="rot">Marcos</span>
         <span className="val">{i.marcos_concluidos} <small>de {i.marcos}</small></span>
-        <span className={`var${i.marcos_atrasados ? ' st-critical' : ''}`}>{i.marcos_atrasados ? `${i.marcos_atrasados} atrasados` : 'Nenhum atrasado'}</span>
+        <span className={`var${i.marcos_atrasados ? ' st-critical' : ''}`}>{i.marcos_atrasados ? `${i.marcos_atrasados} ${i.marcos_atrasados === 1 ? 'atrasado' : 'atrasados'}` : 'Nenhum atrasado'}</span>
       </div>
       <div className="metrica">
         <span className="rot">Caminho crítico</span>
         <span className="val">{i.criticas}</span>
-        <span className="var">tarefas abertas sem folga</span>
+        <span className="var">{i.criticas === 1 ? 'tarefa aberta sem folga' : 'tarefas abertas sem folga'}</span>
       </div>
     </div>
   );

@@ -356,6 +356,11 @@ begin
              'numa tarefa do plano');
   perform ok(pj_horas_decidir(jsonb_build_object('ids', jsonb_build_array(v_h), 'estado', 'aprovado'))->>'status' = 'sem_permissao',
              'ninguém aprova as próprias horas');
+  perform ok((pj_plano_dados(v_pl)->>'horas_pendentes')::integer = 2, 'quem lançou vê as próprias esperando');
+  perform eu(11);
+  r := pj_horas_salvar(jsonb_build_object('plano_id', v_pl, 'horas', 1, 'descricao', 'Reunião'));
+  perform ok(r->>'status' = 'ok' and (pj_plano_dados(v_pl)->>'horas_pendentes')::integer = 2, 'quem gere conta só as dos outros, que pode aprovar');
+  perform pj_horas_excluir(jsonb_build_object('id', r->>'id'));
   perform eu(23);
   perform ok(pj_horas_salvar(jsonb_build_object('plano_id', v_pl, 'horas', 2))->>'status' = 'sem_permissao', 'quem não está no plano não lança');
   perform eu(11);
