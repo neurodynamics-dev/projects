@@ -104,7 +104,12 @@ export function AcoesEdicao({ item, ordem, proposta, mini = true }: { item: stri
           Undo check-out
         </Botao>
       )}
-      {motivoCheckout && !meu && !forcado && <Dica texto={motivoCheckout} rotulo="Check-out indisponível: motivo" />}
+      {motivoCheckout && !meu && !forcado && (
+        <span className="indisponivel">
+          Check-out indisponível
+          <Dica texto={motivoCheckout} rotulo="Check-out indisponível: motivo" />
+        </span>
+      )}
 
       <Dialogo
         aberto={dlgCheckin}

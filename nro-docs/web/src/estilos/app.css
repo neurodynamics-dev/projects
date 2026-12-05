@@ -567,6 +567,7 @@ ol.fases{list-style:none;margin:0;padding:0}
 .re-topo{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
 .acoes-edicao{display:inline-flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
 .acoes-edicao:empty{display:none}
+.acoes-edicao .indisponivel{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--muted)}
 .dlg-txt{font-size:var(--fs-sm);color:var(--muted);line-height:1.55}
 .visor-doc .visor-folha{max-width:760px}
 .tabela-rolagem{overflow-x:auto;-webkit-overflow-scrolling:touch}
