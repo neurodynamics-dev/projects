@@ -44,10 +44,11 @@ test('o JSON de um plano entra em outro, com as pessoas escolhidas na prévia', 
   expect(json).toMatchObject({ formato: 'nro.projects', versao: 1, plano: { codigo: 'EQUIO' } });
   expect(json.cronograma.tarefas).toHaveLength(17);
   expect(json.extras.riscos.map((r: { codigo: string }) => r.codigo)).toContain('RSK-2');
-  // no quadro manual, cada cartão sai com a posição da coluna
-  expect(json.extras.quadros[1]).toMatchObject({ nome: 'Sprint 12', tipo: 'manual' });
-  expect(json.extras.quadros[1].cartoes).toHaveLength(6);
-  expect(json.extras.quadros[1].cartoes).toContainEqual(expect.objectContaining({ atividade_id: ELETRONICA, coluna: 1 }));
+  // o por sprint leva o limite e o horizonte; no manual, cada cartão sai com a posição da coluna
+  expect(json.extras.quadros[1]).toMatchObject({ nome: 'Sprints', tipo: 'sprint', config: { wip: { sprint: 4 }, sprints: 3 }, cartoes: [] });
+  expect(json.extras.quadros[2]).toMatchObject({ nome: 'Fluxo de entrega', tipo: 'manual' });
+  expect(json.extras.quadros[2].cartoes).toHaveLength(6);
+  expect(json.extras.quadros[2].cartoes).toContainEqual(expect.objectContaining({ atividade_id: ELETRONICA, coluna: 1 }));
   // as pessoas saem com o nome e o registro, e o e-mail fica no SOMA
   expect(json.cronograma.recursos.map((r: { nome: string }) => r.nome))
     .toEqual(['Ana Figueiredo', 'Bruno Tavares', 'Carla Mendonça', 'Hugo Reis', 'Mateus Cruz']);
@@ -68,8 +69,8 @@ test('o JSON de um plano entra em outro, com as pessoas escolhidas na prévia', 
   // o resto do plano: o RAID e os quadros entram; engajamentos e linha de base, só quem gere
   await expect(previa.getByRole('checkbox', { name: 'RAID: 6 registros' })).toBeChecked();
   await expect(previa).toContainText('3 riscos, 1 problema, 1 premissa e 1 decisão.');
-  await expect(previa.getByRole('checkbox', { name: 'Quadros: Quadro, Sprint 12' })).toBeChecked();
-  await expect(previa).toContainText('Sprint 12 é novo; Quadro recebe a configuração do arquivo.');
+  await expect(previa.getByRole('checkbox', { name: 'Quadros: Quadro, Sprints, Fluxo de entrega' })).toBeChecked();
+  await expect(previa).toContainText('Sprints e Fluxo de entrega são novos; Quadro recebe a configuração do arquivo.');
   await expect(previa.getByRole('checkbox', { name: 'Engajamentos: 6' })).toBeDisabled();
   await expect(previa.getByRole('checkbox', { name: 'Linha de base: Plano aprovado' })).toBeDisabled();
   await expect(previa.getByText('Só quem gere o plano importa isto.')).toHaveCount(2);
@@ -93,13 +94,14 @@ test('o JSON de um plano entra em outro, com as pessoas escolhidas na prévia', 
   expect(carga.riscos).toHaveLength(6);
   expect(carga.riscos!.map(r => r.responsavel)).toEqual([null, 4, 4, null, 17, 11]);
   expect(carga.riscos![0].atividades).toEqual([ELETRONICA, FIRMWARE]);
-  expect(carga.quadros!.map(q => q.nome)).toEqual(['Quadro', 'Sprint 12']);
+  expect(carga.quadros!.map(q => q.nome)).toEqual(['Quadro', 'Sprints', 'Fluxo de entrega']);
   expect(carga.quadros![0].config).toEqual({ wip: { fazendo: 3 } });
-  expect(carga.quadros![1].colunas.map(c => c.nome)).toEqual(['A fazer', 'Em curso', 'Em revisão', 'Pronto']);
-  expect(carga.quadros![1].cartoes).toContainEqual(expect.objectContaining({ item: ELETRONICA, coluna: 1 }));
+  expect(carga.quadros![1]).toMatchObject({ tipo: 'sprint', config: { wip: { sprint: 4 }, sprints: 3 }, colunas: [] });
+  expect(carga.quadros![2].colunas.map(c => c.nome)).toEqual(['A fazer', 'Em curso', 'Em revisão', 'Pronto']);
+  expect(carga.quadros![2].cartoes).toContainEqual(expect.objectContaining({ item: ELETRONICA, coluna: 1 }));
   expect(carga).not.toHaveProperty('engajamentos');
   expect(carga).not.toHaveProperty('linha_base');
-  await expect(page.getByText(/^Importação concluída: 17 tarefas, \d+ dependências, \d+ alocações, 6 registros do RAID e 2 quadros\.$/)).toBeVisible();
+  await expect(page.getByText(/^Importação concluída: 17 tarefas, \d+ dependências, \d+ alocações, 6 registros do RAID e 3 quadros\.$/)).toBeVisible();
 });
 
 test('quem gere o plano traz os engajamentos e a linha de base, e escolhe o que entra', async ({ page, sim }) => {
@@ -109,8 +111,8 @@ test('quem gere o plano traz os engajamentos e a linha de base, e escolhe o que 
   const previa = page.getByRole('dialog', { name: 'Importar EQUIO-plano.json' });
   await expect(previa).toContainText('O plano já tem 17 tarefas');
   // os quadros são os mesmos que o plano já tem, configurados: nada a trazer
-  await expect(previa.getByRole('checkbox', { name: 'Quadros: Quadro, Sprint 12' })).toBeDisabled();
-  await expect(previa).toContainText('Quadro e Sprint 12 ficam de fora: o plano já tem iguais.');
+  await expect(previa.getByRole('checkbox', { name: 'Quadros: Quadro, Sprints, Fluxo de entrega' })).toBeDisabled();
+  await expect(previa).toContainText('Quadro, Sprints e Fluxo de entrega ficam de fora: o plano já tem iguais.');
   await expect(previa.getByRole('checkbox', { name: 'Engajamentos: 6' })).toBeChecked();
   await expect(previa).toContainText('Quem tiver o engajamento confirmado é avisado.');
   // a 0 está ocupada: a do arquivo entra como 1, e a ativa continua a 0

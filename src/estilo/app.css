@@ -14,7 +14,7 @@
    série 1, do claro ao intenso. */
 :root{
   --viz-1:#338ced; --viz-2:#e76624; --viz-3:#00a888;
-  --gt-tabela:34px 46px 300px 66px 74px 74px 86px 48px 92px;
+  --gt-tabela:34px 46px 260px 84px 64px 74px 74px 86px 48px 92px;
 }
 :root[data-tema="claro"]{--viz-1:#257de0; --viz-2:#f47230; --viz-3:#00b894}
 
@@ -184,6 +184,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 
 /* ---- legenda comum (cronograma e carteira) -------------------- */
 .lg-hoje{display:inline-block;width:2px;height:12px;background:var(--syn-borda);vertical-align:middle}
+.lg-sprint{display:inline-block;width:14px;height:12px;background:rgba(var(--syn-rgb),.12);border-left:1px dashed var(--line2);border-right:1px dashed var(--line2);vertical-align:middle}
 .lg-barra{display:inline-block;width:18px;height:8px;border-radius:2px;background:var(--viz-1);vertical-align:middle}
 .lg-barra.critica{background:var(--bad)}
 .lg-resumo{display:inline-block;width:18px;height:5px;background:var(--ink);vertical-align:middle;border-radius:1px}
@@ -234,6 +235,8 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .gt-c.pred{font-family:var(--fm);font-size:11px;color:var(--muted)}
 .gt-c.resp{color:var(--muted)}
 .gt-c.atrasada{color:var(--bad-tx)}
+.gt-c.spr{font-family:var(--fm);font-size:11px;color:var(--muted)}
+.gt-c.spr.agora{color:var(--syn-tx);font-weight:600}
 .gt-c.ed{cursor:text}
 .gt-c.ed:hover{background:rgba(var(--tom),.04)}
 .gt-c.editando{padding:2px 3px;overflow:visible}
@@ -253,6 +256,9 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 /* o desenho */
 .gt-svg{display:block;touch-action:pan-x pan-y}
 .gt-folga{fill:rgba(var(--tom),.025)}
+.gt-sprint{fill:rgba(var(--tom),.022)}
+.gt-sprint.atual{fill:rgba(var(--syn-rgb),.05)}
+.gt-sprint-div{stroke:var(--line);stroke-width:1;stroke-dasharray:2 3}
 .gt-feriado{fill:rgba(var(--tom),.055)}
 .gt-fundo{fill:transparent}
 .gt-fundo.sel{fill:rgba(var(--syn-rgb),.07)}
@@ -291,6 +297,8 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .gt-cab-b.fds{opacity:.55}
 .gt-cab-b.hoje{fill:var(--syn-tx);font-weight:600}
 .gt-cab-w{fill:var(--dim);font-family:var(--fm);font-size:8.5px;opacity:.75}
+.gt-cab-sub{fill:var(--dim);font-weight:400;opacity:.8}
+.gt-cab-atual{fill:rgba(var(--syn-rgb),.1)}
 .gt-legenda{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:10px 0 0;font-size:11.5px;color:var(--dim)}
 .gt-legenda span{display:inline-flex;align-items:center;gap:6px}
 .gt-dica-ed{flex-basis:100%;font-size:11px}
@@ -516,11 +524,21 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .qd-cabecas{display:grid;gap:12px;margin-bottom:8px;padding:6px 0 4px}
 .qd-cabeca{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:6px 10px;
   border-bottom:2px solid var(--line2);font-family:var(--fd);font-weight:600;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.qd-cabeca.atual{border-bottom-color:var(--syn-borda);color:var(--ink)}
 .qd-cabeca.st-caution{border-bottom-color:var(--warn)}
 .qd-cabeca.st-critical{border-bottom-color:var(--bad)}
 .qd-cabeca.st-critical .n{color:var(--bad-tx);font-weight:700}
 .qd-cabeca .n{font-family:var(--fm);font-weight:400;letter-spacing:0;color:var(--dim);white-space:nowrap}
 .qd-nome{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qd-titulo{display:flex;flex-direction:column;gap:2px;min-width:0}
+/* no quadro por sprint: as datas da sprint embaixo do nome, e a atual destacada */
+.qd-nota{font-family:var(--fm);font-weight:400;font-size:10.5px;letter-spacing:0;text-transform:none;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qd-cabeca.atual .qd-nota{color:var(--muted)}
+.qd-col.atual{background:rgba(var(--syn-rgb),.04)}
+.kb-spr{font-family:var(--fm);letter-spacing:.02em;color:var(--syn-tx)}
+.qd .kb-meta{min-width:0;overflow:hidden}
+.qd .kb-meta>span{white-space:nowrap}
+.qd-ferr .nro-select.qd-sprint{min-width:170px}
 .qd-raia{margin-bottom:10px}
 .qd-raia-cab{display:flex;align-items:center;gap:8px;width:100%;padding:8px 6px;margin-bottom:6px;border-bottom:1px solid var(--line);
   font-family:var(--fd);font-weight:600;font-size:13px;color:var(--ink);text-align:left}
@@ -776,3 +794,5 @@ a.rc-pessoa:hover{color:var(--syn-tx)}
 .cf-grade{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 .cf .fld input[type=url]{width:100%;max-width:560px}
 .cf-acoes{display:flex;gap:8px;flex-wrap:wrap}
+.cf-nota{margin:0 0 12px;max-width:640px}
+.cf .fld select{min-width:160px}

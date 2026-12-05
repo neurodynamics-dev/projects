@@ -8,7 +8,7 @@
 import type { TipoItem } from '../motor/cronograma';
 
 export type TipoRaidPortavel = 'risco' | 'problema' | 'premissa' | 'decisao';
-export type TipoQuadroPortavel = 'status' | 'responsavel' | 'fase' | 'prioridade' | 'manual';
+export type TipoQuadroPortavel = 'status' | 'sprint' | 'responsavel' | 'fase' | 'prioridade' | 'manual';
 
 export interface RiscoPortavel {
   tipo: TipoRaidPortavel;
@@ -83,7 +83,7 @@ export const LIMITES = { riscos: 1000, quadros: 50, colunas: 30, engajamentos: 1
 const TIPOS_RAID: TipoRaidPortavel[] = ['risco', 'problema', 'premissa', 'decisao'];
 const STATUS_RAID: RiscoPortavel['status'][] = ['aberto', 'monitorando', 'ocorreu', 'fechado'];
 const ESTRATEGIAS = ['evitar', 'mitigar', 'transferir', 'aceitar', 'explorar', 'melhorar', 'compartilhar'];
-const TIPOS_QUADRO: TipoQuadroPortavel[] = ['status', 'responsavel', 'fase', 'prioridade', 'manual'];
+const TIPOS_QUADRO: TipoQuadroPortavel[] = ['status', 'sprint', 'responsavel', 'fase', 'prioridade', 'manual'];
 const TIPOS_ITEM: TipoItem[] = ['tarefa', 'fase', 'marco'];
 
 type Obj = Record<string, unknown>;

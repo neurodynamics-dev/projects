@@ -1,6 +1,11 @@
 /* O cronograma: a EAP (a tabela, editável como a do MS Project) e o
    Gantt lado a lado, com a mesma rolagem vertical. A tabela é a
-   representação acessível (treegrid); o Gantt é o desenho dela. */
+   representação acessível (treegrid); o Gantt é o desenho dela.
+
+   O tempo se lê em sprints: a duração aparece e se digita em sprints
+   (1,5; ou 3d para dias úteis), cada tarefa mostra a sprint em que cai,
+   digitar o número da sprint planeja a tarefa nela, e o Gantt abre na
+   escala de sprints. Por dentro, as contas seguem em dias úteis. */
 
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { acao } from '../../lib/api';
@@ -11,22 +16,24 @@ import { useNome } from '../../lib/sessao';
 import type { TipoRelacao } from '../../lib/tipos';
 import { type Dia, dia, hoje, iso } from '../../motor/datas';
 import { avancar, progressoAgregado, recuar, reordenar, visiveis, type NoEap } from '../../motor/eap';
+import { fimDaSprint, inicioDaSprint, lerDuracao, numeroSprints, rotuloSprint, rotuloSprints, sprintDe, textoDiasUteis,
+  textoSprints } from '../../motor/sprints';
 import type { ItemMotor } from '../../lib/plano';
 import { lerPredecessoras } from '../../portabilidade/csv';
 import { Alerta, Escolha, useAvisos, useConfirmar, Vazio } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
 import { usePlanoAtual } from './contexto';
-import { ALTURA_CAB, ALTURA_LINHA, CabecalhoTempo, type Escala, faixaDoPlano, Gantt, xDe } from './Gantt';
+import { ALTURA_CAB, ALTURA_LINHA, CabecalhoTempo, type Escala, ESCALAS, faixaDoPlano, Gantt, xDe } from './Gantt';
 import { Inspetor } from './Inspetor';
 import { MenuExportar } from './Exportar';
 
 const LIG_PT: Record<string, string> = { fs: 'TI', ss: 'II', ff: 'TT', sf: 'IT' };
-type Campo = 'titulo' | 'duracao' | 'inicio' | 'prazo' | 'pred' | 'progresso';
-type Filtro = 'todas' | 'criticas' | 'atrasadas' | 'minhas' | 'marcos';
+type Campo = 'titulo' | 'duracao' | 'inicio' | 'prazo' | 'sprint' | 'pred' | 'progresso';
+type Filtro = 'todas' | 'sprint' | 'proxima' | 'criticas' | 'atrasadas' | 'minhas' | 'marcos';
 
 /* as colunas da tabela (a mesma conta de --gt-tabela no CSS): o divisor
    entre a tabela e o gráfico para nas bordas delas */
-const COLUNAS = [34, 46, 300, 66, 74, 74, 86, 48, 92];
+const COLUNAS = [34, 46, 260, 84, 64, 74, 74, 86, 48, 92];
 const BORDAS = COLUNAS.map((_, k) => COLUNAS.slice(0, k + 1).reduce((a, b) => a + b, 0));
 const LARGURA_TABELA = BORDAS[BORDAS.length - 1];
 const MIN_TABELA = BORDAS[1] + 160;
@@ -35,14 +42,16 @@ const divisaoSalva = (): number | null => {
   try { const v = Number(localStorage.getItem(CHAVE_DIVISAO)); if (v >= MIN_TABELA && v <= LARGURA_TABELA) return v; } catch { /* ok */ }
   return null;
 };
-/** sem escolha da pessoa, a tabela fica com as colunas inteiras que cabem em 55% da largura */
-const divisaoPadrao = (tela: number) => (tela ? Math.max(MIN_TABELA, ...BORDAS.filter(b => b <= tela * 0.55)) : LARGURA_TABELA);
+/** sem escolha da pessoa, a tabela fica com as colunas inteiras que cabem em 58% da largura */
+const divisaoPadrao = (tela: number) => (tela ? Math.max(MIN_TABELA, ...BORDAS.filter(b => b <= tela * 0.58)) : LARGURA_TABELA);
 
 const CHAVE_ESCALA = 'nd.projects.escala';
+/** a escala que a pessoa escolheu; sem escolha, a de sprints (a unidade de tempo da equipe) */
 const escalaSalva = (): Escala => {
-  try { const v = localStorage.getItem(CHAVE_ESCALA); if (v === 'dia' || v === 'semana' || v === 'mes' || v === 'trimestre') return v; } catch { /* ok */ }
-  return 'semana';
+  try { const v = localStorage.getItem(CHAVE_ESCALA); if ((ESCALAS as readonly string[]).includes(v ?? '')) return v as Escala; } catch { /* ok */ }
+  return 'sprint';
 };
+const NOME_ESCALA: Record<Escala, string> = { dia: 'Dia', semana: 'Semana', sprint: 'Sprint', mes: 'Mês', trimestre: 'Trimestre' };
 
 export default function Cronograma() {
   const ctx = usePlanoAtual();
@@ -65,6 +74,12 @@ export default function Cronograma() {
   const rolo = useRef<HTMLDivElement>(null);
   const r = pc.resultado.itens;
   const eu = dados.plano.eu.registro;
+  const cad = pc.cadencia;
+  const sprintAtual = sprintDe(cad, hoje());
+  const porSemana = dados.plano.dias_uteis?.length || 5;
+  /** 'S24: 23/11/26 a 06/12/26' */
+  const dicaSprints = (a: number, b: number) =>
+    `${rotuloSprints(a, b)}: ${dataCurta(iso(inicioDaSprint(cad, Math.min(a, b))))} a ${dataCurta(iso(fimDaSprint(cad, Math.max(a, b))))}`;
 
   useEffect(() => { try { localStorage.setItem(CHAVE_ESCALA, escala); } catch { /* ok */ } }, [escala]);
 
@@ -79,6 +94,10 @@ export default function Cronograma() {
       const c = r.get(n.item.id);
       const it = n.item.cartao;
       if (!c || n.filhos.length) return false;
+      if (filtro === 'sprint' || filtro === 'proxima') {
+        const n = filtro === 'sprint' ? sprintAtual : sprintAtual + 1;
+        return c.inicio <= iso(fimDaSprint(cad, n)) && c.prazo >= iso(inicioDaSprint(cad, n));
+      }
       if (filtro === 'criticas') return c.critica;
       if (filtro === 'marcos') return it.tipo === 'marco';
       if (filtro === 'atrasadas') return it.status !== 'concluida' && c.prazo < hj;
@@ -90,7 +109,7 @@ export default function Cronograma() {
       for (let p: NoEap<ItemMotor> | null = n; p; p = p.pai) manter.add(p.item.id);
     }
     return pc.arvore.lista.filter(n => manter.has(n.item.id) && !temAncestralRecolhido(n, recolhidos));
-  }, [pc.arvore, recolhidos, filtro, r, eu]);
+  }, [pc.arvore, recolhidos, filtro, r, eu, cad, sprintAtual]);
 
   const faixa = useMemo(() => faixaDoPlano(pc, escala), [pc, escala]);
   const predecessorasTexto = useMemo(() => {
@@ -115,16 +134,17 @@ export default function Cronograma() {
     return () => ro.disconnect();
   }, [dados.itens.length > 0]);
 
-  // rolar até hoje na primeira vez
+  // rolar até hoje na primeira vez (na escala de sprints, até o começo da sprint atual)
+  const antesDeHoje = () => (escala === 'sprint' ? inicioDaSprint(cad, sprintAtual) - 3 : hoje() - 7);
   useEffect(() => {
     const el = rolo.current;
     if (!el) return;
-    const alvo = xDe(Math.max(faixa.de, Math.min(hoje(), faixa.ate)) - 7, faixa, escala);
+    const alvo = xDe(Math.max(faixa.de, Math.min(antesDeHoje(), faixa.ate)), faixa, escala);
     el.scrollLeft = Math.max(0, alvo);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [escala]);
 
-  const irHoje = () => { if (rolo.current) rolo.current.scrollLeft = Math.max(0, xDe(hoje() - 7, faixa, escala)); };
+  const irHoje = () => { if (rolo.current) rolo.current.scrollLeft = Math.max(0, xDe(antesDeHoje(), faixa, escala)); };
 
   const itemSel = sel ? pc.arvore.porId.get(sel) ?? null : null;
 
@@ -156,8 +176,11 @@ export default function Cronograma() {
     const fim = cal.anteriorUtil(novoFim);
     const dur = Math.max(1, cal.contar(dia(c.inicio), fim));
     const e: Edicao = it.modo === 'manual' ? { duracao: dur, prazo: iso(Math.max(fim, dia(c.inicio))) } : { duracao: dur };
-    void ctx.salvarEdicoes(edicao(id, e), { mensagem: `${it.codigo}: ${dur} ${dur === 1 ? 'dia' : 'dias'}.` });
+    void ctx.salvarEdicoes(edicao(id, e), { mensagem: textoDuracao(it.codigo, dur) });
   };
+
+  /** 'EQUIO-12: 1,5 sprint (15 dias úteis).' */
+  const textoDuracao = (codigo: string, d: number) => `${codigo}: ${textoSprints(d, pc.diasSprint)} (${textoDiasUteis(d)}).`;
 
   const ligar = async (de: string, para: string, tipo: TipoRelacao = 'fs', defasagem = 0) => {
     try {
@@ -189,16 +212,35 @@ export default function Cronograma() {
         return;
       }
       if (ed.campo === 'duracao') {
-        const n = lerNumero(v.replace(/d(ias?)?$/i, ''));
-        if (n === null || n < 0 || n > 10000) { avisar('A duração é em dias úteis, de 0 a 10000.', 'aviso'); return; }
-        const d = Math.round(n);
-        if (d === c.duracao) return;
+        const lida = lerDuracao(v, pc.diasSprint, porSemana);
+        if (lida === null || lida > 10000) { avisar('A duração é em sprints, como 1,5, ou em dias úteis, como 3d.', 'aviso'); return; }
+        // zero só quando se digita zero (vira marco); uma fração pequena fica em 1 dia útil
+        const zero = (lerNumero(v.replace(/[^\d.,]/g, '')) ?? 1) === 0;
+        const d = zero ? 0 : Math.max(1, lida);
+        if (d === c.duracao && !(zero && it.tipo !== 'marco')) return;
         if (d === 0 && it.tipo !== 'marco') {
           await ctx.salvarEdicoes(edicao(it.id, { tipo: 'marco', duracao: 0 }), { mensagem: `${it.codigo} virou marco.` });
           return;
         }
         const e: Edicao = it.modo === 'manual' ? { duracao: d, prazo: iso(cal.fimDe(dia(c.inicio), d)) } : { duracao: d, ...(it.tipo === 'marco' ? { tipo: 'tarefa' } : {}) };
-        await ctx.salvarEdicoes(edicao(it.id, e), { mensagem: `${it.codigo}: ${d} ${d === 1 ? 'dia' : 'dias'}.` });
+        await ctx.salvarEdicoes(edicao(it.id, e), { mensagem: textoDuracao(it.codigo, d) });
+        return;
+      }
+      if (ed.campo === 'sprint') {
+        // planejar na sprint: a tarefa não começa antes do primeiro dia útil dela
+        const m = /^s?\s*(-?\d{1,4})$/i.exec(v);
+        if (!m) { if (v) avisar('Digite o número da sprint, como 26 ou S26.', 'aviso'); return; }
+        const n = Number(m[1]);
+        if (n === sprintDe(cad, dia(c.inicio))) return;
+        if (it.inicio_real) { avisar('A tarefa já começou: mude o início real no detalhe, se for o caso.', 'aviso'); return; }
+        const ini = cal.proximoUtil(inicioDaSprint(cad, n));
+        if (it.modo === 'manual') {
+          const fim = it.tipo === 'marco' ? ini : cal.fimDe(ini, Math.max(1, c.duracao));
+          await ctx.salvarEdicoes(edicao(it.id, { inicio: iso(ini), prazo: iso(fim) }), { mensagem: `${it.codigo} planejada na ${rotuloSprint(n)}.` });
+        } else {
+          await ctx.salvarEdicoes(edicao(it.id, { restricao: 'snet', restricaoData: iso(ini) }),
+            { mensagem: `${it.codigo} planejada na ${rotuloSprint(n)}: não inicia antes de ${dataCurta(iso(ini))}.` });
+        }
         return;
       }
       if (ed.campo === 'inicio' || ed.campo === 'prazo') {
@@ -222,7 +264,7 @@ export default function Cronograma() {
           if (fim < dia(c.inicio)) { avisar('O término não pode vir antes do início.', 'aviso'); return; }
           const dur = Math.max(1, cal.contar(dia(c.inicio), fim));
           await ctx.salvarEdicoes(edicao(it.id, it.modo === 'manual' ? { duracao: dur, prazo: iso(fim) } : { duracao: dur }),
-            { mensagem: `${it.codigo}: ${dur} ${dur === 1 ? 'dia' : 'dias'}.` });
+            { mensagem: textoDuracao(it.codigo, dur) });
         }
         return;
       }
@@ -266,8 +308,9 @@ export default function Cronograma() {
       const titulo = tipo === 'marco' ? 'Novo marco' : tipo === 'fase' ? 'Nova fase' : 'Nova tarefa';
       const ini = base ? r.get(base.id)?.prazo ?? pc.inicioProjeto : pc.inicioProjeto;
       const res = await acao<{ status: string; id: string; codigo: string }>('pj_item_criar', {
+        // uma tarefa nova dura uma sprint
         plano_id: ctx.id, pai_id: paiId, ordem: ordemDepois(dados, paiId, base?.id), tipo, titulo,
-        duracao: tipo === 'marco' ? 0 : 1, inicio: ini, status: 'a_fazer', prioridade: 'media',
+        duracao: tipo === 'marco' ? 0 : pc.diasSprint, inicio: ini, status: 'a_fazer', prioridade: 'media',
       });
       await ctx.recalcularEGravar(`${res.codigo} criada.`);
       setSel(res.id);
@@ -320,7 +363,7 @@ export default function Cronograma() {
 
   const alternar = (id: string) => setRecolhidos(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  const celula = (n: NoEap<ItemMotor>, campo: Campo, texto: string, valorInicial: string, classe = '') => {
+  const celula = (n: NoEap<ItemMotor>, campo: Campo, texto: string, valorInicial: string, classe = '', dica = '') => {
     const it = n.item.cartao;
     const resumo = n.filhos.length > 0;
     const podeEditar = editor && !(resumo && campo !== 'titulo' && campo !== 'pred');
@@ -338,7 +381,7 @@ export default function Cronograma() {
     return (
       <div role="gridcell" className={`gt-c ${classe}${podeEditar ? ' ed' : ''}`}
         onDoubleClick={() => podeEditar && setEditando({ id: it.id, campo, valor: valorInicial })}
-        title={podeEditar ? 'Clique duas vezes para editar' : undefined}>
+        title={[dica, podeEditar ? 'Clique duas vezes para editar' : ''].filter(Boolean).join('. ') || undefined}>
         {texto}
       </div>
     );
@@ -402,7 +445,10 @@ export default function Cronograma() {
         )}
         <div className="gt-grupo">
           <Escolha<Filtro> valor={filtro} rotulo="Filtro" onMudar={setFiltro} opcoes={[
-            { valor: 'todas', rotulo: 'Todas as tarefas' }, { valor: 'criticas', rotulo: 'Só as críticas' },
+            { valor: 'todas', rotulo: 'Todas as tarefas' },
+            { valor: 'sprint', rotulo: `Só a sprint atual (${rotuloSprint(sprintAtual)})` },
+            { valor: 'proxima', rotulo: `Só a próxima sprint (${rotuloSprint(sprintAtual + 1)})` },
+            { valor: 'criticas', rotulo: 'Só as críticas' },
             { valor: 'atrasadas', rotulo: 'Só as atrasadas' }, { valor: 'marcos', rotulo: 'Só os marcos' }, { valor: 'minhas', rotulo: 'Só as minhas' },
           ]} />
           <button className={`chip${critico ? ' on' : ''}`} aria-pressed={critico} onClick={() => setCritico(v => !v)}>Caminho crítico</button>
@@ -413,10 +459,8 @@ export default function Cronograma() {
         </div>
         <div className="gt-grupo gt-dir">
           <div className="seg" role="group" aria-label="Escala do tempo">
-            {(['dia', 'semana', 'mes', 'trimestre'] as Escala[]).map(e => (
-              <button key={e} className={escala === e ? 'on' : ''} aria-pressed={escala === e} onClick={() => setEscala(e)}>
-                {e === 'dia' ? 'Dia' : e === 'semana' ? 'Semana' : e === 'mes' ? 'Mês' : 'Trimestre'}
-              </button>
+            {ESCALAS.map(e => (
+              <button key={e} className={escala === e ? 'on' : ''} aria-pressed={escala === e} onClick={() => setEscala(e)}>{NOME_ESCALA[e]}</button>
             ))}
           </div>
           <button className="btn ghost mini" onClick={irHoje}><Ic n="hoje" />Hoje</button>
@@ -438,14 +482,15 @@ export default function Cronograma() {
               <div role="columnheader" className="gt-c num">Id</div>
               <div role="columnheader" className="gt-c">EAP</div>
               <div role="columnheader" className="gt-c nomecol">Nome</div>
-              <div role="columnheader" className="gt-c num">Duração</div>
+              <div role="columnheader" className="gt-c num" title={`Em sprints de ${pc.diasSprint} dias úteis. Para digitar em dias úteis, use d: 3d.`}>Duração</div>
+              <div role="columnheader" className="gt-c" title="A sprint em que a tarefa começa e a em que termina. Digite o número de uma sprint para planejar a tarefa nela.">Sprint</div>
               <div role="columnheader" className="gt-c">Início</div>
               <div role="columnheader" className="gt-c">Término</div>
               <div role="columnheader" className="gt-c" title="Id da linha, EAP ou código; TI, II, TT, IT; +2d de defasagem">Predec.</div>
               <div role="columnheader" className="gt-c num">%</div>
               <div role="columnheader" className="gt-c">Responsável</div>
             </div>
-            <div className="gt-cab"><CabecalhoTempo escala={escala} faixa={faixa} /></div>
+            <div className="gt-cab"><CabecalhoTempo escala={escala} faixa={faixa} cadencia={cad} /></div>
             <div className="gt-tab" role="treegrid" aria-label="Estrutura analítica do plano" aria-rowcount={linhas.length}>
               {linhas.map(n => {
                 const it = n.item.cartao;
@@ -484,7 +529,13 @@ export default function Cronograma() {
                       {it.modo === 'manual' && <span className="gt-manual" title="Agendada à mão">M</span>}
                       {it.restricao !== 'asap' && it.modo !== 'manual' && <span className="gt-restr" title={`Restrição: ${it.restricao.toUpperCase()} ${dataCurta(it.restricao_data)}`}>R</span>}
                     </div>
-                    {celula(n, 'duracao', it.tipo === 'marco' && !resumo ? '0 d' : `${c.duracao} d`, String(c.duracao), 'num')}
+                    {it.tipo === 'marco' && !resumo
+                      ? celula(n, 'duracao', 'marco', '0', 'num', 'Sem duração')
+                      : celula(n, 'duracao', textoSprints(c.duracao, pc.diasSprint), numeroSprints(c.duracao, pc.diasSprint), 'num', textoDiasUteis(c.duracao))}
+                    {(() => {
+                      const a = sprintDe(cad, dia(c.inicio)), b = sprintDe(cad, dia(c.prazo));
+                      return celula(n, 'sprint', rotuloSprints(a, b), String(a), `spr${a <= sprintAtual && sprintAtual <= b ? ' agora' : ''}`, dicaSprints(a, b));
+                    })()}
                     {celula(n, 'inicio', dataCurta(c.inicio), c.inicio)}
                     {celula(n, 'prazo', dataCurta(c.prazo), c.prazo, atrasada ? 'atrasada' : '')}
                     {celula(n, 'pred', predecessorasTexto.get(it.id) ?? '', predecessorasTexto.get(it.id) ?? '', 'pred')}
@@ -515,6 +566,7 @@ export default function Cronograma() {
         <span><i className="lg-marco" /> marco</span>
         <span><i className="lg-lb" /> linha de base</span>
         <span><i className="lg-hoje" /> hoje</span>
+        <span><i className="lg-sprint" /> sprint atual ({rotuloSprint(sprintAtual)})</span>
         {editor && <span className="gt-dica-ed">Arraste a barra para mudar o início, a ponta para a duração e a bolinha até outra barra para ligar. Clique duas vezes numa célula para editar.</span>}
       </p>
       {dialogoConfirmar}
@@ -522,7 +574,10 @@ export default function Cronograma() {
   );
 }
 
-const ROTULO: Record<Campo, string> = { titulo: 'Nome', duracao: 'Duração em dias úteis', inicio: 'Início', prazo: 'Término', pred: 'Predecessoras', progresso: 'Porcentagem concluída' };
+const ROTULO: Record<Campo, string> = {
+  titulo: 'Nome', duracao: 'Duração em sprints', inicio: 'Início', prazo: 'Término', sprint: 'Sprint em que a tarefa começa',
+  pred: 'Predecessoras', progresso: 'Porcentagem concluída',
+};
 
 function temAncestralRecolhido(n: NoEap<ItemMotor>, recolhidos: Set<string>): boolean {
   for (let p = n.pai; p; p = p.pai) if (recolhidos.has(p.item.id)) return true;

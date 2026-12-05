@@ -1,6 +1,7 @@
-/* A configuração do Projects, que vale para todos os planos: a semana de
-   1 FTE, o dia de trabalho, a capacidade padrão, a moeda e a taxa padrão,
-   e o endereço que os avisos levam. Admin, liderança e PMO mudam; a equipe
+/* A configuração do Projects, que vale para todos os planos: a cadência
+   das sprints da equipe (a unidade de tempo dos planos), a semana de 1
+   FTE, o dia de trabalho, a capacidade padrão, a moeda e a taxa padrão, e
+   o endereço que os avisos levam. Admin, liderança e PMO mudam; a equipe
    lê (a taxa padrão, só quem vê custos). Cada campo é conferido aqui e no
    banco, e o erro aparece no campo. Só vai o que mudou. */
 
@@ -8,14 +9,25 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
 import { acao, ErroApi } from '../lib/api';
 import { useConfig } from '../lib/consultas';
-import { type Chave, conferirConfig, doBanco, type Erros } from '../lib/configuracao';
-import { dataHora, lerNumero, num } from '../lib/formato';
+import { type Chave, conferirConfig, dataValida, doBanco, type Erros } from '../lib/configuracao';
+import { dataBr, dataHora, diaDaSemana, lerNumero, num } from '../lib/formato';
 import { useNome } from '../lib/sessao';
 import type { ConfigLida } from '../lib/tipos';
+import { hoje, iso } from '../motor/datas';
+import { cadenciaDe, fimDaSprint, inicioDaSprint, rotuloSprint, sprintDe } from '../motor/sprints';
 import { Alerta, Cab, Campo, Erro, Esqueleto, useAvisos } from '../ui/comum';
 
 /** a ordem dos campos na tela: o foco vai para o primeiro com erro */
-const ORDEM: Chave[] = ['horas_fte', 'horas_dia', 'capacidade_padrao_h', 'moeda', 'taxa_padrao', 'url_base'];
+const ORDEM: Chave[] = ['sprint_semanas', 'sprint_inicio', 'horas_fte', 'horas_dia', 'capacidade_padrao_h', 'moeda', 'taxa_padrao', 'url_base'];
+
+/** A sprint de hoje com a cadência do formulário: 'Hoje é a S24, de seg 23/11/2026 a dom 06/12/2026.' */
+function sprintDeHoje(semanas: string, inicio: string): string {
+  if (!/^[1-8]$/.test(semanas.trim()) || !dataValida(inicio.trim())) return 'As sprints são numeradas a partir dele.';
+  const c = cadenciaDe({ sprint_semanas: Number(semanas), sprint_inicio: inicio.trim() });
+  const n = sprintDe(c, hoje());
+  const a = iso(inicioDaSprint(c, n)), b = iso(fimDaSprint(c, n));
+  return `Hoje é a ${rotuloSprint(n)}, de ${diaDaSemana(a)} ${dataBr(a)} a ${diaDaSemana(b)} ${dataBr(b)}.`;
+}
 
 export default function Configuracao() {
   const q = useConfig();
@@ -76,6 +88,23 @@ function Formulario({ c }: { c: ConfigLida }) {
     <form className="cf" onSubmit={e => void salvar(e)} noValidate>
       {!pode && <Alerta tom="signal" titulo="Somente leitura">A configuração é de admin, da liderança e do PMO.</Alerta>}
       <fieldset disabled={!pode || ocupado} className="cf-campos">
+        <section className="painel">
+          <div className="painel-cab"><h2>Sprints</h2></div>
+          <p className="mini cf-nota">A unidade de tempo dos planos: as durações, o Gantt, a carga e o acompanhamento são contados em sprints. Um plano pode ter a sua cadência, nos ajustes dele.</p>
+          <div className="form-grade cf-grade">
+            <Campo rotulo="Duração da sprint" htmlFor="cf-sprint_semanas" erro={erros.sprint_semanas}
+              ajuda={`Em semanas corridas. ${/^[1-8]$/.test(f.sprint_semanas) ? `Com cinco dias úteis por semana, uma sprint tem ${Number(f.sprint_semanas) * 5} dias úteis.` : ''}`}>
+              <select id="cf-sprint_semanas" value={f.sprint_semanas} onChange={mudar('sprint_semanas')} aria-invalid={!!erros.sprint_semanas}>
+                {[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={String(n)}>{n === 1 ? '1 semana' : `${n} semanas`}</option>)}
+              </select>
+            </Campo>
+            <Campo rotulo="Começo da sprint 1" htmlFor="cf-sprint_inicio" erro={erros.sprint_inicio}
+              ajuda={sprintDeHoje(f.sprint_semanas, f.sprint_inicio)}>
+              <input id="cf-sprint_inicio" type="date" min="2000-01-01" max="2100-12-31" value={f.sprint_inicio}
+                onChange={mudar('sprint_inicio')} aria-invalid={!!erros.sprint_inicio} />
+            </Campo>
+          </div>
+        </section>
         <section className="painel">
           <div className="painel-cab"><h2>Tempo de trabalho</h2></div>
           <div className="form-grade cf-grade">

@@ -47,7 +47,7 @@ begin
   perform ok((select bool_and(rowsecurity) from pg_tables where schemaname = 'public' and tablename like 'pj\_%'), 'todas com RLS');
   perform ok((select count(*) from pg_policies where schemaname = 'public' and tablename like 'pj\_%' and policyname = 'conta_ativa') = 18,
              'todas com a trava de conta bloqueada');
-  perform ok((select count(*) from information_schema.views where table_schema = 'bi') = 14, '14 visões no bi');
+  perform ok((select count(*) from information_schema.views where table_schema = 'bi') = 16, '16 visões no bi');
   perform ok(not has_function_privilege('anon', 'public.pj_plano_dados(uuid)', 'execute'), 'anon não chama as funções');
   perform ok(has_function_privilege('authenticated', 'public.pj_itens_salvar(jsonb)', 'execute'), 'quem entrou chama');
   perform ok(not has_function_privilege('authenticated', 'public.pj_taxa_de(integer,date)', 'execute')
@@ -375,6 +375,53 @@ begin
   perform ok(pj_config_ler()->>'status' = 'sem_permissao', 'conta bloqueada não lê a configuração');
 end $$;
 
+do $$
+declare r jsonb; v_pl uuid := plano('EQUIO'); v_i date; v_f date;
+begin
+  raise notice 'Sprints';
+  perform eu(11);
+  r := pj_config_ler();
+  perform ok((r->>'sprint_semanas')::integer = 2 and r->>'sprint_inicio' = '2026-01-05', 'a cadência da equipe: duas semanas, desde 05/01/2026');
+  perform ok(pj_sprint_de(null, '2026-01-05') = 1 and pj_sprint_de(null, '2026-01-18') = 1 and pj_sprint_de(null, '2026-01-19') = 2,
+             'a sprint 1 começa no dia da equipe e dura duas semanas corridas');
+  perform ok(pj_sprint_de(null, '2026-12-04') = 24 and pj_sprint_de(null, '2026-01-04') = 0 and pj_sprint_de(null, null) is null,
+             'a sprint de uma data; antes da 1, a 0');
+  select inicio, fim into v_i, v_f from pj_sprint_datas(null, 24);
+  perform ok(v_i = '2026-11-23' and v_f = '2026-12-06', 'o primeiro e o último dia da sprint 24');
+  perform ok(pj_config_salvar('{"sprint_semanas":3}')->>'status' = 'sem_permissao', 'a cadência da equipe é da configuração');
+
+  perform eu(4);
+  perform ok(pj_config_salvar('{"sprint_semanas":0}')->>'campo' = 'sprint_semanas' and pj_config_salvar('{"sprint_semanas":"2,5"}')->>'campo' = 'sprint_semanas'
+             and pj_config_salvar('{"sprint_semanas":9}')->>'campo' = 'sprint_semanas' and pj_config_salvar('{"sprint_semanas":null}')->>'campo' = 'sprint_semanas',
+             'a sprint dura de 1 a 8 semanas inteiras');
+  perform ok(pj_config_salvar('{"sprint_inicio":"05/01/2026"}')->>'campo' = 'sprint_inicio' and pj_config_salvar('{"sprint_inicio":null}')->>'campo' = 'sprint_inicio'
+             and pj_config_salvar('{"sprint_inicio":"2026-02-30"}')->>'campo' = 'sprint_inicio' and pj_config_salvar('{"sprint_inicio":"1999-12-27"}')->>'campo' = 'sprint_inicio',
+             'o começo da sprint 1 é uma data de verdade, AAAA-MM-DD');
+  r := pj_config_salvar('{"sprint_semanas":"3","sprint_inicio":"2026-11-30"}');
+  perform ok(r->>'status' = 'ok' and pj_sprint_de(null, '2026-12-04') = 1 and pj_sprint_de(null, '2026-12-21') = 2
+             and pj_sprint_de(v_pl, '2026-12-21') = 2, 'a equipe muda a cadência, e os planos acompanham');
+
+  perform eu(11);
+  perform ok(pj_plano_salvar(jsonb_build_object('id', v_pl, 'sprint_semanas', 9))->>'campo' = 'sprint_semanas'
+             and pj_plano_salvar(jsonb_build_object('id', v_pl, 'sprint_inicio', 'ontem'))->>'campo' = 'sprint_inicio'
+             and pj_plano_salvar(jsonb_build_object('id', v_pl, 'sprint_inicio', '1990-01-01'))->>'campo' = 'sprint_inicio',
+             'o plano confere a cadência própria');
+  r := pj_plano_salvar(jsonb_build_object('id', v_pl, 'sprint_semanas', 1, 'sprint_inicio', '2026-12-07'));
+  perform ok(r->>'status' = 'ok' and pj_sprint_de(v_pl, '2026-12-14') = 2 and pj_sprint_de(null, '2026-12-14') = 1,
+             'um plano pode ter a sua cadência');
+  r := pj_plano_dados(v_pl);
+  perform ok((r->'plano'->>'sprint_semanas')::integer = 1 and r->'plano'->>'sprint_inicio' = '2026-12-07'
+             and (r->'config'->>'sprint_semanas')::integer = 3 and r->'config'->>'sprint_inicio' = '2026-11-30',
+             'o plano traz a cadência dele e a da equipe');
+  r := pj_plano_salvar(jsonb_build_object('id', v_pl, 'sprint_semanas', '', 'sprint_inicio', null));
+  perform ok(r->>'status' = 'ok' and (select sprint_semanas is null and sprint_inicio is null from pj_planos where id = v_pl)
+             and pj_sprint_de(v_pl, '2026-12-14') = 1, 'vazia, volta a valer a da equipe');
+
+  perform eu(4);
+  r := pj_config_salvar('{"sprint_semanas":2,"sprint_inicio":"2026-01-05"}');
+  perform ok(r->>'status' = 'ok' and pj_sprint_de(null, '2026-12-04') = 24, 'de volta às duas semanas');
+end $$;
+
 -- ------------------------------------------------------------
 -- 8. Horas
 -- ------------------------------------------------------------
@@ -383,6 +430,15 @@ declare r jsonb; v_h uuid; v_pl uuid := plano('EQUIO'); v_a uuid := item('Desenh
 begin
   raise notice 'Horas';
   perform eu(60);   -- engajado no EQUIO
+  perform ok(not (select lanca_horas from pj_planos where id = v_pl), 'o plano nasce sem horas: o acompanhamento é por sprint');
+  r := pj_horas_salvar(jsonb_build_object('plano_id', v_pl, 'atividade_id', v_a, 'horas', 4));
+  perform ok(r->>'status' = 'sem_horas' and r->>'detalhe' like 'Este plano não lança horas%', 'sem horas no plano, não se lança');
+  perform ok(pj_plano_salvar(jsonb_build_object('id', v_pl, 'lanca_horas', true))->>'status' = 'sem_permissao', 'só quem gere liga as horas');
+  perform eu(11);
+  perform ok(pj_plano_salvar(jsonb_build_object('id', v_pl, 'lanca_horas', 'sim'))->>'campo' = 'lanca_horas', 'ligar é true ou false');
+  r := pj_plano_salvar(jsonb_build_object('id', v_pl, 'lanca_horas', true));
+  perform ok(r->>'status' = 'ok' and (select lanca_horas from pj_planos where id = v_pl), 'quem gere o plano liga as horas');
+  perform eu(60);
   r := pj_horas_salvar(jsonb_build_object('plano_id', v_pl, 'atividade_id', v_a, 'horas', 4, 'descricao', 'Esquemático'));
   perform ok(r->>'status' = 'ok' and (select estado = 'enviado' and data = pj_hoje() from pj_horas where id = (r->>'id')::uuid),
              'quem está engajado lança horas (hoje, enviadas)');
@@ -415,6 +471,13 @@ begin
   perform eu(60);
   perform ok(pj_horas_salvar(jsonb_build_object('id', v_h, 'horas', 5))->>'campo' = 'estado', 'aprovado, só a gestão muda');
   perform ok(pj_horas_excluir(jsonb_build_object('id', v_h))->>'status' = 'sem_permissao', 'nem exclui');
+  -- desligar as horas: o que foi lançado fica e ainda se corrige; lançamento novo, não
+  perform eu(11);
+  perform ok(pj_plano_salvar(jsonb_build_object('id', v_pl, 'lanca_horas', false))->>'status' = 'ok', 'quem gere desliga as horas');
+  perform ok(pj_horas_salvar(jsonb_build_object('plano_id', v_pl, 'horas', 1))->>'status' = 'sem_horas'
+             and pj_horas_salvar(jsonb_build_object('id', v_h, 'descricao', 'Esquemático revisado'))->>'status' = 'ok',
+             'desligadas: o lançado se corrige, o novo não entra');
+  perform ok(pj_plano_salvar(jsonb_build_object('id', v_pl, 'lanca_horas', true))->>'status' = 'ok', 'e liga de novo');
 end $$;
 
 -- ------------------------------------------------------------
@@ -467,6 +530,7 @@ end $$;
 do $$
 declare r jsonb; v_q uuid; v_c uuid; v_g uuid; v_pl uuid := plano('EQUIO');
   v_f uuid := item('Protótipo'); v_a uuid := item('Desenho da placa'); v_b uuid := item('Montagem'); v_m uuid := item('Protótipo pronto');
+  v_s integer; v_qs uuid; v_x uuid; v_y uuid; v_d date;
 begin
   raise notice 'Quadros';
   perform eu(11);
@@ -479,6 +543,9 @@ begin
   perform pj_quadro_salvar(jsonb_build_object('id', v_q, 'config', '{"wip":{"revisao":1}}'::jsonb));
   r := pj_quadro_mover(jsonb_build_object('quadro_id', v_q, 'atividade_id', v_b, 'para', 'revisao'));
   perform ok(r->>'status' = 'ok' and (r->>'acima_do_limite')::boolean, 'sem o estrito, passa e avisa');
+  perform pj_quadro_salvar(jsonb_build_object('id', v_q, 'config', '{"wip":{"revisao":1},"wip_estrito":true}'::jsonb));
+  r := pj_quadro_mover(jsonb_build_object('quadro_id', v_q, 'atividade_id', v_b, 'para', 'revisao', 'ordem', 9));
+  perform ok(r->>'status' = 'ok' and not (r ? 'acima_do_limite'), 'reordenar na coluna cheia passa: o limite é para quem entra');
   perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', v_q, 'atividade_id', v_b, 'para', 'xx'))->>'campo' = 'para', 'coluna que não existe');
   r := pj_quadro_salvar(jsonb_build_object('plano_id', v_pl, 'nome', 'Por pessoa', 'tipo', 'responsavel'));
   perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', r->>'id', 'atividade_id', v_m, 'para', '61'))->>'status' = 'ok', 'no quadro por pessoa, arrastar');
@@ -506,6 +573,47 @@ begin
   perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', r->>'id', 'atividade_id', v_m, 'para', v_a))->>'campo' = 'para', 'só fase é coluna');
   perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', r->>'id', 'atividade_id', v_m, 'para', ''))->>'status' = 'ok', 'e fora de fase também');
   perform ok((select pai_id from pj_itens where atividade_id = v_m) is null, 'o item sai da fase');
+
+  -- por sprint: a coluna é o número da sprint, da atual em diante
+  v_s := pj_sprint_de(v_pl, pj_hoje());
+  v_d := (select inicio from pj_sprint_datas(v_pl, v_s + 50));
+  perform ok(pj_sprint_do_cartao(v_pl, v_d, v_d + 4, false) = (v_s + 50)::text, 'o cartão fica na sprint em que a tarefa começa');
+  perform ok(pj_sprint_do_cartao(v_pl, pj_hoje() - 60, pj_hoje() - 50, false) = v_s::text
+             and pj_sprint_do_cartao(v_pl, null, null, false) = v_s::text, 'a atrasada e a sem data ficam na sprint atual');
+  perform ok(pj_sprint_do_cartao(v_pl, pj_hoje() - 60, pj_hoje() - 50, true) = 'feitas'
+             and pj_sprint_do_cartao(v_pl, pj_hoje() - 60, pj_hoje(), true) = v_s::text,
+             'a concluída antes da sprint atual sai das colunas; a concluída nesta fica');
+  r := pj_quadro_salvar(jsonb_build_object('plano_id', v_pl, 'nome', 'Sprints', 'tipo', 'sprint', 'config', '{"wip":{"sprint":1},"wip_estrito":true}'::jsonb));
+  perform ok(r->>'status' = 'ok' and (select tipo from pj_quadros where id = (r->>'id')::uuid) = 'sprint', 'quadro por sprint');
+  v_qs := (r->>'id')::uuid;
+  v_x := (pj_item_criar(jsonb_build_object('plano_id', v_pl, 'titulo', 'Calibração', 'inicio', v_d, 'duracao', 3, 'prazo', v_d + 2))->>'id')::uuid;
+  v_y := (pj_item_criar(jsonb_build_object('plano_id', v_pl, 'titulo', 'Ensaio', 'inicio', v_d + 14, 'duracao', 3, 'prazo', v_d + 16,
+                                     'responsavel', 47))->>'id')::uuid;
+  perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_y, 'para', (v_s + 50)::text))->>'status' = 'limite',
+             'uma sprint por cartão, estrito: a sprint cheia recusa');
+  r := pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_y, 'para', (v_s + 52)::text, 'ordem', 7));
+  perform ok(r->>'status' = 'ok' and (select ordem = 7 from atividades where id = v_y), 'numa sprint com vaga, passa e guarda a ordem');
+  perform ok((select restricao from pj_itens where atividade_id = v_y) = 'asap', 'a data, quem grava é o cronograma do app');
+  perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_x, 'para', (v_s + 50)::text, 'ordem', 2))->>'status' = 'ok',
+             'o cartão não conta contra a própria sprint');
+  perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_y, 'para', (v_s - 1)::text))->>'campo' = 'para'
+             and pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_y, 'para', 'feitas'))->>'campo' = 'para'
+             and pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_y, 'para', '12345'))->>'campo' = 'para',
+             'nem para uma sprint que passou, nem para as feitas');
+  perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_b, 'para', (v_s + 1)::text))->>'detalhe' = 'A tarefa já está concluída.',
+             'a tarefa concluída não se replaneja');
+  perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_f, 'para', (v_s + 1)::text))->>'campo' = 'atividade_id',
+             'nem a fase, que segue as tarefas dela');
+  perform ok(atividade_editar(jsonb_build_object('id', v_x, 'status', 'fazendo'))->>'status' = 'ok', 'a tarefa começa');
+  perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_x, 'para', (v_s + 1)::text))->>'detalhe' = 'A tarefa já começou.'
+             and pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_x, 'para', v_s::text))->>'status' = 'ok',
+             'a que começou fica na sprint atual (e se reordena nela, mesmo cheia)');
+  perform eu(47);   -- responsável da tarefa, sem editar o plano
+  perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', v_qs, 'atividade_id', v_y, 'para', (v_s + 53)::text))->>'status' = 'sem_permissao',
+             'replanejar na sprint é de quem edita o plano');
+  perform eu(11);
+  perform ok(pj_item_remover(jsonb_build_object('id', v_x))->>'status' = 'ok' and pj_item_remover(jsonb_build_object('id', v_y))->>'status' = 'ok'
+             and pj_quadro_excluir(jsonb_build_object('id', v_qs))->>'status' = 'ok', 'limpa o quadro por sprint');
   perform eu(23);
   perform ok(pj_quadro_salvar(jsonb_build_object('plano_id', v_pl, 'nome', 'X'))->>'status' = 'sem_permissao', 'quem só lê não cria quadro');
   perform ok(pj_quadro_mover(jsonb_build_object('quadro_id', v_q, 'atividade_id', v_a, 'para', 'fazendo'))->>'status' = 'sem_permissao', 'nem arrasta');
@@ -717,6 +825,9 @@ begin
   perform ok((select count(*) from jsonb_array_elements(r) x where x->>'codigo' = 'EQUIO' and x->>'plano_id' is not null
                                                               and (x->>'tarefas')::integer >= 4) = 1, 'a carteira traz o EQUIO com o plano');
   perform ok((select count(*) from jsonb_array_elements(r) x where x->>'codigo' = 'TRB-6' and x->>'plano_id' is null) = 1, 'e o TRB-6 sem plano');
+  perform ok((select (x->>'lanca_horas')::boolean and (x->>'dias_sprint')::integer = 10 from jsonb_array_elements(r) x where x->>'codigo' = 'EQUIO')
+             and (select not (x->>'lanca_horas')::boolean and x->>'dias_sprint' is null from jsonb_array_elements(r) x where x->>'codigo' = 'TRB-6'),
+             'se o plano lança horas, e a sprint em dias úteis');
 
   perform eu(11);
   r := pj_indicadores(v_pl);
@@ -739,6 +850,11 @@ begin
   perform ok(exists (select 1 from pj_carga('2027-01-04', '2027-01-08', 'dia', array[60]) c where c.plano_id is null and c.capacidade_h = 6),
              'a capacidade do dia (30 h por semana)');
   perform ok((select sum(alocado_h) from pj_carga('2027-01-04', '2027-01-31', 'mes', array[60]) c where c.plano_id = v_pl) > 0, 'o alocado nas tarefas');
+  perform ok((select bool_and((periodo - date '2026-01-05') % 14 = 0) and count(distinct periodo) = 6
+                from pj_carga('2027-01-04', '2027-03-28', 'sprint', array[60])), 'por sprint: cada período é o primeiro dia de uma sprint');
+  perform ok(abs((select sum(engajado_h + alocado_h + capacidade_h) from pj_carga('2027-01-04', '2027-03-28', 'sprint', array[60]))
+               - (select sum(engajado_h + alocado_h + capacidade_h) from pj_carga('2027-01-04', '2027-03-28', 'semana', array[60]))) < 0.1,
+             'e soma o mesmo que por semana');
   perform ok((select coalesce(sum(ausente_h), 0) from pj_carga('2027-01-18', '2027-01-22', 'dia', array[47])) = 0, 'as férias dos outros não aparecem');
   perform eu(47);
   perform ok((select sum(ausente_h) from pj_carga('2027-01-18', '2027-01-22', 'dia', array[47])) = 10, 'as suas, sim');
@@ -811,6 +927,13 @@ begin
   perform ok((select count(*) from bi.evm_semanal where plano_codigo = 'EQUIO') > 0, 'a curva S');
   perform ok((select custo from bi.custos_mensais where horas > 0 limit 1) is not null, 'o custo só agregado');
   perform ok((select count(*) from bi.calendario where feriado = 'Feriado de teste') = 1, 'o calendário com os feriados');
+  perform ok((select count(*) from bi.sprints where atual) = 1 and (select rotulo = 'S24' and inicio = '2026-11-23' and fim = '2026-12-06' from bi.sprints where numero = 24),
+             'as sprints da equipe, com a atual');
+  perform ok((select sprint_semanas = 2 and lanca_horas and sprint_atual > 0 from bi.planos where codigo = 'EQUIO')
+             and (select not lanca_horas from bi.planos where codigo = 'TRB-5'), 'os planos com a cadência e se lançam horas');
+  perform ok((select count(*) from bi.itens where sprint is not null) > 0 and (select bool_and(sprint is not distinct from pj_sprint_de(plano_id, fim)) from bi.itens), 'os itens com a sprint');
+  perform ok((select count(*) from bi.carga_sprint where registro = 60 and plano_codigo = 'EQUIO') > 0, 'a carga por sprint');
+  perform ok((select bool_and(sprint = pj_sprint_de(null, data)) from bi.calendario), 'e o calendário com a sprint de cada dia');
   perform ok(recusa('select * from public.pj_taxas') is not null, 'as tabelas, não');
 end $$;
 reset role;

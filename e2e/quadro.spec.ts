@@ -1,5 +1,5 @@
-/* Os quadros do plano: o de status (as colunas do SOMA) e o manual da
-   sprint. Arrastar pelo teclado é o caminho que o leitor de tela usa, e o
+/* Os quadros do plano: o de status (as colunas do SOMA) e o manual (o
+   por sprint tem o arquivo dele). Arrastar pelo teclado é o caminho que o leitor de tela usa, e o
    mais estável para o teste. */
 
 import type { Page } from '@playwright/test';
@@ -78,8 +78,8 @@ test('abrir um cartão mostra a tarefa sem sair do quadro', async ({ page }) => 
   await expect(page).toHaveURL(new RegExp(`#/t/${c.codigo}$`));
 });
 
-test('o quadro manual da sprint, com as colunas próprias', async ({ page }) => {
-  await page.getByRole('tab', { name: 'Sprint 12' }).or(page.getByRole('link', { name: 'Sprint 12' })).click();
+test('o quadro manual, com as colunas próprias', async ({ page }) => {
+  await page.getByRole('navigation', { name: 'Quadros do plano' }).getByRole('link', { name: 'Fluxo de entrega' }).click();
   for (const nome of ['A fazer', 'Em curso', 'Em revisão', 'Pronto']) await expect(coluna(page, nome)).toBeVisible();
 });
 

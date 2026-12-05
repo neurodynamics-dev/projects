@@ -5,15 +5,25 @@
 import { lerNumero, num } from './formato';
 import type { ConfigLida } from './tipos';
 
-export type Chave = 'horas_fte' | 'horas_dia' | 'capacidade_padrao_h' | 'moeda' | 'taxa_padrao' | 'url_base';
+export type Chave = 'sprint_semanas' | 'sprint_inicio' | 'horas_fte' | 'horas_dia' | 'capacidade_padrao_h' | 'moeda' | 'taxa_padrao' | 'url_base';
 export type Form = Record<Chave, string>;
 export type Erros = Partial<Record<Chave, string>>;
 
 /* o mesmo endereço que o banco aceita: http(s), o host, a porta e o caminho, sem ? nem # */
 export const URL_OK = /^https?:\/\/[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:\d{1,5})?(\/[A-Za-z0-9._~%/-]*)?$/;
 
+/** uma data de verdade, AAAA-MM-DD, entre 2000 e 2100 (como o banco aceita) */
+export function dataValida(t: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] && t >= '2000-01-01' && t <= '2100-12-31';
+}
+
 /** os valores do banco como o formulário os mostra */
 export const doBanco = (c: ConfigLida): Form => ({
+  sprint_semanas: String(c.sprint_semanas ?? 2),
+  sprint_inicio: c.sprint_inicio ?? '2026-01-05',
   horas_fte: num(Number(c.horas_fte), 2),
   horas_dia: num(Number(c.horas_dia), 2),
   capacidade_padrao_h: num(Number(c.capacidade_padrao_h), 2),
@@ -38,6 +48,13 @@ export function conferirConfig(f: Form, veCustos: boolean): { erros: Erros; valo
   const cap = horas('capacidade_padrao_h', true, 80, 'De 0 a 80 horas.');
   if (fte !== null && dia !== null && dia > fte) erros.horas_dia = 'O dia não passa da semana de 1 FTE.';
   const valores: Partial<Record<Chave, string | number | null>> = { horas_fte: fte, horas_dia: dia, capacidade_padrao_h: cap };
+
+  const semanas = f.sprint_semanas.trim();
+  if (!/^[1-8]$/.test(semanas)) erros.sprint_semanas = 'De 1 a 8 semanas.';
+  valores.sprint_semanas = Number(semanas);
+  const comeco = f.sprint_inicio.trim();
+  if (!dataValida(comeco)) erros.sprint_inicio = 'Informe o dia, de 2000 a 2100.';
+  valores.sprint_inicio = comeco;
 
   if (veCustos) {
     const moeda = f.moeda.trim().toUpperCase();

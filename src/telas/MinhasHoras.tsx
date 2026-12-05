@@ -114,7 +114,7 @@ export default function MinhasHoras() {
       </div>
       {recusadas.length > 0 && (
         <Alerta tom="critical" titulo={`${recusadas.length} ${recusadas.length === 1 ? 'lançamento recusado' : 'lançamentos recusados'}`}>
-          {recusadas.map(h => `${dataBr(h.data)}: ${h.motivo ?? 'sem motivo'}`).join('. ')}. Corrija o valor para enviar de novo.
+          {recusadas.map(h => `${dataBr(h.data)}: ${(h.motivo ?? 'sem motivo').trim().replace(/[.!]+$/, '')}`).join('. ')}. Corrija o valor para enviar de novo.
         </Alerta>
       )}
       {q.isLoading ? <Esqueleto /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : !linhas.length ? (

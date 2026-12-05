@@ -7,8 +7,8 @@
 -- sexta, 4/12/2026: o Équio (projeto, supervisor Bruno Tavares) e o
 -- TRB-5 (trabalho, responsável Mateus Cruz), com fases, marcos,
 -- dependências (uma entre os dois planos), linha de base, alocações,
--- engajamentos, horas, riscos, relatórios de status, comentários e um
--- quadro manual.
+-- engajamentos, horas (só o Équio lança; o TRB-5 vai por sprint, sem
+-- horas), riscos, relatórios de status, comentários e um quadro manual.
 --
 -- Nas linhas "-- @calcular CÓDIGO REGISTRO" o gerar.mjs para, calcula o
 -- cronograma do plano com o motor do app (src/lib/plano.ts) e grava o
@@ -133,7 +133,7 @@ begin
   perform eu(11);
   v_pl := (demo_ok(pj_plano_abrir('{"codigo":"EQUIO"}'), 'abrir o EQUIO')->>'id')::uuid;
   perform demo_ok(pj_plano_salvar(jsonb_build_object('id', v_pl,
-    'inicio', '2026-10-05', 'fim_alvo', '2027-03-31', 'orcamento', 48000,
+    'inicio', '2026-10-05', 'fim_alvo', '2027-03-31', 'orcamento', 48000, 'lanca_horas', true,
     'excecoes', '[{"data":"2026-12-28","util":false,"nome":"Recesso"},{"data":"2026-12-29","util":false,"nome":"Recesso"},
                   {"data":"2026-12-30","util":false,"nome":"Recesso"},{"data":"2026-12-31","util":false,"nome":"Recesso"}]'::jsonb)),
     'configurar o EQUIO');
@@ -338,7 +338,7 @@ begin
   perform demo_hist('Driver da IMU', '{"2026-11-20":25,"2026-11-27":45}', 11);
 end $$;
 
--- as horas de quem começou depois
+-- as horas de quem começou depois (o TRB-5 não lança horas: vai por sprint)
 insert into pj_horas (plano_id, atividade_id, registro, data, horas, categoria, criado_em, atualizado_em)
 select i.plano_id, i.atividade_id, al.registro, d::date,
        greatest(1, round(al.unidades * 8 * (0.55 + ((extract(doy from d)::integer * 7 + al.registro * 3) % 5) / 10.0) * 2) / 2),
@@ -348,7 +348,7 @@ select i.plano_id, i.atividade_id, al.registro, d::date,
   join atividades a on a.id = i.atividade_id
   join pj_alocacoes al on al.atividade_id = i.atividade_id
  cross join lateral generate_series(i.inicio_real::timestamp, '2026-12-04'::timestamp, interval '1 day') d
- where a.titulo in ('Firmware de controle', 'Driver da IMU')
+ where a.titulo = 'Firmware de controle'
    and extract(isodow from d) < 6
    and not exists (select 1 from calendario_itens ci where ci.tipo = 'feriado' and ci.registro is null
                     and d::date between ci.data_inicio and coalesce(ci.data_fim, ci.data_inicio))
@@ -385,10 +385,7 @@ begin
   select jsonb_agg(id) into v_ids from pj_horas where plano_id = plano('EQUIO') and registro = 11 and data < '2026-11-30' and id <> v_um;
   perform demo_ok(pj_horas_decidir(jsonb_build_object('ids', v_ids, 'estado', 'aprovado')), 'aprovar as horas do supervisor');
   perform demo_ok(pj_horas_decidir(jsonb_build_object('ids', jsonb_build_array(v_um), 'estado', 'recusado',
-                    'motivo', 'Neste dia o trabalho foi no driver da IMU: lance no TRB-5.')), 'recusar uma');
-  perform eu(47);
-  select jsonb_agg(id) into v_ids from pj_horas where plano_id = plano('TRB-5') and registro <> 47 and data < '2026-11-30';
-  perform demo_ok(pj_horas_decidir(jsonb_build_object('ids', v_ids, 'estado', 'aprovado')), 'aprovar as horas do TRB-5');
+                    'motivo', 'Neste dia o trabalho foi na eletrônica: lance em Eletrônica e sensores.')), 'recusar uma');
 end $$;
 
 -- ------------------------------------------------------------
@@ -530,14 +527,17 @@ begin
   perform demo_ok(pj_taxa_salvar('{"registro":47,"desde":"2026-01-01","valor_hora":35}'), 'taxa 47');
 end $$;
 
--- os quadros: o de status com limite em "fazendo" e um quadro manual da sprint
+-- os quadros: o de status com limite em "fazendo", o por sprint (a atual e
+-- as três seguintes, até quatro cartões em cada) e um com colunas próprias
 do $$
 declare v_pl uuid := plano('EQUIO'); v_q uuid; v_col jsonb;
 begin
   perform eu(11);
   perform demo_ok(pj_quadro_salvar(jsonb_build_object('id', (select id from pj_quadros where plano_id = v_pl and tipo = 'status'),
     'config', '{"wip":{"fazendo":3}}'::jsonb)), 'limite do quadro');
-  v_q := (demo_ok(pj_quadro_salvar(jsonb_build_object('plano_id', v_pl, 'nome', 'Sprint 12', 'tipo', 'manual',
+  perform demo_ok(pj_quadro_salvar(jsonb_build_object('plano_id', v_pl, 'nome', 'Sprints', 'tipo', 'sprint',
+    'config', '{"wip":{"sprint":4},"sprints":3}'::jsonb)), 'quadro por sprint');
+  v_q := (demo_ok(pj_quadro_salvar(jsonb_build_object('plano_id', v_pl, 'nome', 'Fluxo de entrega', 'tipo', 'manual',
     'colunas', '[{"nome":"A fazer"},{"nome":"Em curso","wip":3},{"nome":"Em revisão"},{"nome":"Pronto","conclui":true}]'::jsonb)), 'quadro manual')->>'id')::uuid;
   select jsonb_object_agg(nome, id) into v_col from pj_quadro_colunas where quadro_id = v_q;
   perform demo_ok(pj_quadro_mover(jsonb_build_object('quadro_id', v_q, 'atividade_id', item('Eletrônica e sensores'), 'para', v_col->>'Em curso', 'ordem', 1)), 'mover 1');

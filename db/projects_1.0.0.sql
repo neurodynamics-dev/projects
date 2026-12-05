@@ -73,6 +73,9 @@ end $$;
 --    Uma linha só. horas_fte é a semana de 1 FTE; capacidade_padrao_h
 --    é a capacidade de quem ainda não tem a sua em pj_capacidades;
 --    horas_dia é o dia de trabalho de 1 FTE (a unidade 1 numa tarefa).
+--    A sprint é a unidade de tempo da equipe: sprint_semanas é a
+--    duração dela, e sprint_inicio, o dia em que a sprint 1 começou (as
+--    seguintes vêm em sequência, sem buraco). Um plano pode ter a sua.
 -- ------------------------------------------------------------
 create table if not exists public.pj_config (
   id                  boolean primary key default true check (id),
@@ -82,14 +85,19 @@ create table if not exists public.pj_config (
   taxa_padrao         numeric(10,2) check (taxa_padrao >= 0),
   moeda               text not null default 'BRL' check (moeda ~ '^[A-Z]{3}$'),
   url_base            text not null default 'https://projects.neurodynamics.dev' check (url_base ~ '^https?://'),
+  sprint_semanas      smallint not null default 2 check (sprint_semanas between 1 and 8),
+  sprint_inicio       date not null default '2026-01-05',
   atualizado_em       timestamptz not null default now(),
   atualizado_por      integer references public.membros(registro) on delete set null
 );
 alter table public.pj_config add column if not exists atualizado_por integer references public.membros(registro) on delete set null;
+alter table public.pj_config add column if not exists sprint_semanas smallint not null default 2 check (sprint_semanas between 1 and 8);
+alter table public.pj_config add column if not exists sprint_inicio date not null default '2026-01-05';
 insert into public.pj_config (id) values (true) on conflict do nothing;
 comment on table public.pj_config is
   'A configuração do Projects: a semana de 1 FTE, a capacidade padrão de uma pessoa, o dia de trabalho, '
-  'a taxa padrão, a moeda e o endereço do app (os avisos levam a ele). Escrita só por pj_config_salvar; '
+  'a taxa padrão, a moeda, o endereço do app (os avisos levam a ele) e a cadência das sprints da equipe '
+  '(a duração em semanas e o dia em que a sprint 1 começou). Escrita só por pj_config_salvar; '
   'a taxa padrão é custo, e só quem vê custos a lê (por pj_config_ler).';
 
 -- ============================================================
@@ -111,6 +119,9 @@ create table if not exists public.pj_planos (
   saude_texto      text,
   orcamento        numeric(14,2) check (orcamento >= 0),
   linha_base_ativa smallint not null default 0 check (linha_base_ativa between 0 and 10),
+  sprint_semanas   smallint check (sprint_semanas between 1 and 8),
+  sprint_inicio    date,
+  lanca_horas      boolean not null default false,
   criado_por       integer references public.membros(registro) on delete set null,
   criado_em        timestamptz not null default now(),
   atualizado_em    timestamptz not null default now(),
@@ -118,9 +129,14 @@ create table if not exists public.pj_planos (
   constraint pj_planos_dias  check (dias_uteis <@ '{1,2,3,4,5,6,7}'::smallint[] and cardinality(dias_uteis) between 1 and 7),
   constraint pj_planos_datas check (fim_alvo is null or inicio is null or fim_alvo >= inicio)
 );
+alter table public.pj_planos add column if not exists sprint_semanas smallint check (sprint_semanas between 1 and 8);
+alter table public.pj_planos add column if not exists sprint_inicio date;
+alter table public.pj_planos add column if not exists lanca_horas boolean not null default false;
 comment on table public.pj_planos is
   'O planejamento de um projeto (projeto_id) ou de um trabalho (trabalho_id), 1:1. A equipe é o grupo do '
-  'projeto ou do trabalho; o código é o dele (NEBULA, TRB-5). Escrita só por pj_plano_abrir e pj_plano_salvar.';
+  'projeto ou do trabalho; o código é o dele (NEBULA, TRB-5). Escrita só por pj_plano_abrir e pj_plano_salvar. '
+  'sprint_semanas e sprint_inicio vazios: a cadência da equipe (pj_config). lanca_horas: o plano acompanha '
+  'horas lançadas (pj_horas); desligado, o acompanhamento é por sprint, sem horas.';
 comment on column public.pj_planos.dias_uteis is 'Os dias da semana em que se trabalha, ISO: 1 = segunda … 7 = domingo.';
 comment on column public.pj_planos.usar_feriados is
   'Os feriados da equipe (calendario_itens de tipo feriado, sem registro) contam como folga no cronograma.';
@@ -390,13 +406,15 @@ comment on column public.pj_status.indicadores is
 --     O quadro por status usa as colunas e a ordem do cartão (as mesmas
 --     do quadro de Atividades no portal). Os outros agrupam por um campo;
 --     o manual tem colunas livres (pj_quadro_colunas) e cada cartão em
---     uma delas (pj_quadro_cartoes).
+--     uma delas (pj_quadro_cartoes). O por sprint tem uma coluna por
+--     sprint, da atual em diante (pj_sprint_do_cartao): mover o cartão
+--     planeja a tarefa na sprint (o app grava a restrição no cronograma).
 -- ------------------------------------------------------------
 create table if not exists public.pj_quadros (
   id            uuid primary key default gen_random_uuid(),
   plano_id      uuid not null references public.pj_planos(id) on delete cascade,
   nome          text not null check (length(btrim(nome)) between 1 and 80),
-  tipo          text not null default 'status' check (tipo in ('status','responsavel','fase','prioridade','manual')),
+  tipo          text not null default 'status' check (tipo in ('status','responsavel','fase','prioridade','manual','sprint')),
   config        jsonb not null default '{}'::jsonb,
   ordem         numeric not null default 0,
   criado_por    integer references public.membros(registro) on delete set null,
@@ -404,9 +422,23 @@ create table if not exists public.pj_quadros (
   atualizado_em timestamptz not null default now()
 );
 create index if not exists pj_quadros_plano_ix on public.pj_quadros (plano_id, ordem);
+-- o quadro por sprint chegou depois: quem já tinha a tabela ganha o tipo novo no check
+do $$
+declare v_nome text;
+begin
+  select conname into v_nome from pg_constraint
+   where conrelid = 'public.pj_quadros'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%''manual''%'
+     and pg_get_constraintdef(oid) not like '%''sprint''%';
+  if v_nome is not null then
+    execute format('alter table public.pj_quadros drop constraint %I', v_nome);
+    alter table public.pj_quadros add constraint pj_quadros_tipo_check
+      check (tipo in ('status','responsavel','fase','prioridade','manual','sprint'));
+  end if;
+end $$;
 comment on column public.pj_quadros.config is
   '{"wip":{"fazendo":4}, "raias":"responsavel"|"fase"|"prioridade"|null, "campos":["prazo","pessoas",...], '
-  '"filtro":{"etiquetas":[...],"responsavel":[...]}}: limite de trabalho em andamento por coluna, raias e o que o cartão mostra.';
+  '"filtro":{"etiquetas":[...],"responsavel":[...]}}: limite de trabalho em andamento por coluna, raias e o que o cartão mostra. '
+  'No quadro por sprint, o limite vale para cada sprint: {"wip":{"sprint":5}}.';
 
 create table if not exists public.pj_quadro_colunas (
   id        uuid primary key default gen_random_uuid(),
@@ -558,6 +590,45 @@ set search_path = public as $$
   select coalesce((select horas_dia from pj_planos where id = p_plano), (select horas_dia from pj_config where id), 8);
 $$;
 
+-- A cadência das sprints de um plano: a dele, se tem; senão, a da equipe.
+-- Sem plano (null), a da equipe.
+create or replace function public.pj_sprint_cadencia(p_plano uuid, out semanas integer, out inicio date)
+returns record language sql stable security definer
+set search_path = public as $$
+  select coalesce(p.sprint_semanas, c.sprint_semanas, 2)::integer, coalesce(p.sprint_inicio, c.sprint_inicio, date '2026-01-05')
+    from pj_config c left join pj_planos p on p.id = p_plano
+   where c.id;
+$$;
+
+-- A sprint de uma data: a 1 começa em inicio, e cada uma dura semanas
+-- semanas corridas; antes da 1, a 0 e as negativas.
+create or replace function public.pj_sprint_de(p_plano uuid, p_data date)
+returns integer language sql stable security definer
+set search_path = public as $$
+  select floor((p_data - k.inicio)::numeric / (7 * k.semanas))::integer + 1
+    from public.pj_sprint_cadencia(p_plano) k
+   where p_data is not null;
+$$;
+
+-- A coluna de um cartão no quadro por sprint: a sprint em que a tarefa
+-- começa; a que já começou (ou devia ter começado) e não terminou fica na
+-- sprint atual; a concluída antes da sprint atual vai para 'feitas'.
+create or replace function public.pj_sprint_do_cartao(p_plano uuid, p_inicio date, p_fim date, p_concluida boolean)
+returns text language sql stable security definer
+set search_path = public as $$
+  select case when p_concluida then case when public.pj_sprint_de(p_plano, p_fim) < a.n then 'feitas' else a.n::text end
+              else greatest(coalesce(public.pj_sprint_de(p_plano, p_inicio), a.n), a.n)::text end
+    from (select public.pj_sprint_de(p_plano, public.pj_hoje()) as n) a;
+$$;
+
+-- O primeiro e o último dia (corridos) de uma sprint.
+create or replace function public.pj_sprint_datas(p_plano uuid, p_numero integer, out inicio date, out fim date)
+returns record language sql stable security definer
+set search_path = public as $$
+  select k.inicio + (p_numero - 1) * 7 * k.semanas, k.inicio + p_numero * 7 * k.semanas - 1
+    from public.pj_sprint_cadencia(p_plano) k;
+$$;
+
 -- A taxa de uma pessoa numa data. Interna: quem chama de fora são só as
 -- funções de custo, que devolvem somas.
 create or replace function public.pj_taxa_de(p_reg integer, p_data date)
@@ -688,7 +759,8 @@ revoke all on sequence public.pj_riscos_numero_seq from anon, authenticated;
 -- a taxa padrão é custo: a tabela se lê sem ela, e quem vê custos a recebe
 -- de pj_config_ler (como as taxas de cada um, em pj_taxas)
 revoke select on public.pj_config from authenticated;
-grant select (id, horas_fte, capacidade_padrao_h, horas_dia, moeda, url_base, atualizado_em, atualizado_por)
+grant select (id, horas_fte, capacidade_padrao_h, horas_dia, moeda, url_base, sprint_semanas, sprint_inicio,
+              atualizado_em, atualizado_por)
   on public.pj_config to authenticated;
 
 -- ============================================================
@@ -752,6 +824,7 @@ declare
   v_pl   pj_planos%rowtype;
   v_dias smallint[];
   v_menc integer[];
+  v_spr  date;
 begin
   select * into v_pl from pj_planos where id = v_id;
   if not found then return jsonb_build_object('status','nao_encontrado'); end if;
@@ -769,6 +842,19 @@ begin
   if p ? 'modo_padrao' and coalesce(p->>'modo_padrao','') not in ('automatico','manual') then
     return jsonb_build_object('status','invalido','campo','modo_padrao');
   end if;
+  -- a cadência própria: vazia, vale a da equipe
+  if p ? 'sprint_semanas' and coalesce(btrim(p->>'sprint_semanas'), '') !~ '^([1-8])?$' then
+    return jsonb_build_object('status','invalido','campo','sprint_semanas');
+  end if;
+  if p ? 'sprint_inicio' and coalesce(btrim(p->>'sprint_inicio'), '') <> '' then
+    begin v_spr := btrim(p->>'sprint_inicio')::date;
+    exception when others then return jsonb_build_object('status','invalido','campo','sprint_inicio'); end;
+    if v_spr not between date '2000-01-01' and date '2100-12-31' then
+      return jsonb_build_object('status','invalido','campo','sprint_inicio'); end if;
+  end if;
+  if p ? 'lanca_horas' and jsonb_typeof(p->'lanca_horas') is distinct from 'boolean' then
+    return jsonb_build_object('status','invalido','campo','lanca_horas');
+  end if;
   begin
     update pj_planos set
       inicio           = case when p ? 'inicio'      then nullif(p->>'inicio','')::date      else inicio end,
@@ -782,6 +868,9 @@ begin
       saude_texto      = case when p ? 'saude_texto' then nullif(btrim(p->>'saude_texto'),'') else saude_texto end,
       orcamento        = case when p ? 'orcamento'   then nullif(p->>'orcamento','')::numeric else orcamento end,
       linha_base_ativa = coalesce(nullif(p->>'linha_base_ativa','')::smallint, linha_base_ativa),
+      sprint_semanas   = case when p ? 'sprint_semanas' then nullif(btrim(p->>'sprint_semanas'),'')::smallint else sprint_semanas end,
+      sprint_inicio    = case when p ? 'sprint_inicio'  then v_spr else sprint_inicio end,
+      lanca_horas      = coalesce((p->>'lanca_horas')::boolean, lanca_horas),
       atualizado_em    = now()
     where id = v_id;
   exception when check_violation or invalid_text_representation or invalid_datetime_format or numeric_value_out_of_range then
@@ -1472,6 +1561,7 @@ begin
   return (select jsonb_build_object('status','ok',
              'horas_fte', c.horas_fte, 'capacidade_padrao_h', c.capacidade_padrao_h, 'horas_dia', c.horas_dia,
              'moeda', c.moeda, 'url_base', c.url_base, 'taxa_padrao', case when v_custos then c.taxa_padrao end,
+             'sprint_semanas', c.sprint_semanas, 'sprint_inicio', c.sprint_inicio,
              'atualizado_em', c.atualizado_em, 'atualizado_por', c.atualizado_por,
              've_custos', v_custos,
              'pode_editar', public.papel_atual() = 'admin' or public.doc_gestor())
@@ -1481,7 +1571,7 @@ end $$;
 -- Salvar: admin e o PMO. Cada chave presente é conferida à parte, e a que
 -- não serve volta em campo; a ausente fica como está. Os números aceitam
 -- vírgula; taxa_padrao vazia (ou null) tira a taxa padrão. O dia de 1 FTE
--- não passa da semana de 1 FTE.
+-- não passa da semana de 1 FTE. A sprint dura de 1 a 8 semanas.
 create or replace function public.pj_config_salvar(p jsonb)
 returns jsonb language plpgsql volatile security definer
 set search_path = public as $$
@@ -1492,6 +1582,7 @@ declare
   v_k   text;
   v_t   text;
   v_v   numeric;
+  v_d   date;
   v_ruim boolean;
 begin
   if not (public.conta_ativa() and (public.papel_atual() = 'admin' or public.doc_gestor())) then
@@ -1532,6 +1623,22 @@ begin
     v_mud := v_mud || jsonb_build_object('url_base', v_t);
   end if;
 
+  if p ? 'sprint_semanas' then
+    v_t := case when jsonb_typeof(p->'sprint_semanas') in ('number','string') then btrim(p->>'sprint_semanas') end;
+    if v_t is null or v_t !~ '^[1-8]$' then return jsonb_build_object('status','invalido','campo','sprint_semanas'); end if;
+    v_mud := v_mud || jsonb_build_object('sprint_semanas', v_t::integer);
+  end if;
+  if p ? 'sprint_inicio' then
+    v_t := case when jsonb_typeof(p->'sprint_inicio') = 'string' then btrim(p->>'sprint_inicio') end;
+    v_d := null;
+    if v_t ~ '^\d{4}-\d{2}-\d{2}$' then
+      begin v_d := v_t::date; exception when others then v_d := null; end;
+    end if;
+    if v_d is null or v_d not between date '2000-01-01' and date '2100-12-31' then
+      return jsonb_build_object('status','invalido','campo','sprint_inicio'); end if;
+    v_mud := v_mud || jsonb_build_object('sprint_inicio', v_d);
+  end if;
+
   n := jsonb_populate_record(c, to_jsonb(c) || v_mud);
   if n.horas_dia > n.horas_fte then
     return jsonb_build_object('status','invalido','campo', case when p ? 'horas_dia' then 'horas_dia' else 'horas_fte' end);
@@ -1539,6 +1646,7 @@ begin
   if n is not distinct from c then return jsonb_build_object('status','ok'); end if;
   update pj_config set horas_fte = n.horas_fte, capacidade_padrao_h = n.capacidade_padrao_h, horas_dia = n.horas_dia,
          taxa_padrao = n.taxa_padrao, moeda = n.moeda, url_base = n.url_base,
+         sprint_semanas = n.sprint_semanas, sprint_inicio = n.sprint_inicio,
          atualizado_em = now(), atualizado_por = public.portal_registro_atual()
    where id;
   return jsonb_build_object('status','ok');
@@ -1680,6 +1788,11 @@ begin
     v_cat   := coalesce(nullif(p->>'categoria',''), v_h.categoria, 'desenvolvimento');
   exception when others then return jsonb_build_object('status','invalido','detalhe',sqlerrm); end;
   if not exists (select 1 from pj_planos where id = v_plano) then return jsonb_build_object('status','nao_encontrado'); end if;
+  -- um lançamento novo, só nos planos que acompanham horas; os que já existem ainda se corrigem
+  if v_id is null and not (select lanca_horas from pj_planos where id = v_plano) then
+    return jsonb_build_object('status','sem_horas','detalhe',
+      'Este plano não lança horas: o acompanhamento dele é por sprint. Quem gere o plano liga as horas nos ajustes.');
+  end if;
   v_gest := public.pj_gestor(v_plano);
 
   if not v_gest then
@@ -2095,6 +2208,13 @@ end $$;
 -- fase) ou o id da coluna (manual). A troca é a do campo, pelo
 -- atividade_editar (o histórico e os avisos do portal). Com
 -- config.wip_estrito, uma coluna cheia recusa o cartão (status limite).
+-- No por sprint, "para" é o número da sprint, da atual em diante: aqui
+-- se confere (mudar de sprint é de quem edita o plano, e só para a
+-- tarefa que não começou nem terminou; reordenar na mesma sprint, quem
+-- pode editar o cartão) e se guarda a ordem. A data quem grava é o app,
+-- pelo cronograma (pj_itens_salvar: "não iniciar antes de" o começo da
+-- sprint, como ao arrastar no Gantt), porque o cálculo é dele. O limite
+-- de cartões vale para quem entra na coluna: reordenar nela sempre passa.
 create or replace function public.pj_quadro_mover(p jsonb)
 returns jsonb language plpgsql volatile security definer
 set search_path = public as $$
@@ -2110,6 +2230,7 @@ declare
   v_n     integer;
   v_r     jsonb := jsonb_build_object('status','ok');
   v_fase  uuid;
+  v_mesma boolean;
 begin
   if public.portal_registro_atual() is null then return jsonb_build_object('status','sem_registro'); end if;
   begin
@@ -2124,16 +2245,44 @@ begin
   if not (public.posso_editar_atividade(v_id) or public.pj_editor(v_q.plano_id)) then
     return jsonb_build_object('status','sem_permissao'); end if;
 
-  -- o limite da coluna de destino
-  if v_q.tipo = 'manual' then
+  -- a coluna de destino; o limite dela vale para quem entra (reordenar na mesma coluna passa)
+  if v_q.tipo = 'sprint' then
+    -- a coluna é o número da sprint, da atual em diante (pj_sprint_do_cartao)
+    v_n := public.pj_sprint_de(v_q.plano_id, public.pj_hoje());
+    if v_para !~ '^-?[0-9]{1,4}$' or v_para::integer < v_n then
+      return jsonb_build_object('status','invalido','campo','para'); end if;
+    if v_i.tipo = 'fase' or exists (select 1 from pj_itens f where f.pai_id = v_id) then
+      return jsonb_build_object('status','invalido','campo','atividade_id','detalhe','A fase segue as datas das tarefas dela.'); end if;
+    v_mesma := public.pj_sprint_do_cartao(v_q.plano_id, coalesce(v_i.inicio_real, v_i.inicio), coalesce(v_i.fim_real, v_a.prazo),
+                                          v_a.status = 'concluida') = v_para;
+    if not v_mesma then
+      -- mudar de sprint replaneja o cronograma: só quem edita o plano, e só a tarefa que não começou
+      if not public.pj_editor(v_q.plano_id) then return jsonb_build_object('status','sem_permissao'); end if;
+      if v_a.status = 'concluida' then
+        return jsonb_build_object('status','invalido','campo','para','detalhe','A tarefa já está concluída.'); end if;
+      if v_i.inicio_real is not null then
+        return jsonb_build_object('status','invalido','campo','para','detalhe','A tarefa já começou.'); end if;
+    end if;
+    v_wip := nullif(v_q.config->'wip'->>'sprint', '')::integer;
+    select count(*) into v_n
+      from pj_itens i join atividades a on a.id = i.atividade_id
+     where i.plano_id = v_q.plano_id and i.atividade_id <> v_id and not a.arquivada and i.tipo <> 'fase'
+       and not exists (select 1 from pj_itens f where f.pai_id = i.atividade_id)
+       and public.pj_sprint_do_cartao(i.plano_id, coalesce(i.inicio_real, i.inicio), coalesce(i.fim_real, a.prazo), a.status = 'concluida') = v_para;
+  elsif v_q.tipo = 'manual' then
     begin
       select * into v_col from pj_quadro_colunas where id = nullif(v_para,'')::uuid and quadro_id = v_q.id;
     exception when others then return jsonb_build_object('status','invalido','campo','para'); end;
     if v_col.id is null then return jsonb_build_object('status','invalido','campo','para'); end if;
+    v_mesma := exists (select 1 from pj_quadro_cartoes where quadro_id = v_q.id and atividade_id = v_id and coluna_id = v_col.id);
     v_wip := v_col.wip;
     select count(*) into v_n from pj_quadro_cartoes c join atividades a on a.id = c.atividade_id
      where c.coluna_id = v_col.id and c.atividade_id <> v_id and not a.arquivada;
   else
+    v_mesma := case v_q.tipo when 'status'      then v_a.status = v_para
+                             when 'prioridade'  then v_a.prioridade = v_para
+                             when 'responsavel' then coalesce(v_a.responsavel::text, '') = v_para
+                             else coalesce(v_i.pai_id::text, '') = v_para end;
     v_wip := nullif(v_q.config->'wip'->>v_para, '')::integer;
     select count(*) into v_n
       from pj_itens i join atividades a on a.id = i.atividade_id
@@ -2143,7 +2292,7 @@ begin
                          when 'responsavel' then coalesce(a.responsavel::text, '') = v_para
                          else coalesce(i.pai_id::text, '') = v_para end;
   end if;
-  if v_wip is not null and v_n >= v_wip then
+  if v_wip is not null and v_n >= v_wip and not coalesce(v_mesma, false) then
     if coalesce((v_q.config->>'wip_estrito')::boolean, false) then
       return jsonb_build_object('status','limite','wip',v_wip,'n',v_n);
     end if;
@@ -2184,6 +2333,12 @@ begin
        where atividade_id = v_id;
       if v_ordem is not null then
         perform public.atividade_editar(jsonb_build_object('id', v_id, 'ordem', v_ordem));
+      end if;
+      return v_r;
+    when 'sprint' then
+      -- a restrição no cronograma o app grava (pj_itens_salvar, recalculado); aqui, a ordem na coluna
+      if v_ordem is not null then
+        return v_r || (public.atividade_editar(jsonb_build_object('id', v_id, 'ordem', v_ordem)) - 'codigo');
       end if;
       return v_r;
     else -- manual
@@ -2465,7 +2620,7 @@ begin
       v_tipo := coalesce(nullif(v_it->>'tipo',''), 'status');
       v_nome := btrim(coalesce(v_it->>'nome',''));
       v_cfg  := case when jsonb_typeof(v_it->'config') = 'object' then v_it->'config' else '{}'::jsonb end;
-      if v_tipo not in ('status','responsavel','fase','prioridade','manual') or v_nome = '' or length(v_cfg::text) > 20000
+      if v_tipo not in ('status','responsavel','fase','prioridade','manual','sprint') or v_nome = '' or length(v_cfg::text) > 20000
          or (jsonb_typeof(v_it->'colunas') = 'array' and jsonb_array_length(v_it->'colunas') > 30) then
         raise exception 'pj:invalido:quadro:%', v_i;
       end if;
@@ -2679,7 +2834,8 @@ begin
                                  've_custos', v_custos, 've_quadro', v_g = any(v_vejo))),
     'config', (select jsonb_build_object('horas_fte', c.horas_fte, 'capacidade_padrao_h', c.capacidade_padrao_h,
                                          'horas_dia', c.horas_dia, 'moeda', c.moeda, 'url_base', c.url_base,
-                                         'taxa_padrao', case when v_custos then c.taxa_padrao end)
+                                         'taxa_padrao', case when v_custos then c.taxa_padrao end,
+                                         'sprint_semanas', c.sprint_semanas, 'sprint_inicio', c.sprint_inicio)
                  from pj_config c where c.id),
     'feriados', (select coalesce(jsonb_agg(jsonb_build_object('inicio', ci.data_inicio, 'fim', coalesce(ci.data_fim, ci.data_inicio),
                                                               'nome', ci.titulo) order by ci.data_inicio), '[]'::jsonb)
@@ -2771,7 +2927,10 @@ set search_path = public as $$
            'tipo', d.tipo, 'id', d.id, 'codigo', d.codigo, 'nome', d.nome, 'status', d.status, 'ativo', d.ativo,
            'grupo_id', d.grupo_id, 'logo_semente', d.logo_semente, 'supervisor', d.supervisor,
            'responsaveis', d.responsaveis, 'projeto_id', d.projeto_id, 'vejo', d.grupo_id = any(v.g),
-           'plano_id', p.id, 'saude', p.saude,
+           'plano_id', p.id, 'saude', p.saude, 'lanca_horas', coalesce(p.lanca_horas, false),
+           -- os dias úteis de uma sprint do plano (para mostrar o desvio em sprints)
+           'dias_sprint', case when p.id is not null then
+                            (select k.semanas * cardinality(p.dias_uteis) from public.pj_sprint_cadencia(p.id) k) end,
            'inicio', coalesce(s.inicio, p.inicio, d.d_inicio), 'fim', coalesce(s.fim, d.d_fim),
            'fim_alvo', coalesce(p.fim_alvo, d.d_fim), 'fim_linha_base', lb.fim,
            -- em dias úteis do calendário do plano, como em pj_indicadores
@@ -3086,7 +3245,7 @@ set search_path = public as $$
   select * from cap union all select * from eng union all select * from alo;
 $$;
 
--- A carga por pessoa e período (dia, semana ou mês): uma linha de
+-- A carga por pessoa e período (dia, semana, mês ou sprint da equipe): uma linha de
 -- capacidade por pessoa e período (plano_id nulo) e uma por plano com o
 -- engajado e o alocado. Qualquer conta ativa (é o mapa de recursos da
 -- equipe); a ausência dos outros, só a gestão e o PMO veem, e o próprio a
@@ -3097,12 +3256,15 @@ returns table (registro integer, periodo date, plano_id uuid, plano_codigo text,
                ausente_h numeric, engajado_h numeric, alocado_h numeric)
 language sql stable security definer
 set search_path = public as $$
+  -- o período: o dia, a semana (segunda), o mês, ou a sprint da equipe (o primeiro dia dela)
+  with k as (select semanas, inicio from public.pj_sprint_cadencia(null))
   select c.registro,
          case p_passo when 'dia' then c.dia when 'mes' then date_trunc('month', c.dia)::date
+                      when 'sprint' then k.inicio + (floor((c.dia - k.inicio)::numeric / (7 * k.semanas)) * 7 * k.semanas)::integer
                       else date_trunc('week', c.dia)::date end,
          c.plano_id, public.pj_plano_codigo(c.plano_id),
          round(sum(c.capacidade_h), 2), round(sum(c.ausente_h), 2), round(sum(c.engajado_h), 2), round(sum(c.alocado_h), 2)
-    from public.pj_carga_base(p_de, least(p_ate, p_de + 400), p_registros,
+    from k cross join public.pj_carga_base(p_de, least(p_ate, p_de + 400), p_registros,
                               array[public.portal_registro_atual()], public.eh_gestao() or public.doc_gestor()) c
    where public.conta_ativa() and p_de is not null and p_ate is not null
    group by 1, 2, 3;
@@ -3145,8 +3307,12 @@ select p.id as plano_id,
        s.inicio_previsto, s.fim_previsto, s.progresso, s.tarefas, s.concluidas, s.atrasadas, s.criticas, s.marcos,
        lb.fim as fim_linha_base,
        case when s.fim_previsto is not null and lb.fim is not null then s.fim_previsto - lb.fim end as desvio_fim_dias,
-       p.criado_em, p.atualizado_em
+       p.criado_em, p.atualizado_em,
+       k.semanas as sprint_semanas, k.inicio as sprint_inicio, p.lanca_horas,
+       public.pj_sprint_de(p.id, (now() at time zone 'America/Sao_Paulo')::date) as sprint_atual,
+       public.pj_sprint_de(p.id, s.fim_previsto) as sprint_fim_previsto
   from public.pj_planos p
+  cross join lateral public.pj_sprint_cadencia(p.id) k
   left join public.projetos  pj on pj.id = p.projeto_id
   left join public.trabalhos t  on t.id  = p.trabalho_id
   left join public.grupos    g  on g.id  = coalesce(pj.grupo_id, t.grupo_id)
@@ -3197,7 +3363,10 @@ select i.atividade_id, i.plano_id, coalesce(pj.codigo, t.codigo) as plano_codigo
        b.inicio as inicio_linha_base, b.fim as fim_linha_base, b.trabalho_h as trabalho_linha_base_h,
        case when a.prazo is not null and b.fim is not null then a.prazo - b.fim end as desvio_fim_dias,
        case when i.inicio is not null and b.inicio is not null then i.inicio - b.inicio end as desvio_inicio_dias,
-       a.arquivada, a.criado_em, a.concluida_em
+       a.arquivada, a.criado_em, a.concluida_em,
+       public.pj_sprint_de(i.plano_id, i.inicio) as sprint_comeco,
+       public.pj_sprint_de(i.plano_id, a.prazo) as sprint,
+       public.pj_sprint_de(i.plano_id, (a.concluida_em at time zone 'America/Sao_Paulo')::date) as sprint_concluida
   from public.pj_itens i
   join public.atividades a on a.id = i.atividade_id
   join public.pj_planos p on p.id = i.plano_id
@@ -3295,6 +3464,31 @@ select c.registro, m.nome, date_trunc('week', c.dia)::date as semana,
   left join public.trabalhos t  on t.id  = p.trabalho_id
  group by c.registro, m.nome, date_trunc('week', c.dia), c.plano_id, coalesce(pj.codigo, t.codigo);
 
+-- A mesma carga, por sprint da equipe (a sprint e o primeiro dia dela).
+create or replace view bi.carga_sprint as
+select c.registro, m.nome, public.pj_sprint_de(null, c.dia) as sprint, min(c.dia) as inicio_sprint,
+       c.plano_id, coalesce(pj.codigo, t.codigo) as plano_codigo,
+       round(sum(c.capacidade_h), 2) as capacidade_h, round(sum(c.ausente_h), 2) as ausente_h,
+       round(sum(c.engajado_h), 2) as engajado_h, round(sum(c.alocado_h), 2) as alocado_h
+  from public.pj_carga_base(((now() at time zone 'America/Sao_Paulo')::date - 182),
+                            ((now() at time zone 'America/Sao_Paulo')::date + 365), null, null, true) c
+  join public.membros m on m.registro = c.registro
+  left join public.pj_planos p on p.id = c.plano_id
+  left join public.projetos  pj on pj.id = p.projeto_id
+  left join public.trabalhos t  on t.id  = p.trabalho_id
+ group by c.registro, m.nome, public.pj_sprint_de(null, c.dia), c.plano_id, coalesce(pj.codigo, t.codigo);
+
+-- As sprints da equipe (a cadência de pj_config), de um ano atrás a dois à frente.
+create or replace view bi.sprints as
+select n as numero, 'S' || n as rotulo,
+       k.inicio + (n - 1) * 7 * k.semanas as inicio,
+       k.inicio + n * 7 * k.semanas - 1 as fim,
+       (now() at time zone 'America/Sao_Paulo')::date
+         between k.inicio + (n - 1) * 7 * k.semanas and k.inicio + n * 7 * k.semanas - 1 as atual
+  from public.pj_sprint_cadencia(null) k
+  cross join lateral generate_series(public.pj_sprint_de(null, (now() at time zone 'America/Sao_Paulo')::date - 365),
+                                     public.pj_sprint_de(null, (now() at time zone 'America/Sao_Paulo')::date + 730)) n;
+
 -- A curva S de cada plano, semana a semana (PV, EV e AC em horas e em dinheiro).
 create or replace view bi.evm_semanal as
 select p.id as plano_id, coalesce(pj.codigo, t.codigo) as plano_codigo, d::date as semana,
@@ -3333,7 +3527,8 @@ select d::date as data, extract(isoyear from d)::integer as ano_iso, extract(wee
        extract(year from d)::integer as ano, extract(month from d)::integer as mes, extract(isodow from d)::integer as dia_semana,
        date_trunc('week', d)::date as semana, date_trunc('month', d)::date as inicio_mes,
        f.titulo as feriado,
-       extract(isodow from d) < 6 and f.titulo is null as dia_util
+       extract(isodow from d) < 6 and f.titulo is null as dia_util,
+       public.pj_sprint_de(null, d::date) as sprint
   from generate_series(date_trunc('year', now()) - interval '2 years', date_trunc('year', now()) + interval '3 years', interval '1 day') d
   left join lateral (select ci.titulo from public.calendario_itens ci
                       where ci.tipo = 'feriado' and ci.registro is null
@@ -3363,6 +3558,7 @@ begin
     'pj_plano_grupo(uuid)','pj_plano_codigo(uuid)','pj_plano_nome(uuid)','pj_link(text)',
     'pj_gestor(uuid)','pj_editor(uuid)','pj_planos_que_edito()','pj_planos_que_giro()','pj_ve_custos()',
     'pj_horas_dia(uuid)','pj_capacidade_de(integer,date)','pj_hoje()',
+    'pj_sprint_cadencia(uuid)','pj_sprint_de(uuid,date)','pj_sprint_datas(uuid,integer)','pj_sprint_do_cartao(uuid,date,date,boolean)',
     'pj_dias_uteis(uuid,date,date)','pj_n_dias_uteis(uuid,date,date)'] loop
     execute format('revoke execute on function public.%s from public', f);
     if exists (select 1 from pg_roles where rolname = 'anon') then
@@ -3379,8 +3575,9 @@ begin
       execute format('revoke execute on function public.%s from authenticated', f); end if;
   end loop;
 end $$;
--- as visões do bi chamam estas duas
-grant execute on function public.pj_evm_em(uuid,date), public.pj_carga_base(date,date,integer[],integer[],boolean) to bi_leitor;
+-- as visões do bi chamam estas
+grant execute on function public.pj_evm_em(uuid,date), public.pj_carga_base(date,date,integer[],integer[],boolean),
+                          public.pj_sprint_cadencia(uuid), public.pj_sprint_de(uuid,date) to bi_leitor;
 
 do $$ begin
   if to_regprocedure('public.conta_ativa_travar()') is not null then perform public.conta_ativa_travar(); end if;

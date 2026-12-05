@@ -9,8 +9,9 @@ import { dataBr, dataCurta, lerNumero, num } from '../../lib/formato';
 import { type Edicao, type ItemMotor, TEXTO_CONFLITO, textoDirecionador } from '../../lib/plano';
 import { useNome, useSessao } from '../../lib/sessao';
 import type { TipoRelacao } from '../../lib/tipos';
-import { dia } from '../../motor/datas';
+import { dia, iso } from '../../motor/datas';
 import type { NoEap } from '../../motor/eap';
+import { fimDaSprint, inicioDaSprint, lerDuracao, numeroSprints, rotuloSprints, sprintDe, textoDiasUteis, textoSprints } from '../../motor/sprints';
 import type { Modo, Restricao, TipoItem } from '../../motor/cronograma';
 import { Avatar, Campo, Escolha, PRIORIDADE, STATUS_CARTAO, useAvisos } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
@@ -48,7 +49,7 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
   // o rascunho do agendamento
   const inicial = () => ({
     tipo: it.tipo as TipoItem, modo: it.modo as Modo, restricao: it.restricao as Restricao, restricaoData: it.restricao_data ?? '',
-    dataLimite: it.data_limite ?? '', inicio: c.inicio, prazo: c.prazo, duracao: String(c.duracao),
+    dataLimite: it.data_limite ?? '', inicio: c.inicio, prazo: c.prazo, duracao: numeroSprints(c.duracao, pc.diasSprint),
     progresso: String(it.progresso), inicioReal: it.inicio_real ?? '', fimReal: it.fim_real ?? '',
   });
   const [f, setF] = useState(inicial);
@@ -56,6 +57,11 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
   useEffect(() => setF(inicial()), [it.id, it.atualizado_em, c.inicio, c.prazo, c.duracao]);
 
   const mudou = JSON.stringify(f) !== JSON.stringify(inicial());
+  const porSemana = dados.plano.dias_uteis?.length || 5;
+  const durLida = lerDuracao(f.duracao, pc.diasSprint, porSemana);
+  /** a duração em sprints e em dias úteis: '1,5 sprint (15 dias úteis)' */
+  const emSprints = (d: number) => `${textoSprints(d, pc.diasSprint)} (${textoDiasUteis(d)})`;
+  const folga = (d: number) => (d === 0 ? 'nenhuma' : emSprints(d));
 
   const gravarAgenda = async () => {
     const e: Edicao = {};
@@ -73,7 +79,10 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
     if ((f.inicioReal || null) !== it.inicio_real) e.inicioReal = f.inicioReal || null;
     if ((f.fimReal || null) !== it.fim_real) e.fimReal = f.fimReal || null;
     if (!resumo) {
-      const dur = f.tipo === 'marco' ? 0 : Math.round(lerNumero(f.duracao) ?? c.duracao);
+      if (f.tipo !== 'marco' && f.modo !== 'manual' && (durLida === null || durLida > 10000)) {
+        avisar('A duração é em sprints, como 1,5, ou em dias úteis, como 3d.', 'aviso'); return;
+      }
+      const dur = f.tipo === 'marco' ? 0 : Math.max(1, durLida ?? c.duracao);
       if (f.modo === 'manual') {
         if (f.inicio !== c.inicio || f.prazo !== c.prazo || f.modo !== it.modo) {
           if (f.prazo < f.inicio) { avisar('O término não pode vir antes do início.', 'aviso'); return; }
@@ -174,8 +183,16 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
             <p>{textoDirecionador(c, pc.porId, dados.externos)}</p>
             {c.conflitos.map(k => <p key={k} className="insp-conf"><Ic n="alerta" />{TEXTO_CONFLITO[k] ?? k}</p>)}
             <dl className="spec insp-spec">
-              <div><dt>Folga total</dt><dd className="num">{num(c.folgaTotal, 0)} d</dd></div>
-              <div><dt>Folga livre</dt><dd className="num">{num(c.folgaLivre, 0)} d</dd></div>
+              {(() => {
+                const a = sprintDe(pc.cadencia, dia(c.inicio)), z = sprintDe(pc.cadencia, dia(c.prazo));
+                return (
+                  <div><dt>Sprint</dt><dd className="num">{rotuloSprints(a, z)}{' '}
+                    <span className="mini">({dataCurta(iso(inicioDaSprint(pc.cadencia, a)))} a {dataCurta(iso(fimDaSprint(pc.cadencia, z)))})</span></dd></div>
+                );
+              })()}
+              <div><dt>Duração</dt><dd className="num">{it.tipo === 'marco' && !resumo ? 'marco' : emSprints(c.duracao)}</dd></div>
+              <div><dt>Folga total</dt><dd className="num">{folga(c.folgaTotal)}</dd></div>
+              <div><dt>Folga livre</dt><dd className="num">{folga(c.folgaLivre)}</dd></div>
               <div><dt>Início mais tarde</dt><dd className="num">{dataBr(c.inicioTarde)}</dd></div>
               <div><dt>Término mais tarde</dt><dd className="num">{dataBr(c.fimTarde)}</dd></div>
             </dl>
@@ -205,8 +222,9 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
                 <Campo rotulo="Término" htmlFor="in-fim">
                   <input id="in-fim" type="date" value={f.prazo} disabled={f.modo === 'automatico' || f.tipo === 'marco'} onChange={e => setF({ ...f, prazo: e.target.value })} />
                 </Campo>
-                <Campo rotulo="Duração (dias úteis)" htmlFor="in-dur">
-                  <input id="in-dur" inputMode="numeric" value={f.duracao} disabled={f.tipo === 'marco' || f.modo === 'manual'} onChange={e => setF({ ...f, duracao: e.target.value })} />
+                <Campo rotulo="Duração (sprints)" htmlFor="in-dur"
+                  ajuda={f.tipo === 'marco' ? undefined : durLida === null ? 'Em sprints, como 1,5, ou em dias úteis, como 3d.' : textoDiasUteis(Math.max(1, durLida))}>
+                  <input id="in-dur" inputMode="decimal" value={f.duracao} disabled={f.tipo === 'marco' || f.modo === 'manual'} onChange={e => setF({ ...f, duracao: e.target.value })} />
                 </Campo>
               </div>
               <div className="insp-linha">
@@ -333,9 +351,9 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
             <dl className="spec">
               <div><dt>Início da base</dt><dd className="num">{dataBr(b.inicio)}</dd></div>
               <div><dt>Término da base</dt><dd className="num">{dataBr(b.fim)}</dd></div>
-              <div><dt>Duração da base</dt><dd className="num">{b.duracao ?? ''} d</dd></div>
-              <div><dt>Variação do início</dt><dd className="num">{fmtVar(varDias(c.inicio, b.inicio))}</dd></div>
-              <div><dt>Variação do término</dt><dd className="num">{fmtVar(varDias(c.prazo, b.fim))}</dd></div>
+              <div><dt>Duração da base</dt><dd className="num">{b.duracao == null ? '' : emSprints(b.duracao)}</dd></div>
+              <div><dt>Variação do início</dt><dd className="num">{fmtVar(varDias(c.inicio, b.inicio), pc.diasSprint)}</dd></div>
+              <div><dt>Variação do término</dt><dd className="num">{fmtVar(varDias(c.prazo, b.fim), pc.diasSprint)}</dd></div>
               {b.trabalho_h != null && <div><dt>Trabalho da base</dt><dd className="num">{num(b.trabalho_h, 1)} h</dd></div>}
             </dl>
           )}
@@ -349,9 +367,10 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
   );
 }
 
-function fmtVar(v: number | null): string {
+/** a variação contra a linha de base: '0,3 sprint de atraso (3 dias úteis)' */
+function fmtVar(v: number | null, porSprint: number): string {
   if (v === null) return '';
   if (v === 0) return 'no combinado';
-  return `${v > 0 ? '+' : ''}${v} ${Math.abs(v) === 1 ? 'dia útil' : 'dias úteis'} ${v > 0 ? '(atraso)' : '(adiantado)'}`;
+  return `${textoSprints(Math.abs(v), porSprint)} ${v > 0 ? 'de atraso' : 'adiantada'} (${textoDiasUteis(Math.abs(v))})`;
 }
 

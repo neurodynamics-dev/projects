@@ -18,11 +18,10 @@ test.describe('Minhas horas', () => {
 
   test('a semana de hoje, uma linha por tarefa, com os totais', async ({ page }) => {
     await expect(page.getByText('30 nov 2026 a 6 dez 2026')).toBeVisible();
-    await expect(page.getByText('13 h na semana')).toBeVisible();
-    await expect(page.locator('.mh-folha tbody tr')).toHaveCount(3);
-    // 2,5 + 3,5 + 2 no firmware; o driver da IMU é de outro plano
+    await expect(page.getByText('9 h na semana')).toBeVisible();
+    await expect(page.locator('.mh-folha tbody tr')).toHaveCount(2);
+    // 2,5 + 3,5 + 2 no firmware e a reunião sem tarefa; o TRB-5 vai por sprint, sem horas
     await expect(linhaDaFolha(page, 'Firmware de controle').locator('.mh-tot')).toHaveText('8');
-    await expect(linhaDaFolha(page, 'Driver da IMU')).toContainText('TRB-5');
     await expect(linhaDaFolha(page, 'Sem tarefa')).toContainText('EQUIO');
     // o sábado ainda não chegou
     await expect(linhaDaFolha(page, 'Firmware de controle').getByRole('textbox', { name: 'Horas em sáb 05/12/2026' })).toBeDisabled();
@@ -35,7 +34,7 @@ test.describe('Minhas horas', () => {
     expect(await sim.escrita('pj_horas_salvar')).toEqual({
       plano_id: planoId('EQUIO'), atividade_id: firmware.id, data: '2026-12-04', horas: 4, categoria: 'desenvolvimento',
     });
-    await expect(page.getByText('17 h na semana')).toBeVisible();
+    await expect(page.getByText('13 h na semana')).toBeVisible();
     await expect(linhaDaFolha(page, 'Firmware de controle').locator('.mh-tot')).toHaveText('12');
   });
 
@@ -46,18 +45,18 @@ test.describe('Minhas horas', () => {
     await cel.fill('3');
     await cel.press('Tab');
     expect(await sim.escrita('pj_horas_salvar')).toEqual({ id: lancado.id, horas: 3 });
-    await expect(page.getByText('13,5 h na semana')).toBeVisible();
+    await expect(page.getByText('9,5 h na semana')).toBeVisible();
   });
 
   test('a semana passada: o aprovado fica travado e o recusado mostra o motivo', async ({ page }) => {
     await page.getByRole('button', { name: 'Semana anterior' }).click();
     await expect(page.getByText('23 nov 2026 a 29 nov 2026')).toBeVisible();
     const alerta = page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: '1 lançamento recusado' });
-    await expect(alerta).toContainText('23/11/2026: Neste dia o trabalho foi no driver da IMU: lance no TRB-5.');
+    await expect(alerta).toContainText('23/11/2026: Neste dia o trabalho foi na eletrônica: lance em Eletrônica e sensores. Corrija o valor para enviar de novo.');
     await expect(linhaDaFolha(page, 'Firmware de controle').getByRole('textbox', { name: 'Horas em ter 24/11/2026' })).toBeDisabled();
     await expect(linhaDaFolha(page, 'Firmware de controle').getByRole('textbox', { name: 'Horas em seg 23/11/2026' })).toBeEnabled();
     await page.getByRole('button', { name: 'Esta semana' }).click();
-    await expect(page.getByText('13 h na semana')).toBeVisible();
+    await expect(page.getByText('9 h na semana')).toBeVisible();
   });
 });
 

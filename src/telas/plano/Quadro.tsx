@@ -2,9 +2,15 @@
    mouse, toque e teclado, com leitor de tela). Os cartões são as tarefas
    do plano (os cartões do SOMA): mover entre colunas troca o campo do
    cartão pelo atividade_editar do portal (o histórico e os avisos são os
-   de sempre). Um plano pode ter vários quadros: por status, por
-   responsável, por fase, por prioridade ou com colunas próprias; cada
-   um com limite de cartões por coluna (WIP), raias e filtros. */
+   de sempre). Um plano pode ter vários quadros: por status, por sprint,
+   por responsável, por fase, por prioridade ou com colunas próprias; cada
+   um com limite de cartões por coluna (WIP), raias e filtros.
+
+   O por sprint tem a sprint atual e as próximas: o cartão fica na sprint
+   em que a tarefa começa (a atrasada, na atual). Soltar numa sprint
+   planeja a tarefa nela, como arrastar no Gantt: "não iniciar antes de"
+   o começo da sprint, recalculando o cronograma; se as dependências não
+   deixam, o quadro diz por quê e não muda nada. */
 
 import {
   type Announcements, type CollisionDetection, closestCenter, DndContext, type DragEndEvent, type DragOverEvent, DragOverlay,
@@ -15,11 +21,15 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { acao, type Resposta } from '../../lib/api';
-import { dataCurta } from '../../lib/formato';
+import { dataBr, dataCurta } from '../../lib/formato';
+import { type Edicao, type LinhaSalvar, planejar, textoDirecionador } from '../../lib/plano';
 import { ir } from '../../lib/rota';
 import { ativoNaEquipe, useNome, useSessao } from '../../lib/sessao';
 import type { ColunaQuadro, ConfigQuadro, Item, Quadro as TQuadro, TipoQuadro } from '../../lib/tipos';
-import { hoje, iso } from '../../motor/datas';
+import { type Dia, dia, hoje, iso } from '../../motor/datas';
+import {
+  type Cadencia, fimDaSprint, inicioDaSprint, rotuloSprint, rotuloSprints, sprintDe, sprintDoCartao, sprintsDaTarefa,
+} from '../../motor/sprints';
 import {
   Avatar, Campo, COR_PRIORIDADE, Dialogo, Escolha, type Opcao, PRIORIDADE, Rostos, STATUS_CARTAO, useAvisos, useConfirmar, Vazio,
 } from '../../ui/comum';
@@ -37,6 +47,10 @@ interface Coluna {
   /** aceita cartões (a coluna "A distribuir" do quadro manual não aceita) */
   recebe: boolean;
   conclui?: boolean;
+  /** a linha de baixo do cabeçalho (no quadro por sprint, as datas) */
+  nota?: string;
+  /** a sprint atual (destacada) */
+  atual?: boolean;
 }
 interface Raia { chave: string; rotulo: string }
 
@@ -44,11 +58,25 @@ const SEP = '\u0001';
 const cont = (raia: string, col: string) => `${raia}${SEP}${col}`;
 const partes = (c: string) => { const k = c.indexOf(SEP); return { raia: c.slice(0, k), col: c.slice(k + 1) }; };
 const SEM_COLUNA = '__sem';
+/** a coluna das sprints depois das que o quadro mostra */
+const DEPOIS = 'depois';
+/** quantas sprints depois da atual o quadro por sprint mostra (config.sprints, de 1 a 8) */
+const sprintsAFrente = (c: ConfigQuadro) => { const n = Number(c.sprints); return Number.isInteger(n) && n >= 1 && n <= 8 ? n : 3; };
+/** '07/12' */
+const diaMes = (d: Dia) => { const s = iso(d); return `${s.slice(8, 10)}/${s.slice(5, 7)}`; };
+const datasDaSprint = (c: Cadencia, n: number) => `${diaMes(inicioDaSprint(c, n))} a ${diaMes(fimDaSprint(c, n))}`;
+type FiltroSprint = 'todas' | 'atual' | 'proxima';
+const FILTROS_SPRINT: Opcao<FiltroSprint>[] = [
+  { valor: 'todas', rotulo: 'Todas as sprints' },
+  { valor: 'atual', rotulo: 'Sprint atual' },
+  { valor: 'proxima', rotulo: 'Próxima sprint' },
+];
 /** quando o último arrasto terminou (o clique que vem logo depois não abre o cartão) */
 const ultimoArrasto = { t: 0 };
 
 const TIPOS: Opcao<TipoQuadro>[] = [
   { valor: 'status', rotulo: 'Por status', sub: 'Backlog, a fazer, fazendo, revisão, concluída' },
+  { valor: 'sprint', rotulo: 'Por sprint', sub: 'A sprint atual e as próximas (mover planeja a tarefa na sprint)' },
   { valor: 'responsavel', rotulo: 'Por responsável', sub: 'Uma coluna por pessoa' },
   { valor: 'fase', rotulo: 'Por fase', sub: 'As fases do cronograma (mover troca a fase)' },
   { valor: 'prioridade', rotulo: 'Por prioridade', sub: 'Urgente, alta, média, baixa' },
@@ -102,7 +130,7 @@ export default function Quadro({ quadroId }: { quadroId: string | null }) {
 /* ---------------- o quadro ---------------- */
 
 function Kanban({ quadro }: { quadro: TQuadro | null }) {
-  const { dados, pc, id: planoId, editor, recarregar, recalcularEGravar } = usePlanoAtual();
+  const { dados, pc, id: planoId, editor, recarregar, recalcularEGravar, salvarLinhas } = usePlanoAtual();
   const s = useSessao();
   const nome = useNome();
   const { avisar, falhou } = useAvisos();
@@ -115,6 +143,7 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
   const [minhas, setMinhas] = useState(false);
   const [criticas, setCriticas] = useState(false);
   const [semConcluidas, setSemConcluidas] = useState(false);
+  const [filtroSprint, setFiltroSprint] = useState<FiltroSprint>('todas');
   const [aberto, setAberto] = useState<string | null>(null);
   const [recolhidas, setRecolhidas] = useState<Set<string>>(new Set());
   useEffect(() => { localStorage.setItem(chaveRaias, raias); }, [raias, chaveRaias]);
@@ -126,6 +155,23 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
   const manual = useMemo(() => new Map((quadro?.cartoes ?? []).map(c => [c.atividade_id, c])), [quadro]);
   const fases = useMemo(() => pc.arvore.lista.filter(n => n.item.cartao.tipo === 'fase' || n.filhos.length > 0), [pc]);
   const folha = useCallback((it: Item) => it.tipo !== 'fase' && !(pc.arvore.porId.get(it.id)?.filhos.length), [pc]);
+
+  /* as sprints: a atual, quantas o quadro mostra e a de cada cartão (pelo cronograma calculado) */
+  const cad = pc.cadencia;
+  const hj = hoje();
+  const atual = sprintDe(cad, hj);
+  const aFrente = sprintsAFrente(config);
+  const sprintDoItem = useCallback((it: Item) => {
+    const c = pc.resultado.itens.get(it.id);
+    const ini = it.inicio_real ?? c?.inicio ?? null, fim = it.fim_real ?? c?.prazo ?? null;
+    return sprintDoCartao(cad, hj, ini ? dia(ini) : null, fim ? dia(fim) : null, it.status === 'concluida');
+  }, [pc, cad, hj]);
+  const naSprint = useCallback((it: Item, n: number) => {
+    const c = pc.resultado.itens.get(it.id);
+    if (!c) return false;
+    const sp = sprintsDaTarefa(cad, hj, dia(it.inicio_real ?? c.inicio), dia(it.fim_real ?? c.prazo), it.status === 'concluida');
+    return sp.de <= n && n <= sp.ate;
+  }, [pc, cad, hj]);
 
   /* as colunas */
   const colunas: Coluna[] = useMemo(() => {
@@ -147,6 +193,14 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
       case 'fase':
         return [{ chave: '', rotulo: 'Fora de fase', wip: wip(''), recebe: true },
           ...fases.map(n => ({ chave: n.item.id, rotulo: n.item.cartao.titulo, sub: n.eap, wip: wip(n.item.id), recebe: n.item.cartao.tipo === 'fase' }))];
+      case 'sprint': {
+        const w = wip('sprint');
+        const lista: Coluna[] = [];
+        for (let n = atual; n <= atual + aFrente; n++) {
+          lista.push({ chave: String(n), rotulo: rotuloSprint(n), nota: `${n === atual ? 'Atual: ' : ''}${datasDaSprint(cad, n)}`, wip: w, recebe: true, atual: n === atual });
+        }
+        return [...lista, { chave: DEPOIS, rotulo: 'Mais adiante', nota: `${rotuloSprint(atual + aFrente + 1)} em diante`, wip: null, recebe: false }];
+      }
       case 'manual': {
         const cols = [...(quadro?.colunas ?? [])].sort((a, b) => a.ordem - b.ordem);
         const soltos = dados.itens.some(i => folha(i) && !manual.has(i.id));
@@ -156,7 +210,7 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
         ];
       }
     }
-  }, [tipo, config.wip, dados, folha, s.porRegistro, nome, fases, quadro, manual]);
+  }, [tipo, config.wip, dados, folha, s.porRegistro, nome, fases, quadro, manual, atual, aFrente, cad]);
 
   const colDe = useCallback((it: Item): string => {
     switch (tipo) {
@@ -165,8 +219,9 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
       case 'responsavel': return it.responsavel ? String(it.responsavel) : '';
       case 'fase': return it.pai_id ?? '';
       case 'manual': return manual.get(it.id)?.coluna_id ?? SEM_COLUNA;
+      case 'sprint': { const n = sprintDoItem(it); return n === 'feitas' ? n : n > atual + aFrente ? DEPOIS : String(n); }
     }
-  }, [tipo, manual]);
+  }, [tipo, manual, sprintDoItem, atual, aFrente]);
   const ordemDe = useCallback((it: Item) => (tipo === 'manual' ? manual.get(it.id)?.ordem ?? Number.MAX_SAFE_INTEGER : it.ordem_cartao ?? 0), [tipo, manual]);
 
   /* as raias */
@@ -183,12 +238,17 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
   /* os cartões filtrados */
   const cartoes = useMemo(() => {
     const t = busca.trim().toLowerCase();
+    // o filtro pela sprint (nos outros quadros; no por sprint, as colunas já são as sprints)
+    const alvo = tipo === 'sprint' || filtroSprint === 'todas' ? null : filtroSprint === 'atual' ? atual : atual + 1;
     return dados.itens.filter(i => folha(i)
       && (!t || i.codigo.toLowerCase().includes(t) || i.titulo.toLowerCase().includes(t) || i.etiquetas.some(e => e.toLowerCase().includes(t)))
       && (!minhas || i.responsavel === eu || (eu !== null && i.pessoas.includes(eu)))
       && (!criticas || pc.resultado.itens.get(i.id)?.critica)
-      && (!semConcluidas || i.status !== 'concluida'));
-  }, [dados.itens, folha, busca, minhas, criticas, semConcluidas, eu, pc]);
+      && (!semConcluidas || i.status !== 'concluida')
+      // no por sprint, o que terminou antes da sprint atual sai do quadro
+      && (tipo !== 'sprint' || sprintDoItem(i) !== 'feitas')
+      && (alvo === null || naSprint(i, alvo)));
+  }, [dados.itens, folha, busca, minhas, criticas, semConcluidas, eu, pc, tipo, filtroSprint, atual, sprintDoItem, naSprint]);
   const porId = useMemo(() => new Map(dados.itens.map(i => [i.id, i])), [dados.itens]);
 
   const listaRaias: Raia[] = useMemo(() => {
@@ -303,6 +363,34 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
     void gravarMovimento(id, a.origem, destino, lista);
   };
 
+  /** O primeiro dia útil em que a tarefa pode começar na sprint n (na atual, de hoje em diante). */
+  const comecoNaSprint = (n: number) => pc.calendario.proximoUtil(Math.max(inicioDaSprint(cad, n), hj));
+
+  /** Planejar a tarefa na sprint n, como arrastar no Gantt: a automática
+      ganha "não iniciar antes de" o começo da sprint; a manual vai inteira
+      para lá. A prévia recalcula o plano: se as dependências não deixam a
+      tarefa começar na sprint, devolve o porquê (e nada se grava). */
+  const planejarNaSprint = (it: Item, n: number): { linhas: LinhaSalvar[]; mensagem: string } | string => {
+    if (!editor) return 'Mudar a tarefa de sprint replaneja o cronograma: é de quem edita o plano.';
+    if (it.status === 'concluida') return `${it.codigo} já está concluída.`;
+    if (it.inicio_real) return `${it.codigo} já começou e fica na sprint atual. Se ela parou, ajuste o início real no detalhe.`;
+    const c = pc.resultado.itens.get(it.id);
+    if (!c) return `${it.codigo} não está no cronograma.`;
+    const cal = pc.calendario;
+    const ini = comecoNaSprint(n);
+    const e: Edicao = it.modo === 'manual'
+      ? { inicio: iso(ini), prazo: iso(it.tipo === 'marco' ? ini : cal.fimDe(ini, Math.max(1, c.duracao))) }
+      : { restricao: 'snet', restricaoData: iso(ini) };
+    const { pc: depois, linhas } = planejar(dados, new Map([[it.id, e]]));
+    const novo = depois.resultado.itens.get(it.id);
+    const cai = novo ? sprintDe(cad, dia(novo.inicio)) : n;
+    if (novo && cai > n) {
+      return `${it.codigo} não cabe na ${rotuloSprint(n)}: só pode começar na ${rotuloSprint(cai)}. ${textoDirecionador(novo, porId, dados.externos)}`;
+    }
+    return { linhas, mensagem: it.modo === 'manual' ? `${it.codigo} planejada na ${rotuloSprint(n)}.`
+      : `${it.codigo} planejada na ${rotuloSprint(n)}: não inicia antes de ${dataCurta(iso(ini))}.` };
+  };
+
   const gravarMovimento = async (id: string, origem: string, destino: string, lista: string[]) => {
     const it = porId.get(id);
     if (!it) return;
@@ -313,6 +401,13 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
     const col = colunaPorChave.get(d.col);
     if (!col?.recebe) return;
     if (!podeMover(it)) { avisar('Só quem edita o plano, o responsável ou as pessoas do cartão podem movê-lo.', 'aviso'); return; }
+    // no por sprint, mudar de sprint replaneja a tarefa (a prévia diz antes se ela cabe)
+    let replano: { linhas: LinhaSalvar[]; mensagem: string } | null = null;
+    if (tipo === 'sprint' && o.col !== d.col) {
+      const r = planejarNaSprint(it, Number(d.col));
+      if (typeof r === 'string') { avisar(r, 'aviso'); return; }
+      replano = r;
+    }
     // o limite da coluna (o banco confere de novo)
     if (o.col !== d.col && col.wip !== null) {
       const n = Object.entries(base.m).reduce((t, [kk, v]) => t + (partes(kk).col === d.col ? v.filter(x => x !== id).length : 0), 0);
@@ -335,6 +430,12 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
         if (raias === 'prioridade') await acao('atividade_editar', { id, prioridade: d.raia });
       }
       if (r?.acima_do_limite) avisar(`${col.rotulo} passou do limite: ${String(r.n)} cartões para ${String(r.wip)}.`, 'aviso');
+      if (replano) {
+        // a data, pelo cronograma: uma gravação só, já recalculada
+        const ok = replano.linhas.length ? await salvarLinhas(replano.linhas, replano.mensagem) : (await recarregar(), true);
+        if (!ok) setLocal(m => { const n = new Map(m); n.delete(id); return n; });
+        return;
+      }
       const mexeuNoCronograma = (tipo === 'status' && o.col !== d.col) || tipo === 'fase' || (tipo === 'manual' && col.conclui);
       if (mexeuNoCronograma) await recalcularEGravar(); else await recarregar();
     } catch (err) {
@@ -352,6 +453,13 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
     if (raias === 'responsavel' && raiaChave) p.responsavel = Number(raiaChave);
     if (raias === 'prioridade' && raiaChave) p.prioridade = raiaChave;
     if (raias === 'fase' && raiaChave && tipo !== 'fase') p.pai_id = raiaChave;
+    if (tipo === 'sprint') {
+      // a tarefa nova é da sprint da coluna: começa nela (não antes) e vai até o fim dela
+      const n = Number(colChave);
+      const ini = comecoNaSprint(n);
+      const fim = Math.max(ini, pc.calendario.anteriorUtil(fimDaSprint(cad, n)));
+      Object.assign(p, { inicio: iso(ini), duracao: Math.max(1, pc.calendario.contar(ini, fim)), prazo: iso(fim), restricao: 'snet', restricao_data: iso(ini) });
+    }
     try {
       const r = await acao<Resposta & { codigo?: string }>('pj_item_criar', p);
       if (quadro && tipo === 'manual' && r.id) await acao('pj_quadro_mover', { quadro_id: quadro.id, atividade_id: r.id, para: colChave });
@@ -391,10 +499,18 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
         <button className={`chip${minhas ? ' on' : ''}`} aria-pressed={minhas} onClick={() => setMinhas(v => !v)}>Minhas</button>
         <button className={`chip${criticas ? ' on' : ''}`} aria-pressed={criticas} onClick={() => setCriticas(v => !v)}>Caminho crítico</button>
         {tipo !== 'status' && <button className={`chip${semConcluidas ? ' on' : ''}`} aria-pressed={semConcluidas} onClick={() => setSemConcluidas(v => !v)}>Esconder concluídas</button>}
+        {tipo !== 'sprint' && (
+          <Escolha valor={filtroSprint} rotulo="Sprint" className="qd-sprint"
+            opcoes={FILTROS_SPRINT.map(f => ({ ...f, sub: f.valor === 'todas' ? undefined : `${rotuloSprint(f.valor === 'atual' ? atual : atual + 1)}, ${datasDaSprint(cad, f.valor === 'atual' ? atual : atual + 1)}` }))}
+            onMudar={setFiltroSprint} />
+        )}
         <Escolha valor={raias} opcoes={RAIAS.filter(r => r.valor !== tipo)} onMudar={setRaias} rotulo="Raias" className="qd-raias" />
         <span className="total">{cartoes.length} {cartoes.length === 1 ? 'cartão' : 'cartões'}</span>
       </div>
 
+      {tipo === 'sprint' && editor && (
+        <p className="mini qd-dica">Arraste um cartão para outra sprint para planejar a tarefa nela: ela não começa antes do primeiro dia da sprint, e o cronograma se recalcula.</p>
+      )}
       {!quadro && editor && (
         <p className="mini qd-dica">Este é o quadro padrão, por status. Crie quadros próprios em <b>Novo quadro</b>: por responsável, por fase, com colunas suas e limite de cartões por coluna.</p>
       )}
@@ -408,8 +524,11 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
               const qt = contagem.get(c.chave) ?? 0;
               const estado = c.wip === null ? '' : qt > c.wip ? ' st-critical' : qt === c.wip ? ' st-caution' : '';
               return (
-                <div key={c.chave} className={`qd-cabeca${estado}`}>
-                  <span className="qd-nome">{c.sub && <span className="cod">{c.sub}</span>}{c.rotulo}</span>
+                <div key={c.chave} className={`qd-cabeca${estado}${c.atual ? ' atual' : ''}`}>
+                  <span className="qd-titulo">
+                    <span className="qd-nome">{c.sub && <span className="cod">{c.sub}</span>}{c.rotulo}</span>
+                    {c.nota && <span className="qd-nota">{c.nota}</span>}
+                  </span>
                   <span className="n" title={c.wip !== null ? `Limite de ${c.wip} cartões` : undefined}>
                     {qt}{c.wip !== null && <> de {c.wip}</>}
                     {c.wip !== null && qt > c.wip && <span className="sr"> (acima do limite)</span>}
@@ -470,11 +589,12 @@ function ColunaKanban({ id, coluna, ids, porId, onAbrir, podeMover, onCriar, arr
 }) {
   const { setNodeRef, isOver } = useDroppable({ id, disabled: !coluna.recebe });
   return (
-    <div ref={setNodeRef} role="group" className={`kb-col qd-col${isOver && coluna.recebe ? ' sobre' : ''}${!coluna.recebe && arrastando ? ' fechada' : ''}`} aria-label={coluna.rotulo}>
+    <div ref={setNodeRef} role="group" className={`kb-col qd-col${isOver && coluna.recebe ? ' sobre' : ''}${!coluna.recebe && arrastando ? ' fechada' : ''}${coluna.atual ? ' atual' : ''}`}
+      aria-label={coluna.nota ? `${coluna.rotulo}, ${coluna.nota}` : coluna.rotulo}>
       <SortableContext id={id} items={ids} strategy={verticalListSortingStrategy}>
         <div className="kb-itens">
           {ids.map(x => { const it = porId.get(x); return it ? <CartaoArrastavel key={x} it={it} onAbrir={onAbrir} pode={podeMover(it)} /> : null; })}
-          {!ids.length && <div className="kb-vazio">{coluna.recebe ? 'Solte aqui' : 'Nada a distribuir'}</div>}
+          {!ids.length && <div className="kb-vazio">{coluna.recebe ? 'Solte aqui' : coluna.chave === DEPOIS ? 'Nada mais adiante' : 'Nada a distribuir'}</div>}
         </div>
       </SortableContext>
       {onCriar && <NovoCartao onCriar={onCriar} />}
@@ -528,6 +648,9 @@ function CartaoVista({ it, mov, fixo }: { it: Item; mov?: boolean; fixo?: boolea
   const c = pc.resultado.itens.get(it.id);
   const hj = iso(hoje());
   const atrasada = it.status !== 'concluida' && !!c && c.prazo < hj;
+  const sprints = c ? rotuloSprints(sprintDe(pc.cadencia, dia(c.inicio)), sprintDe(pc.cadencia, dia(c.prazo))) : '';
+  // o término com o dia e o mês (e o ano, se não for este)
+  const termino = !c ? '' : c.prazo.slice(0, 4) === hj.slice(0, 4) ? `${c.prazo.slice(8, 10)}/${c.prazo.slice(5, 7)}` : dataCurta(c.prazo);
   const pessoas = [...(it.responsavel ? [it.responsavel] : []), ...it.pessoas.filter(p => p !== it.responsavel)];
   return (
     <article className={`kb-card${mov ? ' mov' : ''}${fixo ? ' fixo' : ''}${it.sinalizada ? ' sinalizada' : ''}${it.status === 'concluida' ? ' concluida' : ''}`}
@@ -543,8 +666,8 @@ function CartaoVista({ it, mov, fixo }: { it: Item; mov?: boolean; fixo?: boolea
       {it.etiquetas.length > 0 && <div className="qd-etiquetas">{it.etiquetas.slice(0, 3).map(e => <span key={e} className="et">{e}</span>)}</div>}
       <div className="kb-pe">
         <span className="kb-meta">
-          {c && it.tipo !== 'marco' && <span title="Início e término calculados">{dataCurta(c.inicio)}</span>}
-          {c && <span className={atrasada ? 'atrasado' : undefined} title={atrasada ? 'Atrasada' : 'Término'}>{it.tipo === 'marco' ? '' : 'a '}{dataCurta(c.prazo)}</span>}
+          {c && sprints && <span className="kb-spr" title={`${sprints}: de ${dataBr(c.inicio)} a ${dataBr(c.prazo)}`}>{sprints}</span>}
+          {c && <span className={atrasada ? 'atrasado' : undefined} title={atrasada ? `Atrasada: o término era ${dataBr(c.prazo)}` : `${it.tipo === 'marco' ? 'Data' : 'Término'}: ${dataBr(c.prazo)}`}>{termino}</span>}
           {it.progresso > 0 && it.status !== 'concluida' && <span>{Math.round(it.progresso)}%</span>}
         </span>
         {pessoas.length ? <Rostos registros={pessoas} max={3} tamanho={20} /> : <span className="kb-sem">sem responsável</span>}
@@ -597,6 +720,7 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
   const [tipo, setTipo] = useState<TipoQuadro>(quadro?.tipo ?? 'status');
   const [raias, setRaias] = useState<Raias>(quadro?.config.raias ?? 'nenhuma');
   const [estrito, setEstrito] = useState(!!quadro?.config.wip_estrito);
+  const [aFrente, setAFrente] = useState(String(sprintsAFrente(quadro?.config ?? {})));
   const [wip, setWip] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(quadro?.config.wip ?? {}).map(([k, v]) => [k, String(v)])));
   const [cols, setCols] = useState<ColunaEdit[]>(() => [...(quadro?.colunas ?? [])].sort((a: ColunaQuadro, b: ColunaQuadro) => a.ordem - b.ordem)
     .map(c => ({ id: c.id, nome: c.nome, wip: c.wip ? String(c.wip) : '', conclui: c.conclui })));
@@ -605,6 +729,7 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
 
   const derivadas: { chave: string; rotulo: string }[] = useMemo(() => {
     if (tipo === 'status') return Object.entries(STATUS_CARTAO).map(([k, v]) => ({ chave: k, rotulo: v }));
+    if (tipo === 'sprint') return [{ chave: 'sprint', rotulo: 'Cada sprint' }];
     if (tipo === 'prioridade') return Object.entries(PRIORIDADE).map(([k, v]) => ({ chave: k, rotulo: v }));
     if (tipo === 'fase') return [{ chave: '', rotulo: 'Fora de fase' }, ...pc.arvore.lista.filter(n => n.item.cartao.tipo === 'fase').map(n => ({ chave: n.item.id, rotulo: `${n.eap} ${n.item.cartao.titulo}` }))];
     if (tipo === 'responsavel') {
@@ -627,6 +752,7 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
     const limites: Record<string, number> = {};
     if (tipo !== 'manual') for (const [k, v] of Object.entries(wip)) { const n = Number(v); if (v.trim() && Number.isInteger(n) && n > 0) limites[k] = n; }
     const config: ConfigQuadro = { ...(quadro?.config ?? {}), raias, wip_estrito: estrito, wip: limites };
+    if (tipo === 'sprint') config.sprints = Number(aFrente); else delete config.sprints;
     const p: Record<string, unknown> = { nome: titulo.trim(), tipo, config };
     if (quadro) p.id = quadro.id; else p.plano_id = planoId;
     if (tipo === 'manual') p.colunas = cols.map((c, k) => ({ id: c.id ?? null, nome: c.nome.trim(), ordem: k + 1, wip: c.wip.trim() ? Number(c.wip) : null, conclui: c.conclui }));
@@ -665,6 +791,12 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
       <div className="form-grade">
         <Campo rotulo="Nome" htmlFor="qd-nome" erro={erro}><input id="qd-nome" value={titulo} maxLength={80} onChange={e => setTitulo(e.target.value)} placeholder="Ex.: Sprint, Revisão técnica" /></Campo>
         <Campo rotulo="Colunas" htmlFor="qd-tipo"><Escolha id="qd-tipo" valor={tipo} opcoes={TIPOS} onMudar={v => { setTipo(v); setWip({}); }} /></Campo>
+        {tipo === 'sprint' && (
+          <Campo rotulo="Sprints à frente" htmlFor="qd-sprints" ajuda="Quantas sprints depois da atual têm coluna; as seguintes ficam em Mais adiante.">
+            <Escolha id="qd-sprints" valor={aFrente} onMudar={setAFrente}
+              opcoes={['1', '2', '3', '4', '5', '6', '7', '8'].map(v => ({ valor: v, rotulo: v === '1' ? 'A próxima' : `As próximas ${v}` }))} />
+          </Campo>
+        )}
         <Campo rotulo="Raias" htmlFor="qd-raias" ajuda="Agrupam as linhas. Arrastar entre raias de responsável ou de prioridade troca esse campo."><Escolha id="qd-raias" valor={raias} opcoes={RAIAS.filter(r => r.valor !== tipo)} onMudar={setRaias} /></Campo>
         <Campo rotulo="Limite de cartões (WIP)" ajuda={estrito ? 'Coluna cheia recusa cartão novo.' : 'Coluna cheia avisa, mas aceita.'}>
           <div className="chave" role="radiogroup" aria-label="Limite estrito">

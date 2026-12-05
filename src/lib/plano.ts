@@ -13,6 +13,7 @@ import {
 import { dia, hoje, iso } from '../motor/datas';
 import { arvoreEap, type Arvore } from '../motor/eap';
 import type { Alocacao } from '../motor/recursos';
+import { type Cadencia, cadenciaDe, diasPorSprint } from '../motor/sprints';
 import type { DadosPlano, Item, ItemLinhaBase } from './tipos';
 
 /** o item como o motor o vê, com o cartão junto (para a tabela e o Gantt) */
@@ -31,12 +32,26 @@ export interface PlanoCalculado {
   linhaBase: Map<string, ItemLinhaBase>;
   alocacoes: Alocacao[];
   inicioProjeto: string;
+  /** a cadência das sprints do plano (a dele ou a da equipe) */
+  cadencia: Cadencia;
+  /** os dias úteis de uma sprint do plano: a régua das durações */
+  diasSprint: number;
 }
 
 export type Edicao = Partial<Omit<ItemPlano, 'id'>>;
 
 export function horasDoDia(d: DadosPlano): number {
   return Number(d.plano.horas_dia ?? d.config?.horas_dia ?? 8) || 8;
+}
+
+/** A cadência das sprints do plano: a dele, se tem; senão, a da equipe. */
+export function cadenciaDoPlano(d: Pick<DadosPlano, 'plano' | 'config'>): Cadencia {
+  return cadenciaDe(d.plano, d.config);
+}
+
+/** Os dias úteis de uma sprint do plano (as semanas vezes os dias úteis da semana). */
+export function diasSprintDe(d: Pick<DadosPlano, 'plano' | 'config'>): number {
+  return diasPorSprint(cadenciaDoPlano(d), d.plano.dias_uteis?.length || 5);
 }
 
 export function calendarioDe(d: DadosPlano): Calendario {
@@ -92,6 +107,8 @@ export function calcular(d: DadosPlano, edicoes?: Map<string, Edicao>, op: { nao
     linhaBase: new Map(d.linha_base.map(b => [b.atividade_id, b])),
     alocacoes: d.alocacoes.map(a => ({ atividadeId: a.atividade_id, registro: a.registro, unidades: Number(a.unidades), trabalhoH: a.trabalho_h })),
     inicioProjeto,
+    cadencia: cadenciaDoPlano(d),
+    diasSprint: diasSprintDe(d),
   };
 }
 

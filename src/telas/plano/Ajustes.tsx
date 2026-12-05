@@ -1,7 +1,8 @@
-/* Os ajustes do plano: as datas e o modo de agendar, o calendário (dias
-   úteis, feriados da NeuroDynamics e exceções do plano), as linhas de
-   base, a importação (MS Project XML, CSV, JSON) e a exportação. Quem
-   gere o plano muda; quem só vê, lê. */
+/* Os ajustes do plano: as datas e o modo de agendar, as sprints (a
+   cadência da equipe ou uma própria) e se o plano lança horas, o
+   calendário (dias úteis, feriados da NeuroDynamics e exceções do plano),
+   as linhas de base, a importação (MS Project XML, CSV, JSON) e a
+   exportação. Quem gere o plano muda; quem só vê, lê. */
 
 import { useMemo, useRef, useState } from 'react';
 import { acao } from '../../lib/api';
@@ -9,6 +10,7 @@ import { dataBr, dataMedia, lerNumero, num, relativo } from '../../lib/formato';
 import { useNome, useSessao } from '../../lib/sessao';
 import type { LinhaBase, Plano, Saude } from '../../lib/tipos';
 import { hoje, iso } from '../../motor/datas';
+import { type Cadencia, cadenciaDe, diasPorSprint, fimDaSprint, inicioDaSprint, rotuloSprint, sprintDe } from '../../motor/sprints';
 import { associarRecurso, configParaImportar, type CronogramaPortavel, type EscolhaExtras, extrasParaImportar, type ExtrasPortaveis, lerArquivo,
   paraImportar, pessoaDoArquivo, resumoImportacao, temExtras } from '../../portabilidade';
 import { Alerta, Campo, Dialogo, Escolha, Pill, SAUDE, useAvisos, useConfirmar } from '../../ui/comum';
@@ -26,6 +28,7 @@ export default function Ajustes() {
     <div className="aj">
       {!gestor && <Alerta tom="signal" titulo="Somente leitura">Os ajustes do plano são de quem gere o projeto ou o trabalho e da gestão.</Alerta>}
       <DadosDoPlano />
+      <SprintsEHoras />
       <Calendario />
       <LinhasDeBase />
       {editor && <Importar />}
@@ -35,7 +38,7 @@ export default function Ajustes() {
       </section>
       <section className="painel">
         <div className="painel-cab"><h2>Painéis de gestão</h2></div>
-        <p className="mini">Os mesmos dados alimentam os painéis do Apache Superset pelo esquema <code>bi</code> do banco (planos, itens, dependências, alocações, engajamentos, horas, custos mensais, riscos, relatórios, progresso diário, carga semanal e valor agregado semanal), só para leitura. A configuração está em superset/LEIAME.md.</p>
+        <p className="mini">Os mesmos dados alimentam os painéis do Apache Superset pelo esquema <code>bi</code> do banco (planos, itens, dependências, alocações, engajamentos, horas, custos mensais, riscos, relatórios, progresso diário, sprints, carga semanal e por sprint, e valor agregado semanal), só para leitura. A configuração está em superset/LEIAME.md.</p>
       </section>
     </div>
   );
@@ -107,6 +110,85 @@ function DadosDoPlano() {
         {erro && <p className="erro-tx">{erro}</p>}
         <MdEditor valor={saudeTexto} onMudar={setSaudeTexto} rotulo="Comentário de saúde" plano={codigo} referencias={referencias} linhas={3} desativado={!gestor}
           placeholder="O que explica a saúde do plano agora. Aparece na visão geral e na carteira." />
+      </fieldset>
+    </section>
+  );
+}
+
+/* ---------------- sprints e horas ---------------- */
+
+const textoCadencia = (c: Cadencia) =>
+  `sprints de ${c.semanas === 1 ? '1 semana' : `${c.semanas} semanas`}, a S1 começou em ${dataBr(iso(c.inicio))}`;
+
+function SprintsEHoras() {
+  const { id, dados, gestor, recarregar } = usePlanoAtual();
+  const p = dados.plano;
+  const { avisar, falhou } = useAvisos();
+  const equipe = cadenciaDe(null, dados.config);
+  const tinhaPropria = p.sprint_semanas !== null || p.sprint_inicio !== null;
+  const [propria, setPropria] = useState(tinhaPropria);
+  const [semanas, setSemanas] = useState(String(p.sprint_semanas ?? equipe.semanas));
+  const [inicio, setInicio] = useState<string | null>(p.sprint_inicio ?? iso(equipe.inicio));
+  const [horas, setHoras] = useState(p.lanca_horas);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const mudou = propria !== tinhaPropria || horas !== p.lanca_horas
+    || (propria && (semanas !== String(p.sprint_semanas ?? equipe.semanas) || inicio !== (p.sprint_inicio ?? iso(equipe.inicio))));
+  const cad = propria && inicio ? cadenciaDe({ sprint_semanas: Number(semanas), sprint_inicio: inicio }) : equipe;
+  const atual = sprintDe(cad, hoje());
+  const porSprint = diasPorSprint(cad, p.dias_uteis.length || 5);
+
+  const salvar = async () => {
+    setErro(null);
+    if (propria && !inicio) { setErro('Informe o começo da sprint 1.'); return; }
+    setOcupado(true);
+    try {
+      await acao('pj_plano_salvar', {
+        id, sprint_semanas: propria ? Number(semanas) : null, sprint_inicio: propria ? inicio : null, lanca_horas: horas,
+      });
+      await recarregar();
+      avisar(horas === p.lanca_horas ? 'Sprints salvas.' : horas ? 'O plano agora lança horas.' : 'O plano agora vai por sprint, sem horas.');
+    } catch (e) { falhou(e); } finally { setOcupado(false); }
+  };
+
+  return (
+    <section className="painel" aria-labelledby="aj-spr-tit">
+      <div className="painel-cab"><h2 id="aj-spr-tit">Sprints e horas</h2>{gestor && <button className="btn claro mini" disabled={!mudou || ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar'}</button>}</div>
+      <fieldset disabled={!gestor} className="aj-campos">
+        <div className="form-grade">
+          <Campo rotulo="Cadência" ajuda={propria ? 'Só deste plano.' : `A da equipe: ${textoCadencia(equipe)}.`}>
+            <div className="chave" role="radiogroup" aria-label="Cadência das sprints do plano">
+              <button type="button" role="radio" aria-checked={!propria} onClick={() => setPropria(false)}>A da equipe</button>
+              <button type="button" role="radio" aria-checked={propria} onClick={() => setPropria(true)}>Própria</button>
+            </div>
+          </Campo>
+          {propria && (
+            <Campo rotulo="Duração da sprint" htmlFor="aj-spr-sem">
+              <select id="aj-spr-sem" value={semanas} onChange={e => setSemanas(e.target.value)}>
+                {[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={String(n)}>{n === 1 ? '1 semana' : `${n} semanas`}</option>)}
+              </select>
+            </Campo>
+          )}
+          {propria && (
+            <Campo rotulo="Começo da sprint 1" htmlFor="aj-spr-ini" ajuda="As sprints do plano são numeradas a partir dele.">
+              <CampoData id="aj-spr-ini" valor={inicio} onMudar={setInicio} />
+            </Campo>
+          )}
+          <Campo rotulo="Acompanhamento" ajuda={horas
+            ? 'A equipe lança as horas que trabalhou, a gestão aprova, e o valor agregado ganha o custo real.'
+            : 'Pelo que se entrega em cada sprint, sem lançar horas.'}>
+            <div className="chave" role="radiogroup" aria-label="Acompanhamento do plano">
+              <button type="button" role="radio" aria-checked={!horas} onClick={() => setHoras(false)}>Por sprint</button>
+              <button type="button" role="radio" aria-checked={horas} onClick={() => setHoras(true)}>Com horas</button>
+            </div>
+          </Campo>
+        </div>
+        <p className="mini">
+          Hoje é a {rotuloSprint(atual)}, de {dataBr(iso(inicioDaSprint(cad, atual)))} a {dataBr(iso(fimDaSprint(cad, atual)))}.
+          {' '}Neste plano, uma sprint tem {porSprint} dias úteis: uma tarefa de 1,5 sprint dura {Math.round(porSprint * 1.5)} dias úteis.
+        </p>
+        {!horas && p.lanca_horas && <p className="mini">As horas já lançadas ficam guardadas e ainda podem ser corrigidas; lançamento novo, não.</p>}
+        {erro && <p className="erro-tx">{erro}</p>}
       </fieldset>
     </section>
   );

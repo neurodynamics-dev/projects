@@ -255,6 +255,7 @@ describe('o resto do plano no JSON do Projects', () => {
           { nome: 'Entregas', tipo: 'manual', config: {},
             colunas: [{ nome: 'A fazer', ordem: 1, cor: null, wip: null, conclui: false }, { nome: 'Feito', ordem: 2, cor: 'Verde!', wip: 4, conclui: true }],
             cartoes: [{ atividade_id: 'a', coluna: 1, ordem: 2 }, { atividade_id: 'b', coluna: 7 }, { atividade_id: 'zz', coluna: 0 }] },
+          { nome: 'Sprints', tipo: 'sprint', config: { wip: { sprint: 4 }, sprints: 2 }, colunas: [{ nome: 'S1' }] },
           { nome: 'Gantt', tipo: 'xyz' },
         ],
         engajamentos: [
@@ -276,7 +277,9 @@ describe('o resto do plano no JSON do Projects', () => {
     const { cronograma: c, extras: x } = lerJson(arquivo());
     expect(x.riscos).toEqual([{ tipo: 'risco', codigo: 'RSK-2', titulo: 'Baixa adesão', descricao: null, probabilidade: 3, impacto: null,
       estrategia: 'mitigar', resposta: null, gatilho: null, responsavel: 17, status: 'monitorando', revisar_em: '2027-03-15', atividades: ['b', 'a'] }]);
-    expect(x.quadros.map(q => q.nome)).toEqual(['Quadro', 'Por pessoa', 'Entregas']);
+    expect(x.quadros.map(q => q.nome)).toEqual(['Quadro', 'Por pessoa', 'Entregas', 'Sprints']);
+    // o por sprint: as colunas são as sprints (não vêm no arquivo); o limite e o horizonte vêm na configuração
+    expect(x.quadros[3]).toEqual({ nome: 'Sprints', tipo: 'sprint', config: { wip: { sprint: 4 }, sprints: 2 }, colunas: [], cartoes: [] });
     const manual = x.quadros[2];
     expect(manual.colunas).toEqual([{ nome: 'A fazer', cor: null, wip: null, conclui: false }, { nome: 'Feito', cor: null, wip: 4, conclui: true }]);
     expect(manual.cartoes).toEqual([{ item: 'a', coluna: 1, ordem: 2 }]);

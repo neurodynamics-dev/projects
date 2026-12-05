@@ -1,21 +1,27 @@
 /* O gráfico de Gantt, em SVG. As barras vão de início a término em dias
-   corridos; os fins de semana e feriados ficam sombreados; o caminho
-   crítico em Critical; a linha de base é a barra fina embaixo. Quem edita
-   arrasta a barra (muda o início), estica a ponta (muda a duração) e puxa
-   a bolinha do fim até outra barra (cria a dependência término-início). */
+   corridos; os fins de semana e feriados ficam sombreados; as sprints se
+   alternam no fundo, com a atual destacada; o caminho crítico em
+   Critical; a linha de base é a barra fina embaixo. Quem edita arrasta a
+   barra (muda o início), estica a ponta (muda a duração) e puxa a
+   bolinha do fim até outra barra (cria a dependência término-início). */
 
 import { type PointerEvent as PE, useMemo, useRef, useState } from 'react';
-import { nomeCurto, dataBr, dias as fmtDias } from '../../lib/formato';
+import { nomeCurto, dataBr, dataCurta } from '../../lib/formato';
 import type { ItemMotor, PlanoCalculado } from '../../lib/plano';
 import { useNome } from '../../lib/sessao';
 import { type Dia, dia, diaSemana, hoje, iso, partes, somarMeses, inicioMes } from '../../motor/datas';
 import type { NoEap } from '../../motor/eap';
+import { type Cadencia, fimDaSprint, inicioDaSprint, rotuloSprint, rotuloSprints, sprintDe, textoDiasUteis, textoSprints } from '../../motor/sprints';
 
 export const ALTURA_LINHA = 32;
 export const ALTURA_CAB = 48;
 
-export type Escala = 'dia' | 'semana' | 'mes' | 'trimestre';
-export const PX_DIA: Record<Escala, number> = { dia: 30, semana: 13, mes: 4.2, trimestre: 1.5 };
+export type Escala = 'dia' | 'semana' | 'sprint' | 'mes' | 'trimestre';
+export const ESCALAS: readonly Escala[] = ['dia', 'semana', 'sprint', 'mes', 'trimestre'];
+export const PX_DIA: Record<Escala, number> = { dia: 30, semana: 13, sprint: 7, mes: 4.2, trimestre: 1.5 };
+
+/** as escalas em que as sprints aparecem no fundo do desenho */
+const COM_SPRINTS = new Set<Escala>(['dia', 'semana', 'sprint']);
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const MES3 = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -34,8 +40,9 @@ export function faixaDoPlano(pc: PlanoCalculado, escala: Escala): Faixa {
   if (pc.dados.plano.fim_alvo) ate = Math.max(ate, dia(pc.dados.plano.fim_alvo));
   const hj = hoje();
   de = Math.min(de, hj + 3650) - (escala === 'dia' ? 4 : escala === 'semana' ? 10 : 20);
-  ate = Math.max(ate, Math.min(hj, ate + 400)) + (escala === 'dia' ? 21 : escala === 'semana' ? 42 : 120);
+  ate = Math.max(ate, Math.min(hj, ate + 400)) + (escala === 'dia' ? 21 : escala === 'semana' ? 42 : escala === 'sprint' ? 70 : 120);
   if (escala === 'dia' || escala === 'semana') de -= diaSemana(de) - 1; // segunda
+  else if (escala === 'sprint') de = inicioDaSprint(pc.cadencia, sprintDe(pc.cadencia, de)); // o começo da sprint
   else de = inicioMes(de);
   return { de, ate: Math.min(ate, de + 365 * 12) };
 }
@@ -95,11 +102,23 @@ export function Gantt({
 
   // dias não úteis sombreados (só nas escalas em que se vê o dia)
   const folgas = useMemo(() => {
-    if (escala !== 'dia' && escala !== 'semana') return [];
+    if (escala !== 'dia' && escala !== 'semana' && escala !== 'sprint') return [];
     const out: { d: Dia; nome?: string }[] = [];
     for (let d = faixa.de; d <= faixa.ate; d++) if (!cal.util(d)) out.push({ d, nome: cal.nome(d) });
     return out;
   }, [cal, faixa, escala]);
+
+  // as sprints no fundo: uma sim, uma não, sombreada; a atual, destacada
+  const cad = pc.cadencia;
+  const atual = sprintDe(cad, hj);
+  const sprints = useMemo(() => {
+    if (!COM_SPRINTS.has(escala)) return [];
+    const out: { n: number; a: Dia; b: Dia }[] = [];
+    for (let n = sprintDe(cad, faixa.de); inicioDaSprint(cad, n) <= faixa.ate && out.length < 400; n++) {
+      out.push({ n, a: Math.max(faixa.de, inicioDaSprint(cad, n)), b: Math.min(faixa.ate, fimDaSprint(cad, n)) });
+    }
+    return out;
+  }, [cad, faixa, escala]);
 
   const pontoDoEvento = (e: PE) => {
     const b = svg.current!.getBoundingClientRect();
@@ -176,7 +195,11 @@ export function Gantt({
           <path d="M0,0 L8,4 L0,8 z" className="gt-ponta critica" />
         </marker>
       </defs>
-      {/* fundo: folgas e a linha selecionada */}
+      {/* fundo: as sprints, as folgas e a linha selecionada */}
+      {sprints.map(s => (s.n === atual || s.n % 2 === 0) && (
+        <rect key={`s${s.n}`} x={x(s.a)} y={0} width={x(s.b + 1) - x(s.a)} height={H} className={s.n === atual ? 'gt-sprint atual' : 'gt-sprint'} />
+      ))}
+      {sprints.map(s => <line key={`sd${s.n}`} x1={x(s.a)} x2={x(s.a)} y1={0} y2={H} className="gt-sprint-div" />)}
       {folgas.map(f => <rect key={f.d} x={x(f.d)} y={0} width={px} height={H} className={f.nome ? 'gt-feriado' : 'gt-folga'}><title>{f.nome ?? 'Dia não útil'}</title></rect>)}
       {linhas.map((n, k) => (
         <rect key={n.item.id} x={0} y={k * ALTURA_LINHA} width={W} height={ALTURA_LINHA}
@@ -217,8 +240,11 @@ export function Gantt({
         const estica = arr && arr.id === n.item.id && arr.modo === 'esticar' ? arr.dx : 0;
         const crit = critico && c.critica;
         const fixo = it.modo === 'manual';
-        const titulo = `${it.codigo} ${it.titulo}\n${dataBr(c.inicio)} a ${dataBr(c.prazo)}${g.marco ? '' : ` (${fmtDias(c.duracao)})`}`
-          + `\nFolga total: ${fmtDias(c.folgaTotal)}${c.critica ? '\nNo caminho crítico' : ''}${fixo ? '\nAgendada à mão' : ''}`;
+        const titulo = `${it.codigo} ${it.titulo}\n${dataBr(c.inicio)} a ${dataBr(c.prazo)}`
+          + `${g.marco ? '' : ` (${textoSprints(c.duracao, pc.diasSprint)}, ${textoDiasUteis(c.duracao)})`}`
+          + `\nSprint: ${rotuloSprints(sprintDe(cad, dia(c.inicio)), sprintDe(cad, dia(c.prazo)))}`
+          + `\nFolga total: ${textoSprints(c.folgaTotal, pc.diasSprint)} (${textoDiasUteis(c.folgaTotal)})`
+          + `${c.critica ? '\nNo caminho crítico' : ''}${fixo ? '\nAgendada à mão' : ''}`;
         const y = g.y;
         if (g.marco) {
           const cx = g.x1 + desloc;
@@ -277,24 +303,30 @@ export function Gantt({
   );
 }
 
-/** O cabeçalho do tempo: dois níveis (mês e dia, mês e semana, ano e mês, ano e trimestre). */
-export function CabecalhoTempo({ escala, faixa }: { escala: Escala; faixa: Faixa }) {
+/** O cabeçalho do tempo: dois níveis (mês e dia, mês e semana, mês e sprint, ano e mês, ano e trimestre). */
+export function CabecalhoTempo({ escala, faixa, cadencia }: { escala: Escala; faixa: Faixa; cadencia: Cadencia }) {
   const px = PX_DIA[escala];
   const W = Math.ceil((faixa.ate - faixa.de + 1) * px);
   const x = (d: Dia) => (d - faixa.de) * px;
   const cima: { a: Dia; b: Dia; t: string }[] = [];
-  const baixo: { a: Dia; b: Dia; t: string; fds?: boolean }[] = [];
+  const baixo: { a: Dia; b: Dia; t: string; fds?: boolean; sub?: string }[] = [];
   const meio = ALTURA_CAB / 2;
 
-  if (escala === 'dia' || escala === 'semana') {
+  if (escala === 'dia' || escala === 'semana' || escala === 'sprint') {
     for (let m = inicioMes(faixa.de); m <= faixa.ate; m = somarMeses(m, 1)) {
       const p = partes(m);
       cima.push({ a: Math.max(m, faixa.de), b: Math.min(somarMeses(m, 1) - 1, faixa.ate), t: `${MESES[p.mes - 1]} ${p.ano}` });
     }
     if (escala === 'dia') {
       for (let d = faixa.de; d <= faixa.ate; d++) baixo.push({ a: d, b: d, t: `${partes(d).dia}`, fds: diaSemana(d) >= 6 });
-    } else {
+    } else if (escala === 'semana') {
       for (let d = faixa.de; d <= faixa.ate; d += 7) baixo.push({ a: d, b: d + 6, t: `${partes(d).dia}` });
+    } else {
+      // uma coluna por sprint: o número e o primeiro dia dela
+      for (let n = sprintDe(cadencia, faixa.de); inicioDaSprint(cadencia, n) <= faixa.ate; n++) {
+        const a = Math.max(faixa.de, inicioDaSprint(cadencia, n)), b = Math.min(faixa.ate, fimDaSprint(cadencia, n));
+        baixo.push({ a, b, t: rotuloSprint(n), sub: dataCurta(iso(inicioDaSprint(cadencia, n))).slice(0, 5) });
+      }
     }
   } else {
     for (let a = partes(faixa.de).ano; a <= partes(faixa.ate).ano; a++) {
@@ -321,10 +353,16 @@ export function CabecalhoTempo({ escala, faixa }: { escala: Escala; faixa: Faixa
       <line x1={0} x2={W} y1={meio} y2={meio} className="gt-div" />
       {baixo.map(c => {
         const w = x(c.b + 1) - x(c.a);
+        const agora = c.a <= hj && hj <= c.b;
         return (
           <g key={`b${c.a}`}>
+            {escala === 'sprint' && agora && <rect x={x(c.a)} y={meio} width={w} height={meio} className="gt-cab-atual" />}
             <line x1={x(c.a)} x2={x(c.a)} y1={meio} y2={ALTURA_CAB} className="gt-div" />
-            {w >= 14 && <text x={x(c.a) + w / 2} y={escala === 'dia' ? ALTURA_CAB - 4 : ALTURA_CAB - 8} className={`gt-cab-b${c.fds ? ' fds' : ''}${c.a <= hj && hj <= c.b ? ' hoje' : ''}`} textAnchor="middle">{c.t}</text>}
+            {c.sub && w >= 64
+              ? <text x={x(c.a) + w / 2} y={ALTURA_CAB - 8} className={`gt-cab-b${agora ? ' hoje' : ''}`} textAnchor="middle">
+                  {c.t}<tspan className="gt-cab-sub" dx={5}>{c.sub}</tspan>
+                </text>
+              : w >= 14 && <text x={x(c.a) + w / 2} y={escala === 'dia' ? ALTURA_CAB - 4 : ALTURA_CAB - 8} className={`gt-cab-b${c.fds ? ' fds' : ''}${agora ? ' hoje' : ''}`} textAnchor="middle">{c.t}</text>}
           </g>
         );
       })}

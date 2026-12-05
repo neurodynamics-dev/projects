@@ -12,9 +12,11 @@
      neq, gt, gte, lt, lte, in, is, cs, like, or, order, limit), e o
      .single() (um objeto) e o .maybeSingle() (uma lista).
    - funções: as leituras devolvem o que o banco devolveu; pj_carga soma
-     a carga diária por semana ou por mês, como o banco; as escritas (as
-     que recebem p jsonb) respondem {status: 'ok', id} e ficam
-     registradas, para o teste conferir o que o app mandou.
+     a carga diária por semana, por mês ou por sprint da equipe, como o
+     banco; as escritas (as que recebem p jsonb) respondem {status: 'ok',
+     id} e ficam registradas, para o teste conferir o que o app mandou.
+     Algumas mudam o que a tela relê: a configuração, as horas, a
+     cadência e o lançamento de horas de um plano.
 
    Nada sai para a rede, a não ser as fontes do Google. */
 
@@ -191,7 +193,8 @@ function filtrar(linhas: Linha[], params: URLSearchParams): Linha[] {
 }
 
 // ------------------------------------------------------------
-// a carga: o banco soma por semana (segunda) ou por mês
+// a carga: o banco soma por semana (segunda), por mês ou por sprint
+// da equipe (o primeiro dia dela)
 // ------------------------------------------------------------
 const isoDe = (d: Date) => d.toISOString().slice(0, 10);
 function segunda(dia: string): string {
@@ -199,7 +202,12 @@ function segunda(dia: string): string {
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   return isoDe(d);
 }
-function carga(a: { p_de: string; p_ate: string; p_passo?: string; p_registros?: number[] | null }) {
+const MS_DIA = 86_400_000;
+function comecoDaSprint(dia: string, semanas: number, inicio: string): string {
+  const d = Date.parse(`${dia}T00:00:00Z`), i = Date.parse(`${inicio}T00:00:00Z`), passo = 7 * semanas * MS_DIA;
+  return isoDe(new Date(i + Math.floor((d - i) / passo) * passo));
+}
+function carga(a: { p_de: string; p_ate: string; p_passo?: string; p_registros?: number[] | null }, config: Linha) {
   const limite = new Date(`${a.p_de}T00:00:00Z`);
   limite.setUTCDate(limite.getUTCDate() + 400);
   const ate = a.p_ate < isoDe(limite) ? a.p_ate : isoDe(limite);
@@ -208,7 +216,9 @@ function carga(a: { p_de: string; p_ate: string; p_passo?: string; p_registros?:
     capacidade_h: number; ausente_h: number; engajado_h: number; alocado_h: number }>();
   for (const [registro, dia, plano_id, plano_codigo, cap, aus, eng, alo] of demo.carga) {
     if (dia < a.p_de || dia > ate || (regs && !regs.has(registro))) continue;
-    const periodo = a.p_passo === 'dia' ? dia : a.p_passo === 'mes' ? `${dia.slice(0, 8)}01` : segunda(dia);
+    const periodo = a.p_passo === 'dia' ? dia : a.p_passo === 'mes' ? `${dia.slice(0, 8)}01`
+      : a.p_passo === 'sprint' ? comecoDaSprint(dia, Number(config.sprint_semanas ?? 2), String(config.sprint_inicio ?? '2026-01-05'))
+      : segunda(dia);
     const k = `${registro}|${periodo}|${plano_id ?? ''}`;
     let x = soma.get(k);
     if (!x) soma.set(k, x = { registro, periodo, plano_id, plano_codigo, capacidade_h: 0, ausente_h: 0, engajado_h: 0, alocado_h: 0 });
@@ -275,7 +285,7 @@ export class Simulador {
       case 'posso_editar_atividade': return this.rpc.posso_editar_atividade[a.p_id] ?? false;
       case 'pj_config_ler': return this.rpc.pj_config_ler;
       case 'pj_config_salvar': return this.salvarConfig(a.p as Linha);
-      case 'pj_carga': return carga(a as never);
+      case 'pj_carga': return carga(a as never, this.rpc.pj_config_ler);
       case 'notificacoes_marcar_lidas':
         for (const n of this.tabelas.notificacoes) if ((a.p_ids as number[]).includes(n.id as number)) n.lida = true;
         return null;
@@ -284,6 +294,7 @@ export class Simulador {
       case 'atividade_editar': return this.editarCartao(a.p as Linha);
       case 'atividade_comentar': return this.comentar(a.p as Linha);
       case 'pj_horas_salvar': return this.salvarHoras(a.p as Linha);
+      case 'pj_plano_salvar': return this.salvarPlano(a.p as Linha);
       case 'pj_horas_decidir': return this.decidirHoras(a.p as Linha);
     }
     if ('p' in a) return { status: 'ok', id: (a.p as Linha)?.id ?? this.novoId() };
@@ -305,7 +316,8 @@ export class Simulador {
     const c = this.rpc.pj_config_ler;
     if (!c.pode_editar) return { status: 'sem_permissao', detalhe: 'A configuração é de admin, da liderança e do PMO.' };
     const n = (v: unknown) => (v === null || v === '' ? null : Number(String(v).replace(',', '.')));
-    for (const k of ['horas_fte', 'capacidade_padrao_h', 'horas_dia', 'taxa_padrao']) if (k in p) c[k] = n(p[k]);
+    for (const k of ['horas_fte', 'capacidade_padrao_h', 'horas_dia', 'taxa_padrao', 'sprint_semanas']) if (k in p) c[k] = n(p[k]);
+    if ('sprint_inicio' in p) c.sprint_inicio = p.sprint_inicio;
     if ('moeda' in p) c.moeda = String(p.moeda).trim().toUpperCase();
     if ('url_base' in p) c.url_base = String(p.url_base).trim().replace(/\/+$/, '');
     Object.assign(c, { atualizado_em: this.agora(), atualizado_por: demo.usuario.registro });
@@ -319,8 +331,25 @@ export class Simulador {
     return { status: 'ok', id };
   }
 
+  /** a cadência e o lançamento de horas mudam o plano que a tela relê (e a carteira); o resto só fica registrado */
+  private salvarPlano(p: Linha) {
+    const d = this.rpc.pj_plano_dados[String(p.id)] as { plano: Linha } | undefined;
+    if (!d) return { status: 'nao_encontrado' };
+    const e = this.rpc.pj_carteira.find(x => x.plano_id === p.id);
+    for (const k of ['sprint_semanas', 'sprint_inicio', 'lanca_horas']) {
+      if (!(k in p)) continue;
+      d.plano[k] = p[k] === '' ? null : p[k];
+      if (e && k === 'lanca_horas') e.lanca_horas = p[k];
+    }
+    return { status: 'ok', id: p.id };
+  }
+
   private salvarHoras(p: Linha) {
     const h = p.id ? this.tabelas.pj_horas.find(x => x.id === p.id) : undefined;
+    const plano = (this.rpc.pj_plano_dados[String(p.plano_id)] as { plano: Linha } | undefined)?.plano;
+    if (!h && plano && !plano.lanca_horas) {
+      return { status: 'sem_horas', detalhe: 'Este plano não lança horas: o acompanhamento dele é por sprint. Quem gere o plano liga as horas nos ajustes.' };
+    }
     if (h) { Object.assign(h, p, { estado: 'enviado', motivo: null, atualizado_em: this.agora() }); return { status: 'ok', id: h.id }; }
     const id = this.novoId();
     this.tabelas.pj_horas.push({ id, plano_id: p.plano_id, atividade_id: p.atividade_id ?? null, registro: demo.usuario.registro,

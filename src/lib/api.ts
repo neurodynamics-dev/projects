@@ -36,7 +36,8 @@ const CAMPOS: Record<string, string> = {
   inicio_real: 'o início real', fim_real: 'o término real', para: 'o destino', codigo: 'o código', relacoes: 'as dependências',
   // a configuração
   horas_fte: 'a semana de 1 FTE', capacidade_padrao_h: 'a capacidade padrão', taxa_padrao: 'a taxa padrão', moeda: 'a moeda',
-  url_base: 'o endereço do app',
+  url_base: 'o endereço do app', sprint_semanas: 'a duração da sprint', sprint_inicio: 'o começo da sprint 1',
+  lanca_horas: 'o lançamento de horas',
   // a importação
   plano_id: 'o plano', chave: 'as chaves das tarefas', pai: 'a tarefa-resumo', hierarquia: 'a hierarquia das tarefas',
   datas: 'as datas', relacao: 'uma dependência', alocacao: 'uma alocação', risco: 'um registro do RAID', riscos: 'o RAID',

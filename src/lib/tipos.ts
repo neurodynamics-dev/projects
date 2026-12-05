@@ -58,6 +58,11 @@ export interface Plano {
   dias_uteis: number[];
   horas_dia: number | null;
   usar_feriados: boolean;
+  /** a cadência própria do plano; nula, vale a da equipe (pj_config) */
+  sprint_semanas: number | null;
+  sprint_inicio: string | null;
+  /** o plano acompanha horas lançadas; desligado (o padrão), o acompanhamento é por sprint */
+  lanca_horas: boolean;
   saude: Saude;
   saude_texto: string | null;
   orcamento: number | null;
@@ -81,6 +86,9 @@ export interface ConfigProjects {
   moeda: string;
   url_base: string;
   taxa_padrao: number | null;
+  /** a cadência da equipe: quantas semanas a sprint dura e o dia em que a sprint 1 começou */
+  sprint_semanas: number;
+  sprint_inicio: string;
 }
 
 /** A configuração como pj_config_ler a devolve: a taxa padrão só vem para quem vê custos. */
@@ -195,7 +203,7 @@ export interface ItemLinhaBase {
   custo: number | null;
 }
 
-export type TipoQuadro = 'status' | 'responsavel' | 'fase' | 'prioridade' | 'manual';
+export type TipoQuadro = 'status' | 'sprint' | 'responsavel' | 'fase' | 'prioridade' | 'manual';
 
 export interface ColunaQuadro {
   id: string;
@@ -208,8 +216,10 @@ export interface ColunaQuadro {
 }
 
 export interface ConfigQuadro {
-  /** limite de cartões por coluna (chave: o valor da coluna) */
+  /** limite de cartões por coluna (chave: o valor da coluna; no quadro por sprint, 'sprint' vale para todas) */
   wip?: Record<string, number>;
+  /** no quadro por sprint: quantas sprints depois da atual têm coluna (1 a 8; 3 se faltar) */
+  sprints?: number;
   wip_estrito?: boolean;
   /** raias: agrupar as linhas por outro campo */
   raias?: 'nenhuma' | 'responsavel' | 'prioridade' | 'fase' | 'etiqueta';
@@ -279,6 +289,10 @@ export interface EntradaCarteira {
   marcos_atrasados: number;
   proximo_marco: { data: string; codigo: string | null; titulo: string | null } | null;
   atualizado_em: string | null;
+  /** o plano lança horas */
+  lanca_horas: boolean;
+  /** os dias úteis de uma sprint do plano (para mostrar o desvio em sprints) */
+  dias_sprint: number | null;
 }
 
 export interface Indicadores {
