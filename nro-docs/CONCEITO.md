@@ -1,93 +1,110 @@
 # NRO Docs: o conceito
 
-> Rascunho 1, dezembro de 2026. Base para discussão com a equipe: nada aqui
-> está decidido até virar documento controlado (o que, aliás, é a ideia).
+> Rascunho 2, dezembro de 2026. Base para discussão com a equipe: nada aqui
+> está decidido até virar documento controlado.
 
-## Em dois minutos
+## Resumo
 
-O **Docs** (`docs.neurodynamics.dev`) é o lugar único da informação digital da
-NeuroDynamics: documentos oficiais, documentos de trabalho, registros, fotos,
-vídeos e normas externas. Ele responde, para qualquer coisa guardada nele, a
-quatro perguntas:
+O **Docs** (`docs.neurodynamics.dev`) é o repositório único da informação
+digital da NeuroDynamics: documentos controlados, documentos de trabalho,
+registros, fotos, vídeos e normas externas. Para cada item guardado, o Docs
+informa:
 
-1. **O que é isto?** Um código, uma natureza e um dono.
-2. **Posso usar?** Um estado que não deixa dúvida: vigente, em mudança,
-   rascunho, substituído ou obsoleto.
-3. **De onde veio e o que mudou?** O histórico inteiro, com quem fez, quem
-   revisou, quem aprovou e por quê.
-4. **Esta cópia vale?** Toda cópia que sai do Docs leva marca d'água com o
-   estado, quem baixou e um código que se confere em
-   `auth.neurodynamics.dev`.
+1. **Identificação**: código, natureza e Owner.
+2. **Situação de uso**: o estado do ciclo de vida (Draft, In Review,
+   Released, Superseded ou Obsolete).
+3. **Origem e alterações**: o histórico completo, com autor, Reviewer,
+   aprovações e justificativa.
+4. **Autenticidade da cópia**: toda cópia emitida sai no modelo do gerador
+   DocNRO (NRO-PUB-002), com a legenda de autenticação (QR Code, código
+   verificador e código de controle) conferida em `auth.neurodynamics.dev`.
 
-Três ideias bastam para começar a usar:
+Regras de base:
 
-- **Tudo tem código e estado.** Nada de "relatorio_final_v3_agora_vai.docx".
-- **Documento vigente não se edita: propõe-se uma mudança.** Como um pull
-  request: a proposta corre num ramo à parte e só vira a nova revisão quando
-  é aprovada.
-- **Registro não se edita nunca.** Ele é a prova de que algo aconteceu.
-  Errou? Faz-se outro registro, ligado ao primeiro.
+- **Todo item tem código e estado.**
+- **Revisão Released não se edita.** A alteração parte de um Change Request
+  e corre numa Change Order, num branch à parte; a revisão nova passa a
+  Released somente no release.
+- **Registro aprovado não se edita.** É a evidência de uma atividade
+  executada; a correção é outro registro, ligado ao primeiro.
 
-## 1. De onde partimos
+## 1. Situação atual
 
 | Hoje | O que funciona | O que falta |
 |---|---|---|
-| **Drive CTA** | Todo mundo sabe usar | Sem código, sem estado, sem aprovação; cópias e versões soltas |
-| **Planilha NRO-PUB-001** | O primeiro rol de documentos e registros, com o padrão `NRO-XXX-YYY-Z` | Viva só enquanto alguém lembra de atualizar |
-| **SOMA › Arquivos** (desde a 20.0) | Rol vivo, revisões A, B, C, grupo revisor, classes de acesso, relações pai e filho, registro escrito no portal, "nenhuma versão vale antes de alguém revisar" | Mudança é só "enviar revisão" de um arquivo; não há pedido, ordem nem aviso de mudança; fotos e documentos de trabalho ficam fora; a cópia baixada não diz se vale |
-| **SOMA › documentos emitidos** | Código verificador, QR Code e validação pública em `auth.neurodynamics.dev` | Vale só para declarações; documentos do rol não usam |
+| **Drive CTA** | Uso conhecido por toda a equipe | Sem código, sem estado, sem aprovação; cópias e versões soltas |
+| **Planilha NRO-PUB-001** | O primeiro rol de documentos e registros, com o padrão `NRO-XXX-YYY-Z` | Atualização manual, sujeita a esquecimento |
+| **SOMA › Arquivos** (desde a 20.0) | Rol vivo, revisões A, B, C, grupo revisor, classes de acesso, relações pai e filho, registro escrito no portal, "nenhuma versão vale antes de alguém revisar" | Mudança restrita a "enviar revisão" de um arquivo; sem Change Request, Change Order nem aviso de revisão; fotos e documentos de trabalho fora; cópia baixada sem indicação de validade |
+| **SOMA › documentos emitidos** | Código verificador, QR Code e validação pública em `auth.neurodynamics.dev` | Somente para declarações; documentos do rol fora |
 
-O Docs não começa do zero: ele **leva o que o SOMA › Arquivos já faz para uma
-estrutura de PLM de verdade**, a do [Cascadia](ARQUITETURA.md), e amplia o
-escopo para toda a informação digital.
+O Docs parte do que o SOMA › Arquivos já faz e o leva para a estrutura de PLM
+do [Cascadia](ARQUITETURA.md), com escopo ampliado para toda a informação
+digital.
 
-## 2. O que mora no Docs: cinco naturezas
+## 2. Cinco naturezas
 
-Toda informação guardada tem uma natureza. A natureza decide o rigor: o que é
-oficial tem processo; o que é de trabalho entra e sai sem burocracia.
+Toda informação guardada tem uma natureza. A natureza define o rigor:
+documento oficial segue processo; material de trabalho entra e sai sem
+aprovação.
 
-| Natureza | O que é | Exemplos | Identidade | Como muda | Estados |
+| Natureza | Definição | Exemplos | Identidade | Alteração | Estados |
 |---|---|---|---|---|---|
-| **Documento controlado** | Diz como as coisas devem ser feitas ou como o produto é | Política, procedimento, manual, especificação (USRS), plano de validação, matriz de riscos, template | `NRO-PRO-004-2`, `Rev. C` | Só por **ordem de mudança**; cada liberação ganha a letra seguinte | Rascunho, Em revisão, Vigente, Substituído, Obsoleto |
-| **Registro** | Prova de que algo aconteceu | Ata, relatório de execução de teste, checklist preenchido, treinamento concluído, calibração | `NRO-PUB-003-12`, com a Rev. do template usado | **Não muda** depois de aprovado; corrige-se com outro registro ligado | Em preenchimento, Em verificação, Aprovado, Anulado |
-| **Documento não controlado** | Material de trabalho e de consulta | Rascunhos de ideias, apresentações, estudos, planilhas de apoio, notas de reunião informal | `ARQ-2026-0841` | Livremente; versões automáticas v1, v2, v3 | Ativo, Arquivado |
-| **Mídia** | Foto, vídeo, áudio, modelo 3D | Bancada montada, protótipo, evento, peça anatômica digitalizada | `MID-2026-0230` | Não se edita: substitui-se; pode virar evidência de um registro | Ativa, Arquivada |
-| **Documento externo** | Feito fora, usado aqui | Norma ABNT NBR IEC 60601-1, RDC da ANVISA, datasheet, manual de equipamento, artigo | `REF-0031`, com a edição de origem | Nova edição de quem publicou; o Docs acompanha qual é a vigente | Em uso, Substituída, Retirada |
+| **Documento controlado** | Define como uma atividade é executada ou como o produto é | Política, procedimento, manual, especificação (USRS), plano de validação, matriz de riscos, template | `NRO-PRO-004-2`, `Rev. C` | Somente por **Change Order**; cada release consome a letra seguinte | Draft, In Review, Released, Superseded, Obsolete |
+| **Registro** | Evidência de uma atividade executada | Ata, relatório de execução de teste, checklist preenchido, treinamento concluído, calibração | `NRO-PUB-003-12`, com a Rev. do template usado | **Imutável** depois de aprovado; correção por outro registro ligado | In Work, In Review, Approved, Void |
+| **Documento não controlado** | Material de trabalho e de consulta | Rascunhos de ideias, apresentações, estudos, planilhas de apoio, notas de reunião informal | `ARQ-2026-0841` | Livre; versões automáticas v1, v2, v3 | Active, Archived |
+| **Mídia** | Foto, vídeo, áudio, modelo 3D | Bancada montada, protótipo, evento, peça anatômica digitalizada | `MID-2026-0230`; pasta de evento `EVT-2026-0019` | Substituição em vez de edição; pode virar evidência de um registro | Active, Archived |
+| **Documento externo** | Norma, regulamento ou manual de terceiros | Norma ABNT NBR IEC 60601-1, RDC da ANVISA, datasheet, manual de equipamento, artigo | `REF-0031`, com a edição de origem | Edição nova do publicador; o Docs registra a edição em uso | In Use, Superseded, Withdrawn |
 
-Duas fronteiras importam:
+Duas fronteiras:
 
-- **Não controlado pode virar controlado.** Um estudo que amadureceu entra numa
-  ordem de mudança como "liberar" e nasce `Rev. A`. O caminho inverso não
-  existe: um documento controlado sai de cena como obsoleto, nunca "volta a
-  ser rascunho".
+- **Não controlado pode virar controlado.** Um estudo maduro entra numa
+  Change Order com a ação "release" e nasce `Rev. A`. O caminho inverso não
+  existe: um documento controlado sai de uso como Obsolete e nunca volta a
+  Draft.
 - **Mídia pode virar evidência.** A foto da bancada anexada a um relatório de
   teste passa a fazer parte do registro e fica travada junto com ele.
 
-### Fotos e pessoas
+### Mídia por pasta de evento
 
-Foto ou vídeo em que aparece alguém pede, no upload, a resposta a uma
-pergunta: **há termo de uso de imagem?** Sem termo, a mídia fica restrita a
-quem enviou e à gestão. Imagem de participante de pesquisa ou paciente é dado
-pessoal sensível (LGPD, art. 11): classe confidencial, sempre, e ligada ao
-termo de consentimento do estudo. As fotos que vão para as redes continuam
-saindo do **banco de imagens** do SOMA › Studio, que pode passar a ler do Docs.
+Fotos e vídeos entram por **pastas de evento** (`EVT-AAAA-NNNN`):
 
-## 3. Os princípios
+1. **Abertura**: evento, data, local e espaço.
+2. **Direitos de imagem**: resposta obrigatória a "Pessoas identificáveis nas
+   imagens?" e declaração de direitos de quem abre a pasta.
+3. **Termo de autorização de uso de imagem**: com pessoas identificáveis, o
+   Docs emite o termo da série NRO-MKT-006 (modelo controlado do
+   Departamento de Marketing), registro controlado com código verificador e
+   código de controle; uma folha por participante listado, mais as vias em
+   branco pedidas.
+4. **Upload**: cada arquivo recebe o nome `Evento AAAA-MM-DD NNN.ext` e vai
+   para `Mídia/AAAA/AAAA-MM-DD Evento` no OneDrive da NeuroDynamics.
+5. **Tags**: por arquivo ou por grupo de arquivos, para busca e filtro.
+6. **Situação dos direitos**: Sem pessoas (uso liberado), Autorizado (termos
+   assinados registrados, uso liberado) ou Autorização pendente (uso e envio
+   externo bloqueados).
 
-1. **Um lugar, uma verdade.** Cada coisa tem uma casa e um código. Para usar
-   em outro lugar, liga-se; não se copia.
-2. **Vigente é vigente.** De cada documento controlado existe, a cada momento,
-   exatamente uma revisão vigente. Todo o resto aparece como o que é.
-3. **Nada muda sem rastro.** Quem, quando, o quê e por quê ficam gravados, e
-   ninguém apaga o rastro: nem o administrador.
-4. **Mudança é proposta, não edição.** Depois de vigente, o documento só muda
-   por ordem de mudança, que é revisada e aprovada antes de valer.
-5. **Quem escreve não aprova.** Revisão e aprovação são sempre de outra
-   pessoa (o SOMA já faz assim: "nunca quem enviou").
-6. **O papel sabe o que é.** Toda cópia exportada diz o estado, a revisão,
-   quem baixou e quando, e se confere pelo QR Code.
-7. **Simples por padrão, rigoroso quando importa.** O rigor cresce com a
-   natureza, a classe e o risco, nunca por hábito.
+Imagem de participante de pesquisa ou paciente é dado pessoal sensível
+(LGPD, art. 11): classe confidencial, sempre, ligada ao termo de
+consentimento do estudo. As fotos para as redes continuam saindo do **banco
+de imagens** do SOMA › Studio, que pode passar a ler do Docs.
+
+## 3. Princípios
+
+1. **Um lugar, uma verdade.** Cada item tem um código e um espaço. Uso em
+   outro lugar por ligação, sem cópia.
+2. **Uma revisão em vigor.** De cada documento controlado existe, a cada
+   momento, exatamente uma revisão Released. As demais aparecem com o
+   próprio estado.
+3. **Nada muda sem rastro.** Autor, data, conteúdo e justificativa ficam
+   gravados; nenhum perfil apaga o rastro, nem o administrador.
+4. **Mudança por Change Order, não por edição.** Depois do release, o
+   documento só muda por Change Order, revisada e aprovada antes do release.
+5. **Quem escreve não aprova.** Parecer e aprovação são sempre de outra
+   pessoa (regra do SOMA: "nunca quem enviou").
+6. **A cópia informa a própria situação.** Toda cópia emitida traz estado,
+   revisão, destinatário, data e os códigos de validação.
+7. **Rigor proporcional.** O rigor cresce com a natureza, a classe e o
+   risco.
 
 Os princípios 2 a 6 são a forma prática do que a literatura de integridade de
 dados chama de **ALCOA+**: atribuível, legível, contemporâneo, original e
@@ -95,274 +112,298 @@ exato, mais completo, consistente, duradouro e disponível.
 
 ## 4. Identidade: código, revisão e estado
 
-O padrão de código continua o da NRO-PUB-002, já vivo no SOMA:
+O padrão de código continua o da NRO-PUB-002, já em uso no SOMA:
 
 ```
 NRO - PRO - 004 - 2      Rev. C
-      │     │     │           └ revisão vigente (letra), só documentos
+      │     │     │           └ revisão Released (letra), só documentos
       │     │     └ PN: o exemplar (um por projeto, por teste, por reunião)
       │     └ SN: a série (a espécie de documento)
       └ emissor: departamento ou grupo (PUB, PES, PRO, CLI, REL, DIR, MKT)
 ```
 
-Os outros objetos do Docs ganham códigos curtos, sempre em Plex Mono na tela:
+Os outros objetos do Docs têm códigos curtos, sempre em Plex Mono na tela:
 
 | Objeto | Código | Exemplo |
 |---|---|---|
-| Pedido de mudança | `PM-0000` | `PM-0117` |
-| Ordem de mudança | `OM-0000` | `OM-0042` |
-| Desvio | `DSV-0000` | `DSV-0003` |
-| Não conformidade | `RNC-0000` | `RNC-0012` |
-| Ação corretiva e preventiva | `CAPA-0000` | `CAPA-0005` |
+| Change Request | `CR-0000` | `CR-0117` |
+| Change Order | `CO-0000` | `CO-0042` |
+| Deviation | `DEV-0000` | `DEV-0003` |
+| Nonconformance | `NCR-0000` | `NCR-0012` |
+| Corrective and Preventive Action | `CAPA-0000` | `CAPA-0005` |
 | Documento não controlado | `ARQ-AAAA-0000` | `ARQ-2026-0841` |
 | Mídia | `MID-AAAA-0000` | `MID-2026-0230` |
+| Pasta de evento | `EVT-AAAA-0000` | `EVT-2026-0019` |
 | Documento externo | `REF-0000` | `REF-0031` |
 
-**Revisão.** Letras A, B, C… (depois de Z, AA). A letra só é gasta na
-liberação: proposta devolvida ou cancelada não consome letra, como o SOMA já
-faz. Enquanto corre numa ordem de mudança, a próxima revisão aparece como
-**"Rev. D proposta, OM-0042"**, nunca como "Rev. D".
+**Revisão.** Letras A, B, C… (depois de Z, AA). A letra só é consumida no
+release: Change Order devolvida ou cancelada não consome letra, como no SOMA.
+Enquanto corre numa Change Order, a próxima revisão aparece como **"Rev. D
+proposta, CO-0042"** (Proposed), nunca como "Rev. D". As gravações
+intermediárias da cópia de trabalho são iterações (D.1, D.2...).
 
 ## 5. Ciclos de vida
 
 ### Documento controlado
 
 ```
-            liberar (OM)                      revisar (OM)
-Rascunho ──────────────► Vigente Rev. A ─────────────────► Vigente Rev. B
-    ▲          │              │                                  │
-    └─devolver─┘              │ tornar obsoleto (OM)             └► Rev. A fica Substituída
-       (Em revisão)           ▼
-                          Obsoleto
+       release (CO)                      revisão (CO)
+Draft ──────────────► Released Rev. A ─────────────────► Released Rev. B
+  ▲           │              │                                  │
+  └─devolução─┘              │ obsolescência (CO)               └► Rev. A: Superseded
+    (In Review)              ▼
+                         Obsolete
 ```
 
-- **Rascunho**: existe, ainda não vale. Pode ser editado por quem escreve.
-- **Em revisão**: dentro de uma ordem de mudança, esperando parecer e
-  aprovação.
-- **Vigente**: a revisão que vale. Só leitura.
-- **Substituído**: uma revisão anterior. Fica legível para sempre, carimbada.
-- **Obsoleto**: o documento inteiro saiu de uso. Fica legível, carimbado, e
-  some das buscas comuns.
+- **Draft**: existe, sem validade. Edição pelo autor.
+- **In Review**: dentro de uma Change Order, em parecer e aprovação.
+- **Released**: a revisão em vigor. Somente leitura.
+- **Superseded**: revisão anterior. Legível, com a marca SUPERSEDED nas
+  cópias.
+- **Obsolete**: o documento inteiro saiu de uso. Legível, com a marca
+  OBSOLETE nas cópias, fora das buscas comuns.
 
 ### Registro
 
-`Em preenchimento → Em verificação → Aprovado`. Aprovado, trava: arquivo,
-dados e evidências. Se algo estiver errado, cria-se um **registro de
-correção** ligado ao original ("errata"), ou o original é **anulado** com
-motivo, sem sumir. Registro tem **prazo de guarda**, definido pela série.
+`In Work → In Review → Approved`. Depois de aprovado, trava: arquivo, dados e
+evidências. Correção por **registro de correção** ligado ao original
+(errata), ou **anulação** do original com motivo (Void), sem exclusão.
+Registro tem **prazo de guarda**, definido pela série.
 
 ### Não controlado, mídia e externo
 
-Não controlado e mídia: `Ativo ↔ Arquivado`, com versões automáticas.
-Externo: `Em uso → Substituída` (quando sai edição nova, alguém confirma se a
-nova vale para nós) `→ Retirada`.
+Não controlado e mídia: `Active ↔ Archived`, com versões automáticas.
+Externo: `In Use → Superseded` (edição nova publicada; confirmação da edição
+aplicável) `→ Withdrawn`.
 
-## 6. Mudanças: pedido, ordem e aviso
+## 6. Mudanças: Change Request, Change Order e aviso de revisão
 
-O coração do PLM. Três objetos, nomes em português com a sigla do mercado
-entre parênteses, para quem for ler a literatura:
+O núcleo do PLM. Termos em inglês, como no mercado e na literatura de PLM
+(diretriz de linguagem do SOMA):
 
-| Objeto | Sigla no mercado | Quem cria | Para quê |
+| Objeto | Sigla | Origem | Função |
 |---|---|---|---|
-| **Pedido de mudança** (`PM`) | ECR, *engineering change request* | Qualquer pessoa | Dizer que algo precisa mudar e por quê. Não altera nada |
-| **Ordem de mudança** (`OM`) | ECO, *engineering change order* | Dono do documento ou Qualidade | O pacote do que muda: documentos afetados, ação em cada um, proposta, impacto, aprovações |
-| **Aviso de mudança** | ECN, *engineering change notice* | O Docs, sozinho, na liberação | Contar a quem usa o que mudou e pedir **ciência** (ou treinamento) |
-| **Desvio** (`DSV`) | *deviation* | Dono ou Qualidade | Autorizar, por tempo ou quantidade limitados, fazer diferente do vigente sem mudá-lo |
+| **Change Request** | `CR` (ECR) | Qualquer pessoa | Solicitação de mudança, com justificativa. Sem efeito sobre a revisão Released |
+| **Change Order** | `CO` (ECO) | Owner do documento ou Qualidade | Pacote da mudança: itens afetados, ação em cada um, cópias de trabalho no branch, análise de impacto, aprovações e release |
+| **Aviso de revisão** | ECN | O Docs, no release | Resumo das alterações para os usuários do documento, com registro de **ciência** (ou treinamento) |
+| **Deviation** | `DEV` | Owner ou Qualidade | Autorização temporária para execução diferente da revisão Released, por prazo ou quantidade definidos, sem alteração do documento |
 
-### O fluxo
+### Fluxo
 
 ```
-RNC / CAPA / ideia / auditoria
+NCR / CAPA / melhoria / auditoria
             │
             ▼
-   PM: pedido de mudança ── triagem (dono + Qualidade): aceitar, juntar a outro, recusar
-            │ aceito
+   CR: Change Request ── Triage (Owner + Qualidade): Accepted, Merged ou Rejected
+            │ Accepted
             ▼
-   OM: ordem de mudança
-     1. Preparar: itens afetados e ação em cada um (liberar, revisar, tornar obsoleto),
-        cópias de trabalho num ramo próprio, impacto (onde é usado, riscos, treinamento)
-     2. Revisar: parecer técnico de quem não escreveu
-     3. Aprovar: dono, Qualidade e, no rito crítico, o comitê de mudanças
-     4. Liberar: o ramo entra na linha vigente; as revisões ganham letra;
-        as anteriores viram Substituídas e recebem o carimbo
+   CO: Change Order, com um branch
+     1. Draft: itens afetados e ação em cada um (release, revisão, obsolescência);
+        check-out e check-in das cópias de trabalho; análise de impacto
+     2. In Review: parecer do Reviewer; lock do branch na submissão
+     3. In Approval: Owner, Qualidade e, no workflow Critical, o CCB
+     4. Release: o branch entra na linha principal; as revisões novas passam a
+        Released e as anteriores a Superseded
             │
             ▼
-   Aviso de mudança → ciência de quem usa → treinamento, se a OM pediu
+   Aviso de revisão → ciência dos usuários → treinamento, se a CO pediu
             │
             ▼
-   Eficácia (quando veio de uma CAPA): o problema voltou?
+   Eficácia (origem em CAPA): verificação de recorrência do problema
 ```
 
-### O ramo, para quem nunca usou Git
+### Branch, check-out, check-in e lock
 
-Pense na **linha vigente** como a estante oficial. Uma ordem de mudança abre
-uma **bancada ao lado** (o ramo), tira dela uma cópia de trabalho de cada
-documento afetado e deixa a equipe mexer à vontade. A estante não muda.
-Quando a OM é aprovada, tudo o que estava na bancada entra na estante **de uma
-vez**, com as letras novas. Duas OMs podem tocar o mesmo documento ao mesmo
-tempo; o Docs avisa o conflito e a segunda refaz a proposta sobre a revisão
-que acabou de entrar. É o mecanismo **ECO-as-branch** do Cascadia, sem o
-vocabulário de Git na tela.
+Mecanismo **ECO-as-branch** do Cascadia:
 
-### Ritos
+- **Branch**: linha de trabalho de uma Change Order sobre os itens afetados, a
+  partir da revisão Released. A linha principal não muda até o release.
+- **Cópia de trabalho**: a versão do item em edição no branch.
+- **Check-out**: edição exclusiva da cópia de trabalho por uma pessoa.
+  **Check-in**: gravação de uma iteração nova (D.1, D.2...), com nota.
+  **Undo check-out**: descarte da edição; forçado pela Qualidade quando
+  necessário.
+- **Lock**: branch fechado para check-out. Automático na submissão da CO (In
+  Review, In Approval); manual pela Qualidade, com motivo e sem check-out
+  aberto. **Unlock**: na devolução da CO ou pela Qualidade.
+- **Release**: fusão do branch na linha principal, de uma vez, com as letras
+  novas.
+- **Conflito**: duas COs sobre o mesmo item são possíveis; no release da
+  primeira, o Docs sinaliza o conflito e a segunda refaz a proposta sobre a
+  revisão nova.
 
-Nem toda mudança merece o mesmo peso. O rito é escolhido na OM e pode ser
-elevado por quem aprova:
+Três visualizações mostram o processo: o grafo de revisões e branches (linha
+principal com os releases, um branch por CO, iterações, check-out e lock), o
+ciclo de vida do item com o estado atual e o workflow da CO.
 
-| Rito | Quando | Aprovação |
+### Workflows
+
+O workflow define o peso do processo. Sugerido no Change Request pelas
+respostas de impacto, confirmado na Triage e elevável por quem aprova:
+
+| Workflow | Critério | Parecer e aprovação |
 |---|---|---|
-| **Editorial** | Erro de digitação, formatação, link quebrado; nada que mude o que se faz | Dono |
-| **Padrão** | Muda conteúdo, mas fica num departamento ou num projeto | Dono e Qualidade |
-| **Crítico** | Afeta segurança, requisito de produto, mais de um departamento ou algo regulatório | Dono, Qualidade e comitê de mudanças |
+| **Editorial** | Somente forma: digitação, formatação, nomes | Aprovação do Owner; release pela Qualidade, sem aviso de revisão |
+| **Standard** | Conteúdo, dentro de uma equipe | Parecer do Reviewer; aprovação do Owner e da Qualidade |
+| **Critical** | Segurança, produto, requisito regulatório ou documento usado por outras equipes | Parecer do Reviewer; aprovação do Owner, da Qualidade e do CCB; análise de impacto completa |
 
-Toda liberação, inclusive editorial, gasta letra: a regra é uma só.
+Critério indefinido nunca leva a Editorial: Standard até a confirmação na
+Triage. Todo release, inclusive Editorial, consome letra.
 
-### Impacto: as perguntas que a OM faz
+### Análise de impacto: as perguntas da CO
 
-Em vez de um campo "impacto" em branco, perguntas fechadas, que o Docs
-pré-preenche com o que sabe (relações, onde é usado, quem leu):
+Perguntas fechadas, pré-preenchidas com o que o Docs registra (relações, uso,
+leitores):
 
-- Quais documentos ligados a estes precisam ser conferidos? (pais, filhos,
+- Quais documentos ligados a estes precisam de conferência? (pais, filhos,
   onde é usado)
 - A mudança afeta a segurança de quem usa o dispositivo ou participa de um
-  teste? Se sim, a matriz de riscos entra na OM.
+  teste? Se sim, a matriz de riscos entra na CO.
 - Há testes ou registros em andamento com a revisão atual?
-- Quem precisa tomar ciência? Basta ciência ou precisa de treinamento?
-- Há cópias controladas impressas que precisam ser recolhidas?
+- Quem registra ciência? Basta ciência ou é preciso treinamento?
+- Há cópias controladas impressas a recolher?
 
-## 7. Exportação e marca d'água
+## 7. Exportação no modelo do gerador
 
-Baixar é exportar. Toda exportação gera um **PDF carimbado** e um registro de
-emissão (quem, quando, o quê, para quê), no mesmo mecanismo das declarações
-do SOMA: código verificador, código de controle (SHA-256) e QR Code para
-`auth.neurodynamics.dev`. O arquivo original (`.docx`, `.xlsx`) só desce sem
-carimbo para quem edita, dentro de uma OM.
+Toda exportação gera um **PDF no modelo NRO-PUB-002**, pelo mesmo gerador das
+declarações do SOMA (DocNRO), e um registro de emissão (pessoa, data, item e
+finalidade). Em toda folha, a **legenda de autenticação**: QR Code, certidão
+da emissão, código verificador e código de controle (SHA-256), para validação
+em `auth.neurodynamics.dev`. O arquivo original (`.docx`, `.xlsx`) sai sem
+carimbo somente para quem tem o check-out da cópia de trabalho, dentro de uma
+CO.
 
-### O que o carimbo diz
+### Conteúdo do carimbo
 
-| Situação | Marca diagonal | Faixa de rodapé em todas as folhas |
+| Situação | Marca diagonal | Situação na legenda |
 |---|---|---|
-| Vigente, consulta | nenhuma | `NRO-PRO-004-2 Rev. C, vigente desde 12/11/2026.` "Cópia não controlada quando impressa." Baixada por, em, QR |
-| Vigente, cópia controlada | nenhuma | "Cópia controlada nº 3, Bancada 2 do LABBIO." O Docs lembra de recolhê-la quando sair a Rev. D |
-| Rascunho ou proposta em OM | RASCUNHO, ou PROPOSTA OM-0042 | "Não vigente. Não usar para execução." |
-| Substituído | SUBSTITUÍDO | "Substituído pela Rev. D em 04/12/2026." |
-| Obsoleto | OBSOLETO | "Fora de uso desde …" |
-| Confidencial (qualquer estado) | nome de quem baixou, em mosaico leve | "Confidencial, uso exclusivo de Ana Ribeiro." |
-| Externo licenciado (norma) | nenhuma | "Cópia licenciada para uso interno da NeuroDynamics." Envio para fora bloqueado |
-| Não controlado | nenhuma | "Documento não controlado. Não substitui documento vigente." |
+| Released, consulta | nenhuma | "Revisão em vigor (Released) desde 12/11/2026." Cópia não controlada, autenticidade verificável |
+| Released, cópia controlada | nenhuma | "Cópia controlada nº 3", com o local (Bancada 2 do LABBIO). Recolhimento no release da Rev. D |
+| Proposta em CO | PROPOSED CO-0042 | "Revisão proposta na CO-0042, sem release: sem validade para execução." |
+| Draft | DRAFT | "Rascunho: sem validade para execução." |
+| Superseded | SUPERSEDED | "Revisão substituída pela Rev. D em 04/12/2026: sem validade para execução." |
+| Obsolete | OBSOLETE | "Documento obsoleto desde …: sem validade para execução." |
+| Registro não aprovado ou anulado | NOT APPROVED, VOID | "Registro não aprovado: sem valor de prova." |
+| Externo Superseded ou Withdrawn | SUPERSEDED, WITHDRAWN | "Edição substituída (Superseded): confirmar a edição em uso." |
+| Confidencial (qualquer estado) | nome de quem baixou, em mosaico | "Uso exclusivo de Ana Ribeiro." |
+| Externo licenciado (norma) | nenhuma | "Edição em uso (In Use), licenciada para uso interno." Envio externo bloqueado |
+| Não controlado | nenhuma | "Documento não controlado: não substitui documento controlado." |
 
-O carimbo segue o registro formal da marca: cinza neutro (Sulco) na diagonal,
-faixa com o código à direita, Archivo, nada das cores funcionais da
-interface. Opcionalmente, a exportação anexa uma **folha de controle**: o
-histórico de revisões e as aprovações (nome, papel, data e hora, significado
-de cada aprovação), como pede a prática de assinatura eletrônica.
+Medidas, cores, fontes e textos fixos são os do gerador DocNRO, sem as cores
+funcionais da interface. Opcionalmente, a exportação anexa uma **folha de
+controle** no mesmo modelo: histórico de revisões e aprovações (nome, função,
+data e hora, significado de cada assinatura), conforme a prática de
+assinatura eletrônica.
 
-### A validação
+### Validação
 
-Quem recebe o papel lê o QR Code e vê, em `auth.neurodynamics.dev`: o que foi
-emitido, por quem e quando, se o código de controle confere e, o mais
-importante, **o estado de hoje**: "Vigente" ou "Substituído pela Rev. D em
-04/12/2026". O papel envelhece; a validação, não.
+O QR Code abre, em `auth.neurodynamics.dev`: o conteúdo emitido, a pessoa e a
+data da emissão, a conferência do código de controle e **a situação na data
+da consulta**: "Cópia autêntica, revisão em vigor" ou "Cópia autêntica, sem
+validade para execução", com a revisão substituta. A legenda impressa traz a
+situação da emissão; a validação informa a atual.
 
 ## 8. Qualidade, na medida de uma equipe de P&D
 
-Não vamos montar um sistema de gestão da qualidade de fábrica. Vamos praticar
-o que ele tem de útil, para que, quando um projeto for a caminho de registro
-na ANVISA, a casa já esteja em ordem.
+O Docs não implanta um sistema de gestão da qualidade de fábrica. Aplica o que
+esse sistema tem de útil, para que um projeto a caminho de registro na ANVISA
+encontre a base pronta.
 
-| Prática | No Docs | Inspiração |
+| Prática | No Docs | Referência |
 |---|---|---|
-| Controle de documentos | Códigos, estados, revisões, OM | ISO 13485, 4.2.4 |
-| Controle de registros | Registros travados, prazo de guarda, anulação com motivo | ISO 13485, 4.2.5 |
-| Controle de mudanças de projeto | PM, OM, impacto, aprovação, aviso | ISO 13485, 7.3.9 |
-| Arquivo de projeto (DHF) | Montado sozinho a partir do rol do projeto | ISO 13485, 7.3.10 |
-| Não conformidade | `RNC`: o que saiu do previsto, contenção, decisão | ISO 13485, 8.3 |
-| Ação corretiva e preventiva | `CAPA`: causa raiz, ações (que viram PMs), verificação de eficácia | ISO 13485, 8.5.2 e 8.5.3 |
-| Competência e treinamento | Ciência e treinamento disparados pela OM, concluídos no SOMA › Treinamentos | ISO 13485, 6.2 |
-| Revisão periódica | O dono confirma, a cada 24 meses, que o documento continua certo | Prática comum de SGQ |
+| Controle de documentos | Códigos, estados, revisões, Change Orders | ISO 13485, 4.2.4 |
+| Controle de registros | Registros travados, prazo de guarda, anulação com motivo (Void) | ISO 13485, 4.2.5 |
+| Controle de mudanças de projeto | CR, CO, análise de impacto, aprovação, aviso de revisão | ISO 13485, 7.3.9 |
+| Arquivo de projeto (DHF) | Montado a partir do rol do projeto | ISO 13485, 7.3.10 |
+| Nonconformance | `NCR`: resultado fora do especificado, contenção, decisão | ISO 13485, 8.3 |
+| Corrective and Preventive Action | `CAPA`: causa raiz, ações (que viram CRs), verificação de eficácia | ISO 13485, 8.5.2 e 8.5.3 |
+| Competência e treinamento | Ciência e treinamento disparados pela CO, concluídos no SOMA › Treinamentos | ISO 13485, 6.2 |
+| Revisão periódica | Confirmação do conteúdo pelo Owner a cada 24 meses | Prática comum de SGQ |
 | Trilha de auditoria | Tudo gravado, nada apagável, exportável | 21 CFR Part 11, 11.10(e) |
 
-**Guarda de registros.** Por padrão, pelo menos a vida útil do dispositivo
-e nunca menos de 2 anos depois da liberação do produto (ISO 13485, 4.2.5);
-dados de pesquisa com seres humanos, 5 anos depois do fim do estudo
-(Resolução CNS 466/2012). A série de cada registro guarda o seu prazo.
+**Guarda de registros.** Por padrão, pelo menos a vida útil do dispositivo e
+nunca menos de 2 anos depois da liberação do produto para o mercado (ISO
+13485, 4.2.5); dados de pesquisa com seres humanos, 5 anos depois do fim do
+estudo (Resolução CNS 466/2012). A série de cada registro guarda o seu prazo.
 
-**Indicadores** que a Qualidade acompanha: OMs abertas e o tempo de cada
-etapa, revisões periódicas vencidas, ciências pendentes, RNCs e CAPAs
-abertas e há quanto tempo.
+**Indicadores** da Qualidade: COs abertas e o tempo de cada etapa, revisões
+periódicas vencidas, ciências pendentes, NCRs e CAPAs abertas e o tempo de
+cada uma.
 
-## 9. Papéis
+## 9. Funções
 
-| Papel | Quem é | Pode |
+| Função | Quem é | Atribuições |
 |---|---|---|
-| **Leitor** | Todo membro | Ler o que a classe permite, baixar cópia carimbada, abrir PM, tomar ciência |
-| **Autor** | Quem está no grupo do emissor ou na equipe do projeto | Criar rascunhos, enviar não controlados e mídia, preencher registros, editar cópias de trabalho numa OM |
-| **Dono** | O responsável pela série (o grupo do emissor, ou o supervisor no projeto) | Abrir OM, aprovar mudanças dos seus documentos, fazer a revisão periódica |
-| **Revisor** | O grupo revisor da série | Dar o parecer técnico de uma revisão ou registro |
-| **Qualidade** | O PMO, hoje, como controle de documentos | Triar PMs, conferir forma (código, template, rito), aprovar no rito padrão e crítico, liberar, configurar séries |
-| **Comitê de mudanças** | Diretoria, Qualidade e os donos envolvidos | Aprovar no rito crítico |
-| **Administrador** | `admin` | Configurar o sistema. Não aprova nada por ser admin |
+| **Leitor** | Todo membro | Leitura conforme a classe, emissão de cópia, abertura de CR, registro de ciência |
+| **Autor** | Grupo do emissor ou equipe do projeto | Criação de drafts, envio de não controlados e mídia, preenchimento de registros, check-out e check-in de cópias de trabalho numa CO |
+| **Owner** | Responsável pela série (grupo do emissor, ou supervisor no projeto) | Abertura de CO, aprovação das mudanças dos seus documentos, revisão periódica |
+| **Reviewer** | Grupo revisor da série | Parecer técnico de revisão ou registro |
+| **Qualidade** | O PMO, hoje, como controle de documentos | Triage de CRs, conferência de forma (código, template, workflow), aprovação nos workflows Standard e Critical, release, lock e unlock de branch, undo check-out forçado, configuração de séries |
+| **CCB** (Change Control Board) | Diretoria, Qualidade e Owners envolvidos | Aprovação no workflow Critical |
+| **Administrador** | `admin` | Configuração do sistema. Sem poder de aprovação por ser administrador |
 
 Os grupos são os do SOMA (pertença efetiva, com subgrupos). As classes de
 acesso também continuam: **público** (toda a equipe), **controlado** (emissor,
-projeto, revisores e grupos de leitura) e **confidencial** (só os grupos de
-leitura e o revisor).
+projeto, revisores e grupos de leitura) e **confidencial** (somente os grupos
+de leitura e o revisor).
 
-## 10. Como o acervo se organiza
+## 10. Organização do acervo
 
 - **Espaços.** O institucional, um por emissor (PUB, PES, PRO, CLI, REL, DIR,
-  MKT), e os projetos (Nebula, Calima, Órion, Opalina…). O espaço é a fronteira
-  de permissão, como o *program* do Cascadia.
+  MKT), e os projetos (Nebula, Calima, Órion, Opalina…). O espaço é a
+  fronteira de permissão, como o *program* do Cascadia.
 - **Séries.** Dentro do espaço, como hoje: documento único, template com
   documentos filhos, template com registros filhos.
 - **Rol do projeto e DHF.** O padrão de projeto do SOMA (termo de abertura,
-  USRS, matriz de riscos, plano de validação, rastreabilidade, relatórios)
-  vira o **índice do arquivo de projeto (DHF)**: o Docs mostra o que existe,
-  em que estado e o que falta, por fase.
-- **Linhas de base.** Num marco de projeto (fim de fase, revisão de projeto),
-  congela-se o conjunto das revisões vigentes: "Nebula, fim da fase II". Dá
-  para abrir o projeto como estava naquele dia.
+  USRS, matriz de riscos, plano de validação, rastreabilidade, relatórios) é
+  o **índice do arquivo de projeto (DHF)**: o que existe, em que estado e o
+  que falta, por fase.
+- **Baselines.** Num marco de projeto (fim de fase, revisão de projeto),
+  registro do conjunto das revisões Released: "Nebula, fim da fase II".
+  Consulta do projeto como estava na data.
 - **Relações.** Pai e filho (como hoje), "verifica" (teste → requisito),
   "evidencia" (mídia → registro), "substitui" e "deriva de" (externo →
-  interno). São elas que alimentam o impacto das OMs.
+  interno). As relações alimentam a análise de impacto das COs.
 
-## 11. O primeiro contato
+## 11. Linguagem e interface
 
-Quase ninguém na equipe usou PLM. A interface precisa ensinar sem palestrar:
+A interface segue a diretriz de linguagem do SOMA (PADROES §9):
 
-- **A língua da casa.** Na tela, "vigente", "proposta", "ordem de mudança",
-  "aviso de mudança", "tomar ciência". Siglas do mercado (ECO, ECR) só no
-  glossário e nas dicas.
-- **Três ideias no início**, num cartão que some depois de lido, e um tour de
-  cinco minutos com os dados da própria pessoa, no estilo do tour do SOMA.
-- **O próximo passo sempre visível.** Em cada objeto, uma frase diz em que pé
-  está e o que falta ("Faltam duas aprovações: Qualidade e comitê.").
-- **Assistentes, não formulários.** Pedido de mudança em quatro etapas curtas,
-  com perguntas fechadas.
-- **Erro que ensina.** "Este documento está vigente e não pode ser editado.
-  Para mudar, abra um pedido de mudança." com o botão que faz isso.
-- **Glossário de bolso** a um clique, com a sigla em inglês para quem quiser
-  ler mais. Ver [GLOSSARIO.md](GLOSSARIO.md).
+- **Registro impessoal e técnico.** Sem slogans, sem descrições de tela, sem
+  tratamento próximo. Estado vazio em uma linha.
+- **Termos do PLM em inglês**, como no mercado: Change Request, Change Order,
+  Released, Superseded, Check-out, Lock, Owner, CCB. Definições no
+  [glossário](GLOSSARIO.md).
+- **Definição antes de instrução.** Definições no ícone de informação, ao lado
+  do termo; instrução somente quando nenhuma definição resolve e, em último
+  caso, em forma de pergunta.
+- **Situação sempre visível.** Em cada objeto, uma linha com o estado e as
+  pendências: "In Approval. Aprovações pendentes: Qualidade e CCB."
+- **Bloqueio com motivo**: "Cópia controlada somente da revisão em vigor
+  (Released)."
+- **Etapas curtas**: Change Request em quatro etapas, com perguntas fechadas.
+- **Processo visível**: grafo de revisões e branches, ciclo de vida e
+  workflow em diagramas.
 
 ## 12. Níveis de maturidade
 
-Começamos pelo básico e só subimos de nível quando o anterior virou hábito.
+Cada nível começa quando o anterior está em uso regular.
 
-| Nível | Nome | O que liga | Pronto quando |
+| Nível | Nome | Escopo | Critério de conclusão |
 |---|---|---|---|
 | 0 | **Hoje** | Drive CTA e SOMA › Arquivos | (ponto de partida) |
-| 1 | **Acervo único** | As cinco naturezas, códigos, estados, busca, trilha de auditoria, exportação carimbada com QR | Ninguém mais procura documento oficial no Drive; toda cópia baixada se confere |
-| 2 | **Mudança controlada** | PM, OM com ramo, ritos, impacto, aprovação, aviso e ciência, carimbo de substituído, cópias controladas | Nenhum documento vigente mudou fora de uma OM em 3 meses |
-| 3 | **Qualidade** | RNC, CAPA, desvios, revisão periódica, prazos de guarda, indicadores, treinamento disparado pela OM | Toda RNC tem decisão e toda CAPA tem verificação de eficácia |
-| 4 | **Produto** | Itens do Cascadia: peças, estrutura (BOM), firmware, requisitos, riscos e testes ligados; DHF e rastreabilidade montados sozinhos; linhas de base | O DHF de um projeto sai do Docs sem montagem manual |
-| 5 | **Regulatório** | Assinatura eletrônica com significado, validação do próprio sistema, pacote de submissão | Um projeto pronto para conversar com a ANVISA |
+| 1 | **Acervo único** | As cinco naturezas, códigos, estados, busca, trilha de auditoria, exportação no modelo do gerador com QR e código verificador, pastas de evento com termo de uso de imagem | Nenhum documento oficial buscado no Drive; toda cópia emitida verificável |
+| 2 | **Mudança controlada** | CR, CO com branch (check-out, check-in e lock), workflows, análise de impacto, aprovação, aviso de revisão e ciência, marca SUPERSEDED, cópias controladas | Nenhuma revisão Released alterada fora de uma CO em 3 meses |
+| 3 | **Qualidade** | NCR, CAPA, Deviations, revisão periódica, prazos de guarda, indicadores, treinamento disparado pela CO | Toda NCR com decisão e toda CAPA com verificação de eficácia |
+| 4 | **Produto** | Itens do Cascadia: peças, estrutura (BOM), firmware, requisitos, riscos e testes ligados; DHF e rastreabilidade montados automaticamente; baselines | DHF de um projeto emitido pelo Docs sem montagem manual |
+| 5 | **Regulatório** | Assinatura eletrônica com significado, validação do próprio sistema, pacote de submissão | Projeto em condição de submissão à ANVISA |
 
-O piloto sugerido: o nível 1 inteiro no espaço institucional e o nível 2
-num projeto só (Nebula), antes de abrir para todos.
+Piloto sugerido: o nível 1 inteiro no espaço institucional e o nível 2 num
+projeto só (Nebula), antes da abertura para todos.
 
-## 13. Normas e boas práticas que inspiram
+## 13. Normas e boas práticas de referência
 
-O Docs não certifica nada. Ele ajuda a praticar desde cedo o que estas
+O Docs não certifica nada. Ele apoia, desde já, a prática do que estas
 referências pedem:
 
 - **ISO 13485:2016**, sistema de gestão da qualidade para dispositivos
@@ -374,10 +415,10 @@ referências pedem:
   incorpora a ISO 13485) e **21 CFR Part 11**, registros e assinaturas
   eletrônicas.
 - **ISO 14971:2019**, gestão de riscos: a matriz de riscos é documento
-  controlado e entra em toda OM que toca segurança.
+  controlado e entra em toda CO que toca segurança.
 - **IEC 62304**, ciclo de vida de software de dispositivo médico: gestão de
   configuração e resolução de problemas, para o firmware no nível 4.
-- **ISO 10007:2017**, gestão de configuração: linhas de base e controle de
+- **ISO 10007:2017**, gestão de configuração: baselines e controle de
   mudanças.
 - **ISO 9001:2015, 7.5**, informação documentada, para o que não é produto.
 - **ALCOA+**, integridade de dados.
@@ -386,18 +427,29 @@ referências pedem:
 
 ## 14. Fora do escopo, por ora
 
-- Edição simultânea de texto: escrever continua no Google Docs, no Word ou no
-  próprio SOMA (registros com formulário). O Docs guarda, controla e conta a
-  história.
+- Edição simultânea de texto: a escrita continua no Google Docs, no Word ou no
+  próprio SOMA (registros com formulário). O Docs guarda, controla e registra
+  o histórico.
 - Compras, estoque e financeiro.
 - Os itens de produto (peças, BOM, firmware) até o nível 4.
 
-## 15. Decisões que dependem da equipe
+## 15. Decisões
+
+Em aberto:
 
 1. **Hospedagem** do Docs (o Cascadia precisa de um servidor Node e de
    PostgreSQL 18). Ver [ARQUITETURA.md](ARQUITETURA.md).
-2. **Quem é a Qualidade** e quem forma o comitê de mudanças.
-3. **Nomes**: PM e OM, ou as siglas do mercado (ECR, ECO) também na tela?
-4. **Piloto**: Nebula, ou outro projeto?
-5. **Prazos de guarda** por série de registro.
-6. **Fork público ou privado** do Cascadia (licença AGPL).
+2. **Quem é a Qualidade** e quem forma o CCB.
+3. **Piloto**: Nebula, ou outro projeto?
+4. **Prazos de guarda** por série de registro.
+5. **Fork público ou privado** do Cascadia (licença AGPL).
+
+Decididas em dezembro de 2026:
+
+- Termos do PLM em inglês na tela (Change Request, Change Order, Released,
+  Check-out, Lock), conforme a diretriz de linguagem do SOMA.
+- Documentos emitidos no modelo do gerador DocNRO (NRO-PUB-002).
+- Check-out, check-in e lock no branch da Change Order, com visualização do
+  processo.
+- Mídia por pasta de evento: nome padronizado, OneDrive como destino, tags e
+  termo de autorização de uso de imagem controlado.

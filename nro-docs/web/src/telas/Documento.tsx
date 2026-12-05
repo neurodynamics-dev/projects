@@ -292,7 +292,7 @@ function alertas(item: Item, det: ItemDetalhe, ramos: Array<{ ordem: OrdemResumo
             ) : undefined
           }
         >
-          {d < 0 ? 'Revisão periódica vencida: pendência da Qualidade. A revisão Released mantém a validade.' : 'Confirmação anual do conteúdo pelo Owner, ou Change Request.'}
+          {d < 0 ? 'Revisão periódica vencida: pendência da Qualidade. A revisão Released mantém a validade.' : 'Confirmação do conteúdo pelo Owner a cada 24 meses, ou Change Request.'}
         </Alerta>,
       );
     }

@@ -18,7 +18,7 @@ const rota = getRouteApi('/qualidade');
 type Copia = PainelQualidade['copiasARecolher'][number];
 
 const DEFINE_COPIA = 'Cópia controlada: cópia física numerada, num local definido. Recolhimento obrigatório no release da revisão seguinte.';
-const DEFINE_PERIODICA = 'Revisão periódica: confirmação anual do conteúdo pelo Owner, ou Change Request. Lista: vencidas e a vencer em 45 dias.';
+const DEFINE_PERIODICA = 'Revisão periódica: confirmação do conteúdo pelo Owner a cada 24 meses, ou Change Request. Lista: vencidas e a vencer em 45 dias.';
 
 const SECOES: Record<AbaQualidade, { titulo: string; define: string }> = {
   painel: {
