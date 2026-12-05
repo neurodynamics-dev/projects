@@ -6,6 +6,7 @@ import { PROJECTS_URL } from '../config';
 import { dia, iso } from '../motor/datas';
 import { csvDoCronograma, dataBr, escreverCsv } from '../portabilidade/csv';
 import { escreverIcal, type EventoIcal } from '../portabilidade/ical';
+import { lerExtras, pessoasDosExtras } from '../portabilidade/extras';
 import { escreverJson } from '../portabilidade/json';
 import { type CronogramaPortavel, vazio } from '../portabilidade/modelo';
 import { escreverMspdi } from '../portabilidade/mspdi';
@@ -115,7 +116,13 @@ export function exportarCsv(pc: PlanoCalculado, c: CronogramaPortavel, nomeDe: (
   baixar(nomeArquivo(pc, 'cronograma.csv'), csv, 'text/csv;charset=utf-8');
 }
 
-export async function exportarJson(pc: PlanoCalculado, c: CronogramaPortavel) {
+/**
+ * O plano inteiro em JSON: o cronograma e o resto (extras). Quem os extras
+ * citam (o responsável de um risco, quem está engajado, as colunas de um
+ * quadro por pessoa) entra nos recursos, com o nome: na importação, a
+ * prévia mostra cada pessoa que o arquivo traz.
+ */
+export async function exportarJson(pc: PlanoCalculado, c: CronogramaPortavel, nomeDe: (r: number) => string) {
   const id = pc.dados.plano.id;
   const [riscos, status, horas] = await Promise.all([
     sb.from('pj_riscos').select('*').eq('plano_id', id).order('numero'),
@@ -123,20 +130,34 @@ export async function exportarJson(pc: PlanoCalculado, c: CronogramaPortavel) {
     sb.from('pj_horas').select('id,atividade_id,registro,data,horas,categoria,descricao,estado').eq('plano_id', id).order('data'),
   ]);
   const { eu: _eu, ...plano } = pc.dados.plano;
+  const extras = {
+    linhas_base: pc.dados.linhas_base,
+    linha_base_ativa: pc.dados.linha_base,
+    engajamentos: pc.dados.engajamentos,
+    quadros: pc.dados.quadros.map(q => ({
+      nome: q.nome, tipo: q.tipo, config: q.config,
+      colunas: q.colunas.map(k => ({ nome: k.nome, ordem: k.ordem, cor: k.cor, wip: k.wip, conclui: k.conclui })),
+      // no quadro manual, onde cada cartão está: a coluna é a posição dela em colunas
+      cartoes: q.tipo !== 'manual' ? [] : q.cartoes
+        .map(k => ({ atividade_id: k.atividade_id, coluna: q.colunas.findIndex(x => x.id === k.coluna_id), ordem: k.ordem }))
+        .filter(k => k.coluna >= 0),
+    })),
+    riscos: (riscos.data ?? []) as Record<string, unknown>[],
+    status: status.data ?? [],
+    horas: horas.data ?? [],
+  };
+  const temRecurso = new Set(c.recursos.map(r => r.registro));
+  const recursos = [...c.recursos];
+  for (const reg of pessoasDosExtras(lerExtras(extras, plano.linha_base_ativa, new Set(c.tarefas.map(t => t.chave)), []))) {
+    if (!temRecurso.has(reg)) recursos.push({ chave: `r${reg}`, nome: nomeDe(reg), registro: reg });
+  }
+  recursos.sort((a, b) => (a.registro ?? 0) - (b.registro ?? 0));
   const texto = escreverJson({
     exportado_em: new Date().toISOString(),
     origem: `${PROJECTS_URL}/#/p/${pc.dados.plano.codigo}`,
     plano,
-    cronograma: c,
-    extras: {
-      linhas_base: pc.dados.linhas_base,
-      linha_base_ativa: pc.dados.linha_base,
-      engajamentos: pc.dados.engajamentos,
-      quadros: pc.dados.quadros.map(q => ({ nome: q.nome, tipo: q.tipo, config: q.config, colunas: q.colunas.map(k => ({ nome: k.nome, ordem: k.ordem, cor: k.cor, wip: k.wip, conclui: k.conclui })) })),
-      riscos: riscos.data ?? [],
-      status: status.data ?? [],
-      horas: horas.data ?? [],
-    },
+    cronograma: { ...c, recursos },
+    extras,
   });
   baixar(nomeArquivo(pc, 'plano.json'), texto, 'application/json;charset=utf-8');
 }

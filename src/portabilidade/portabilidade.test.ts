@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { cronogramaDeCsv, csvDoCronograma, lerCsv, lerData, lerDuracao, lerPredecessoras, ordemDasDatas } from './csv';
 import { dobrar, escreverIcal } from './ical';
+import { extrasParaImportar, resumoImportacao } from './extras';
 import { formatoDe, lerArquivo } from './index';
 import { escreverJson, lerJson } from './json';
-import { associarRecurso, ordenarPaiAntes, paraImportar, prioridadeDeMsp, vazio } from './modelo';
+import { associarRecurso, ordenarPaiAntes, paraImportar, pessoaDoArquivo, prioridadeDeMsp, vazio } from './modelo';
 import { escreverMspdi, horasDeIso, lerMspdi } from './mspdi';
 
 /* Um MSPDI como o MS Project grava (resumido): tarefa de projeto UID 0,
@@ -226,6 +227,90 @@ describe('JSON e iCal', () => {
     const longa = dobrar('DESCRIPTION:' + 'ação '.repeat(40));
     for (const l of longa.split('\r\n')) expect(new TextEncoder().encode(l).length).toBeLessThanOrEqual(75);
     expect(longa.replace(/\r\n /g, '')).toBe('DESCRIPTION:' + 'ação '.repeat(40));
+  });
+});
+
+describe('o resto do plano no JSON do Projects', () => {
+  const arquivo = () => {
+    const c = vazio();
+    c.tarefas = [
+      { chave: 'f', titulo: 'Coleta', tipo: 'fase' },
+      { chave: 'a', pai: 'f', titulo: 'Entrevistas', tipo: 'tarefa', responsavel: 11 },
+      { chave: 'b', pai: 'f', titulo: 'Questionário', tipo: 'tarefa' },
+    ];
+    c.recursos = [{ chave: 'r11', nome: 'Bruno Tavares', registro: 11 }];
+    return escreverJson({
+      exportado_em: '2026-12-04T12:00:00Z',
+      plano: { codigo: 'EQUIO', linha_base_ativa: 1 },
+      cronograma: c,
+      extras: {
+        riscos: [
+          { codigo: 'RSK-2', tipo: 'x', titulo: ' Baixa adesão ', probabilidade: 3, impacto: 9, estrategia: 'mitigar', responsavel: 17,
+            status: 'monitorando', revisar_em: '2027-03-15', atividades: ['b', 'a', 'b', 'zz'], criado_por: 11 },
+          { tipo: 'risco', titulo: '  ' },
+        ],
+        quadros: [
+          { nome: 'Quadro', tipo: 'status', config: { wip: { fazendo: 2 } }, colunas: [] },
+          { nome: 'Por pessoa', tipo: 'responsavel', config: { wip: { 11: 2, '': 1, 42: 3 } }, colunas: [] },
+          { nome: 'Entregas', tipo: 'manual', config: {},
+            colunas: [{ nome: 'A fazer', ordem: 1, cor: null, wip: null, conclui: false }, { nome: 'Feito', ordem: 2, cor: 'Verde!', wip: 4, conclui: true }],
+            cartoes: [{ atividade_id: 'a', coluna: 1, ordem: 2 }, { atividade_id: 'b', coluna: 7 }, { atividade_id: 'zz', coluna: 0 }] },
+          { nome: 'Gantt', tipo: 'xyz' },
+        ],
+        engajamentos: [
+          { registro: 11, inicio: '2027-03-01', fim: '2027-03-31', fte: 0.5, papel: 'Coordenação', estado: 'confirmado' },
+          { registro: 11, inicio: '2027-04-01', fim: '2027-04-30', fte: 3 },
+        ],
+        linhas_base: [{ numero: 0, nome: 'Inicial' }, { numero: 1, nome: 'Aprovada' }],
+        linha_base_ativa: [
+          { atividade_id: 'a', codigo: 'EQU-7', titulo: 'Entrevistas', tipo: 'tarefa', pai_id: 'f', inicio: '2027-02-22', fim: '2027-02-26', duracao: 5, trabalho_h: 40 },
+          { atividade_id: 'saiu', codigo: 'EQU-9', titulo: 'Piloto', tipo: 'tarefa', pai_id: 'f', fim: '2027-02-20' },
+        ],
+        status: [{ data: '2026-11-27' }],
+        horas: [{ horas: 4 }, { horas: 2 }],
+      },
+    });
+  };
+
+  it('lê e confere os extras; quem eles citam entra nas pessoas da prévia', () => {
+    const { cronograma: c, extras: x } = lerJson(arquivo());
+    expect(x.riscos).toEqual([{ tipo: 'risco', codigo: 'RSK-2', titulo: 'Baixa adesão', descricao: null, probabilidade: 3, impacto: null,
+      estrategia: 'mitigar', resposta: null, gatilho: null, responsavel: 17, status: 'monitorando', revisar_em: '2027-03-15', atividades: ['b', 'a'] }]);
+    expect(x.quadros.map(q => q.nome)).toEqual(['Quadro', 'Por pessoa', 'Entregas']);
+    const manual = x.quadros[2];
+    expect(manual.colunas).toEqual([{ nome: 'A fazer', cor: null, wip: null, conclui: false }, { nome: 'Feito', cor: null, wip: 4, conclui: true }]);
+    expect(manual.cartoes).toEqual([{ item: 'a', coluna: 1, ordem: 2 }]);
+    expect(x.engajamentos).toEqual([{ registro: 11, inicio: '2027-03-01', fim: '2027-03-31', fte: 0.5, papel: 'Coordenação', estado: 'confirmado', observacao: null }]);
+    expect(x.linhaBase).toMatchObject({ numero: 1, nome: 'Aprovada' });
+    expect(x.linhaBase!.itens.map(i => [i.item, i.pai, i.codigo, i.fim])).toEqual([['a', 'f', 'EQU-7', '2027-02-26'], ['saiu', 'f', 'EQU-9', '2027-02-20']]);
+    expect(x.historico).toEqual({ status: 1, horas: 2 });
+    expect(c.avisos.join(' ')).toMatch(/RAID sem título.*Gantt ficou de fora.*engajamento com datas ou FTE/);
+    // o 17 (responsável do risco) e o 42 (coluna do quadro por pessoa) não estavam entre os recursos
+    expect(c.recursos).toEqual([{ chave: 'r11', nome: 'Bruno Tavares', email: null, registro: 11 },
+      { chave: 'r17', nome: 'Registro 17', registro: 17 }, { chave: 'r42', nome: 'Registro 42', registro: 42 }]);
+    expect(lerJson('{"tarefas":[{"chave":"a"}]}').extras).toEqual({ riscos: [], quadros: [], engajamentos: [], linhaBase: null, historico: { status: 0, horas: 0 } });
+  });
+
+  it('as pessoas passam pela associação da prévia; só o escolhido entra', () => {
+    const { cronograma: c, extras: x } = lerJson(arquivo());
+    const escolha = new Map<string, number | null>([['r11', 7], ['r17', null], ['r42', 9]]);
+    const pessoaDe = pessoaDoArquivo(c, r => escolha.get(r.chave) ?? null);
+    const tudo = { riscos: true, quadros: true, engajamentos: true, linhaBase: true };
+    const p = extrasParaImportar(x, tudo, pessoaDe) as { riscos: { responsavel: number | null }[]; quadros: { config: unknown }[];
+      engajamentos: { registro: number }[]; linha_base: unknown };
+    expect(p.riscos[0].responsavel).toBeNull();
+    expect(p.quadros[1].config).toEqual({ wip: { 7: 2, '': 1, 9: 3 } });
+    expect(p.engajamentos.map(e => e.registro)).toEqual([7]);
+    expect(p.linha_base).toBe(x.linhaBase);
+    expect(Object.keys(extrasParaImportar(x, { ...tudo, quadros: false, linhaBase: false }, pessoaDe))).toEqual(['riscos', 'engajamentos']);
+    // quem ficou sem pessoa não leva o engajamento
+    expect(extrasParaImportar(x, tudo, () => null)).not.toHaveProperty('engajamentos');
+  });
+
+  it('o aviso do fim conta o que entrou', () => {
+    expect(resumoImportacao({ itens: 17, relacoes: 21, alocacoes: 1 })).toBe('Importação concluída: 17 tarefas, 21 dependências e 1 alocação.');
+    expect(resumoImportacao({ itens: 1, relacoes: 0, alocacoes: 0, riscos: 2, quadros: 1, engajamentos: 3, linha_base: 0 }))
+      .toBe('Importação concluída: 1 tarefa, 0 dependências, 0 alocações, 2 registros do RAID, 1 quadro, 3 engajamentos e a linha de base 0.');
   });
 });
 

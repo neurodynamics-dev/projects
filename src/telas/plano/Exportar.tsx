@@ -44,7 +44,7 @@ export function MenuExportar() {
       const c = cronogramaDoPlano(pc, nome, desc);
       if (f === 'mspdi') exportarMspdi(pc, c, s.perfil.nome);
       else if (f === 'csv') exportarCsv(pc, c, nome);
-      else if (f === 'json') await exportarJson(pc, c);
+      else if (f === 'json') await exportarJson(pc, c, nome);
       else exportarIcal(pc, f === 'tarefas');
       avisar('Arquivo gerado.');
     } catch (e) { falhou(e); } finally { setOcupado(false); }

@@ -115,16 +115,12 @@ export function prioridadeParaMsp(p: Prioridade | null | undefined): number {
  */
 export function paraImportar(c: CronogramaPortavel, planoId: string, registroDe: (r: RecursoPortavel) => number | null) {
   const regs = new Map<string, number>();
-  const recursoDoRegistro = new Map<number, string>();
   for (const r of c.recursos) {
     const reg = registroDe(r);
     if (reg) regs.set(r.chave, reg);
-    if (r.registro) recursoDoRegistro.set(r.registro, r.chave);
   }
-  const responsavelDe = (t: TarefaPortavel) => {
-    const k = t.responsavel ? recursoDoRegistro.get(t.responsavel) : undefined;
-    return k ? regs.get(k) ?? null : null;
-  };
+  const pessoaDe = pessoaDoArquivo(c, registroDe);
+  const responsavelDe = (t: TarefaPortavel) => (t.responsavel ? pessoaDe(t.responsavel) : null);
   const porItem = new Map<string, AlocacaoPortavel[]>();
   for (const a of c.alocacoes) {
     if (!porItem.has(a.item)) porItem.set(a.item, []);
@@ -163,6 +159,21 @@ export function paraImportar(c: CronogramaPortavel, planoId: string, registroDe:
       .map(r => ({ de: r.de, para: r.para, tipo: r.tipo, defasagem: Math.max(-2000, Math.min(2000, Math.round(r.defasagem))) })),
     alocacoes: c.alocacoes.filter(a => regs.has(a.recurso) && chaves.has(a.item))
       .map(a => ({ item: a.item, registro: regs.get(a.recurso)!, unidades: Math.round(a.unidades * 100) / 100, trabalho_h: a.trabalho_h ?? null })),
+  };
+}
+
+/**
+ * A pessoa do SOMA para um registro que o arquivo traz (o responsável de
+ * uma tarefa ou de um risco, a pessoa de um engajamento): vale o que se
+ * escolheu na prévia para o recurso com esse registro. Sem recurso, sem
+ * pessoa: nada entra sem passar pela prévia.
+ */
+export function pessoaDoArquivo(c: CronogramaPortavel, registroDe: (r: RecursoPortavel) => number | null): (registro: number) => number | null {
+  const porRegistro = new Map<number, RecursoPortavel>();
+  for (const r of c.recursos) if (r.registro && !porRegistro.has(r.registro)) porRegistro.set(r.registro, r);
+  return reg => {
+    const r = porRegistro.get(reg);
+    return r ? registroDe(r) ?? null : null;
   };
 }
 

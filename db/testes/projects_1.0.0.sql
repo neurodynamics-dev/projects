@@ -529,6 +529,126 @@ begin
              'quem só lê não importa');
 end $$;
 
+-- o resto do plano, no JSON do Projects: o RAID, os quadros, os engajamentos e a linha de base
+do $$
+declare r jsonb; n integer; m integer; e integer; v_pl uuid := plano('TRB-5'); v_lb uuid; v_q uuid;
+  um jsonb := jsonb_build_array(jsonb_build_object('chave', 'u', 'titulo', 'Uma tarefa'));
+begin
+  raise notice 'Importar o resto do plano';
+  perform eu(61);   -- edita o TRB-5, não gere
+  n := (select count(*) from atividades);
+  perform ok(pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', um,
+               'engajamentos', jsonb_build_array(jsonb_build_object('registro', 61, 'inicio', '2027-03-01', 'fim', '2027-03-31', 'fte', 1))))
+             @> '{"status":"sem_permissao","campo":"engajamentos"}', 'engajamentos, só quem gere');
+  perform ok(pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', um, 'linha_base', jsonb_build_object('itens', '[]'::jsonb)))
+             @> '{"status":"sem_permissao","campo":"linha_base"}', 'a linha de base também');
+  perform ok(pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', um, 'riscos', '{}'::jsonb))->>'campo' = 'riscos', 'o RAID é uma lista');
+  perform ok((select count(*) from atividades) = n, 'e nada foi criado');
+
+  m := avisos(47, 'atividade_atribuida');
+  r := pj_importar(jsonb_build_object('plano_id', v_pl,
+    'itens', jsonb_build_array(
+      jsonb_build_object('chave', 'f', 'titulo', 'Coleta', 'tipo', 'fase'),
+      jsonb_build_object('chave', 'a', 'pai', 'f', 'titulo', 'Entrevistas', 'responsavel', 47),
+      jsonb_build_object('chave', 'b', 'pai', 'f', 'titulo', 'Questionário')),
+    'riscos', jsonb_build_array(
+      jsonb_build_object('tipo', 'risco', 'titulo', 'Baixa adesão às entrevistas', 'probabilidade', 3, 'impacto', 4, 'estrategia', 'mitigar',
+                         'responsavel', 47, 'revisar_em', '2027-03-15', 'atividades', jsonb_build_array('b', 'a', 'b', 'zz')),
+      jsonb_build_object('tipo', 'decisao', 'titulo', 'Usar formulário online', 'status', 'fechado', 'responsavel', 99999)),
+    'quadros', jsonb_build_array(
+      jsonb_build_object('nome', 'Quadro', 'tipo', 'status', 'config', '{"wip":{"fazendo":2}}'::jsonb),
+      jsonb_build_object('nome', 'Por fase', 'tipo', 'fase', 'config', '{"wip":{"f":3,"":1,"zz":9},"raias":"responsavel"}'::jsonb),
+      jsonb_build_object('nome', 'Por pessoa', 'tipo', 'responsavel', 'config', '{"wip":{"47":2,"99999":1}}'::jsonb),
+      jsonb_build_object('nome', 'Entregas', 'tipo', 'manual',
+        'colunas', '[{"nome":"A fazer"},{"nome":"Feito","conclui":true,"cor":"verde","wip":4}]'::jsonb,
+        'cartoes', '[{"item":"a","coluna":1,"ordem":2},{"item":"b","coluna":0},{"item":"zz","coluna":0},{"item":"a","coluna":5}]'::jsonb))));
+  perform ok(r @> '{"status":"ok","itens":3,"riscos":2,"quadros":4,"engajamentos":0}' and r->'linha_base' = 'null',
+             'importa 3 itens, 2 registros do RAID e 4 quadros');
+  perform ok((select atividades from pj_riscos where plano_id = v_pl and titulo = 'Baixa adesão às entrevistas')
+             = array[(r->'ids'->>'b')::uuid, (r->'ids'->>'a')::uuid], 'o risco aponta as tarefas novas, na ordem do arquivo');
+  perform ok((select responsavel = 47 and criado_por = 61 and probabilidade = 3 and estrategia = 'mitigar' and revisar_em = '2027-03-15'
+                from pj_riscos where plano_id = v_pl and titulo = 'Baixa adesão às entrevistas'), 'com o responsável e o resto do registro');
+  perform ok((select codigo like 'DEC-%' and status = 'fechado' and responsavel is null
+                from pj_riscos where plano_id = v_pl and titulo = 'Usar formulário online'), 'a decisão, sem a pessoa que não existe');
+  perform ok((select config from pj_quadros where plano_id = v_pl and nome = 'Quadro') = '{"wip":{"fazendo":2}}',
+             'o quadro que nasceu com o plano recebe a configuração do arquivo');
+  perform ok((select config from pj_quadros where plano_id = v_pl and nome = 'Por fase')
+             = jsonb_build_object('wip', jsonb_build_object(r->'ids'->>'f', 3, '', 1), 'raias', 'responsavel'),
+             'por fase, os limites seguem a fase nova');
+  perform ok((select config from pj_quadros where plano_id = v_pl and nome = 'Por pessoa') = '{"wip":{"47":2}}', 'por pessoa, só quem existe');
+  v_q := (select id from pj_quadros where plano_id = v_pl and nome = 'Entregas');
+  perform ok((select array_agg(nome || ':' || ordem || ':' || conclui || ':' || coalesce(cor, '-') || ':' || coalesce(wip::text, '-') order by ordem)
+                from pj_quadro_colunas where quadro_id = v_q) = '{A fazer:1:false:-:-,Feito:2:true:verde:4}', 'o quadro manual com as colunas');
+  perform ok((select array_agg(c.nome || ':' || a.titulo order by a.titulo) from pj_quadro_cartoes k
+                join pj_quadro_colunas c on c.id = k.coluna_id join atividades a on a.id = k.atividade_id where k.quadro_id = v_q)
+             = '{Feito:Entrevistas,A fazer:Questionário}', 'e os cartões nas colunas da mesma posição');
+  perform ok(avisos(47, 'atividade_atribuida') = m + 1
+             and (select corpo from notificacoes where registro = 47 order by id desc limit 1) = 'Com você: uma atividade e um registro do RAID.',
+             'um aviso só, com a tarefa e o risco');
+  e := (select count(*) from pj_quadros where plano_id = v_pl);
+  r := pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', um, 'quadros', jsonb_build_array(
+         jsonb_build_object('nome', 'quadro', 'tipo', 'status', 'config', '{"wip":{"fazendo":9}}'::jsonb),
+         jsonb_build_object('nome', 'Entregas', 'tipo', 'manual', 'colunas', '[{"nome":"X"}]'::jsonb))));
+  perform ok(r->>'quadros' = '0' and (select count(*) from pj_quadros where plano_id = v_pl) = e
+             and (select config from pj_quadros where plano_id = v_pl and nome = 'Quadro') = '{"wip":{"fazendo":2}}',
+             'o quadro que o plano já tem, configurado, fica como está');
+
+  perform eu(47);   -- gere o TRB-5
+  m := avisos(61, 'atividade_alocacao');
+  e := avisos(17, 'atividade_alocacao');
+  r := pj_importar(jsonb_build_object('plano_id', v_pl,
+    'itens', jsonb_build_array(
+      jsonb_build_object('chave', 'x', 'titulo', 'Análise', 'inicio', '2027-03-01', 'prazo', '2027-03-05', 'duracao', 5),
+      jsonb_build_object('chave', 'y', 'titulo', 'Relatório entregue', 'tipo', 'marco', 'prazo', '2027-03-08')),
+    'engajamentos', jsonb_build_array(
+      jsonb_build_object('registro', 61, 'inicio', '2027-03-01', 'fim', '2027-03-31', 'fte', 0.5, 'papel', 'Analista', 'estado', 'confirmado'),
+      jsonb_build_object('registro', 17, 'inicio', '2027-03-01', 'fim', '2027-03-31', 'fte', 0.25)),
+    'linha_base', jsonb_build_object('numero', 2, 'nome', 'Aprovada pelo comitê', 'itens', jsonb_build_array(
+      jsonb_build_object('item', 'x', 'codigo', 'OLD-1', 'titulo', 'Análise', 'tipo', 'tarefa', 'inicio', '2027-02-22', 'fim', '2027-02-26',
+                         'duracao', 5, 'trabalho_h', 40, 'progresso', 0),
+      jsonb_build_object('item', 'y', 'codigo', 'OLD-2', 'titulo', 'Relatório entregue', 'tipo', 'marco', 'inicio', '2027-03-01', 'fim', '2027-03-01'),
+      jsonb_build_object('item', 'saiu', 'pai', 'x', 'codigo', 'OLD-9', 'titulo', 'Tarefa que saiu', 'tipo', 'tarefa', 'fim', '2027-02-20')))));
+  perform ok(r @> '{"status":"ok","itens":2,"engajamentos":2,"linha_base":2}', 'importa os engajamentos e a linha de base no número dela');
+  perform ok((select array_agg(registro || ':' || fte || ':' || estado || ':' || coalesce(papel, '-') order by registro)
+                from pj_engajamentos where plano_id = v_pl) = '{17:0.25:proposto:-,61:0.50:confirmado:Analista}', 'os engajamentos, com o estado');
+  perform ok(avisos(61, 'atividade_alocacao') = m + 1
+             and (select corpo from notificacoes where registro = 61 order by id desc limit 1) = 'Com você: um engajamento confirmado.'
+             and avisos(17, 'atividade_alocacao') = e, 'avisa o engajamento confirmado; o proposto, não');
+  v_lb := (select id from pj_linhas_base where plano_id = v_pl and numero = 2);
+  perform ok((select nome from pj_linhas_base where id = v_lb) = 'Aprovada pelo comitê'
+             and (select linha_base_ativa from pj_planos where id = v_pl) = 2, 'o plano não tinha linha de base: a importada vira a ativa');
+  perform ok((select codigo = (select codigo from atividades where id = (r->'ids'->>'x')::uuid) and fim = '2027-02-26' and trabalho_h = 40
+                from pj_linha_base_itens where linha_base_id = v_lb and atividade_id = (r->'ids'->>'x')::uuid),
+             'o item da linha de base segue a tarefa nova, com as datas do arquivo');
+  perform ok((select codigo = 'OLD-9' and pai_id = (r->'ids'->>'x')::uuid and not exists (select 1 from atividades a where a.id = b.atividade_id)
+                from pj_linha_base_itens b where linha_base_id = v_lb and titulo = 'Tarefa que saiu'),
+             'a tarefa que já tinha saído fica na linha de base, com um id só dela');
+  r := pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', um,
+         'linha_base', jsonb_build_object('numero', 2, 'nome', 'Linha de base 2', 'itens', jsonb_build_array(jsonb_build_object('item', 'u', 'titulo', 'Uma tarefa')))));
+  perform ok(r->>'linha_base' = '0' and (select nome from pj_linhas_base where plano_id = v_pl and numero = 0) = 'Linha de base 0'
+             and (select linha_base_ativa from pj_planos where id = v_pl) = 2, 'número ocupado, vai para o primeiro livre; a ativa continua');
+  for e in select g from generate_series(1, 10) g where g <> 2 loop
+    perform pj_linha_base_salvar(jsonb_build_object('plano_id', v_pl, 'numero', e));
+  end loop;
+
+  n := (select count(*) from atividades);
+  perform ok(pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', um, 'linha_base', jsonb_build_object('itens', jsonb_build_array(jsonb_build_object('item', 'u')))))
+             @> '{"status":"invalido","campo":"linha_base","chave":"cheio"}', 'as onze linhas de base ocupadas');
+  perform ok(pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', um,
+               'engajamentos', jsonb_build_array(jsonb_build_object('registro', 61, 'inicio', '2027-03-01', 'fim', '2027-03-31', 'fte', 3))))
+             @> '{"status":"invalido","campo":"engajamento","chave":"1"}', 'engajamento com mais de 2 FTE');
+  perform ok(pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', um,
+               'engajamentos', jsonb_build_array(jsonb_build_object('registro', 44, 'inicio', '2027-03-01', 'fim', '2027-03-31', 'fte', 1))))
+             ->>'campo' = 'engajamento', 'engajamento de quem está desligado');
+  perform ok(pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', um,
+               'riscos', jsonb_build_array(jsonb_build_object('titulo', 'A'), jsonb_build_object('titulo', 'B', 'impacto', 9))))
+             @> '{"status":"invalido","campo":"risco","chave":"2"}', 'risco com impacto fora da escala');
+  perform ok(pj_importar(jsonb_build_object('plano_id', v_pl, 'itens', um,
+               'quadros', jsonb_build_array(jsonb_build_object('nome', 'Novo', 'tipo', 'manual', 'colunas', '[{"nome":"A","cor":"Verde!"}]'::jsonb))))
+             @> '{"status":"invalido","campo":"quadro","chave":"1"}', 'quadro com cor inválida');
+  perform ok((select count(*) from atividades) = n, 'e nada ficou de nenhuma das tentativas');
+end $$;
+
 -- ------------------------------------------------------------
 -- 12. Leitura: o plano, a carteira, os indicadores, a curva S e a carga
 -- ------------------------------------------------------------
@@ -673,8 +793,13 @@ begin
              'os avisos do Projects levam ao Projects e caem na categoria Atividades');
 end $$;
 
+do $$ begin
+  perform set_config('teste.antes', (select count(*) from pj_itens) || '/' || (select count(*) from pj_riscos) || '/' || (select count(*) from pj_quadros), false);
+end $$;
 \ir ../projects_1.0.0.sql
 do $$ begin
-  perform ok((select count(*) from pj_itens) > 0 and (select count(*) from pj_riscos) = 2, 'aplicar de novo não apaga nada');
+  perform ok((select count(*) from pj_itens) > 0
+             and current_setting('teste.antes') = (select count(*) from pj_itens) || '/' || (select count(*) from pj_riscos) || '/' || (select count(*) from pj_quadros),
+             'aplicar de novo não apaga nada');
 end $$;
 \echo 'projects 1.0.0: tudo certo'

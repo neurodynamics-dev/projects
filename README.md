@@ -65,7 +65,8 @@ do portal:
 **Portabilidade:**
 
 - MS Project XML (MSPDI) e CSV, nos dois sentidos;
-- o plano inteiro em JSON;
+- o plano inteiro em JSON, que volta pela importação com o RAID, os
+  quadros, os engajamentos e a linha de base;
 - marcos e tarefas em iCalendar;
 - horas em CSV e status em Markdown.
 

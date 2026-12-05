@@ -9,7 +9,8 @@ import { dataBr, dataMedia, lerNumero, num, relativo } from '../../lib/formato';
 import { useNome, useSessao } from '../../lib/sessao';
 import type { LinhaBase, Plano, Saude } from '../../lib/tipos';
 import { hoje, iso } from '../../motor/datas';
-import { associarRecurso, type CronogramaPortavel, lerArquivo, paraImportar } from '../../portabilidade';
+import { associarRecurso, configParaImportar, type CronogramaPortavel, type EscolhaExtras, extrasParaImportar, type ExtrasPortaveis, lerArquivo,
+  paraImportar, pessoaDoArquivo, resumoImportacao, temExtras } from '../../portabilidade';
 import { Alerta, Campo, Dialogo, Escolha, Pill, SAUDE, useAvisos, useConfirmar } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
 import { MdEditor, useMencoes } from '../../ui/Markdown';
@@ -289,10 +290,12 @@ function Importar() {
   const s = useSessao();
   const { falhou } = useAvisos();
   const arquivo = useRef<HTMLInputElement>(null);
-  const [lido, setLido] = useState<{ nome: string; formato: string; c: CronogramaPortavel } | null>(null);
+  const [lido, setLido] = useState<{ nome: string; formato: string; c: CronogramaPortavel; extras: ExtrasPortaveis | null } | null>(null);
   const [mapa, setMapa] = useState<Map<string, number | null>>(new Map());
+  const [quer, setQuer] = useState<EscolhaExtras>({ riscos: true, quadros: true, engajamentos: true, linhaBase: true });
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const gestor = dados.plano.eu.gestor;
 
   const escolher = async (f: File | undefined) => {
     setErro(null);
@@ -306,31 +309,63 @@ function Importar() {
       const existe = new Set(pessoas.map(m => m.registro));
       // o registro que o arquivo traz (JSON do Projects) vale se a pessoa está no SOMA; senão, procura pelo nome
       setMapa(new Map(r.cronograma.recursos.map(x => [x.chave, x.registro && existe.has(x.registro) ? x.registro : associarRecurso(x, pessoas)])));
-      setLido({ nome: f.name, formato: r.formato, c: r.cronograma });
+      setQuer({ riscos: true, quadros: true, engajamentos: gestor, linhaBase: gestor });
+      setLido({ nome: f.name, formato: r.formato, c: r.cronograma, extras: r.extras });
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); } finally { if (arquivo.current) arquivo.current.value = ''; }
   };
 
+  const c = lido?.c;
+  const x = lido?.extras ?? null;
+  const pessoaDe = useMemo(() => (c ? pessoaDoArquivo(c, r => mapa.get(r.chave) ?? null) : () => null), [c, mapa]);
+
+  /* o que cada extra vai fazer, para a prévia dizer antes */
+  const destino = useMemo(() => {
+    if (!x) return null;
+    const quadros = x.quadros.map(q => {
+      const igual = dados.quadros.find(d => d.tipo === q.tipo && d.nome.trim().toLowerCase() === q.nome.trim().toLowerCase());
+      const configura = !!igual && q.tipo !== 'manual' && !Object.keys(igual.config ?? {}).length && Object.keys(configParaImportar(q, pessoaDe)).length > 0;
+      return { q, efeito: !igual ? 'novo' as const : configura ? 'configura' as const : 'fica' as const };
+    });
+    const usados = new Set(dados.linhas_base.map(l => l.numero));
+    const livre = x.linhaBase ? (!usados.has(x.linhaBase.numero) ? x.linhaBase.numero : [...Array(11).keys()].find(n => !usados.has(n)) ?? null) : null;
+    return {
+      quadros,
+      semPessoa: x.engajamentos.filter(e => pessoaDe(e.registro) === null).length,
+      numero: livre,
+      ativa: !dados.linhas_base.some(l => l.numero === dados.plano.linha_base_ativa),
+      tarefasFora: x.linhaBase ? x.linhaBase.itens.filter(i => !c?.tarefas.some(t => t.chave === i.item)).length : 0,
+    };
+  }, [x, c, dados, pessoaDe]);
+
   const importar = async () => {
-    if (!lido) return;
+    if (!lido || !c) return;
     setOcupado(true);
     try {
-      const carga = paraImportar(lido.c, id, r => mapa.get(r.chave) ?? null);
-      const r = await acao<{ status: string; itens?: number; relacoes?: number; alocacoes?: number }>('pj_importar', carga);
+      const escolha: EscolhaExtras = {
+        riscos: quer.riscos,
+        quadros: quer.quadros && !!destino?.quadros.some(d => d.efeito !== 'fica'),
+        engajamentos: quer.engajamentos && gestor,
+        linhaBase: quer.linhaBase && gestor && destino?.numero !== null,
+      };
+      const carga = { ...paraImportar(c, id, r => mapa.get(r.chave) ?? null), ...(x ? extrasParaImportar(x, escolha, pessoaDe) : {}) };
+      const r = await acao<{ status: string; itens?: number; relacoes?: number; alocacoes?: number; riscos?: number; quadros?: number;
+        engajamentos?: number; linha_base?: number | null }>('pj_importar', carga);
       setLido(null);
-      await recalcularEGravar(`${r.itens ?? 0} tarefas, ${r.relacoes ?? 0} dependências e ${r.alocacoes ?? 0} alocações importadas.`);
+      await recalcularEGravar(resumoImportacao(r));
     } catch (e) { falhou(e); } finally { setOcupado(false); }
   };
 
   const FORMATO: Record<string, string> = { mspdi: 'MS Project XML', csv: 'Planilha (CSV)', json: 'Projects (JSON)' };
   const opcoesPessoas = useMemo(() => [{ valor: null as number | null, rotulo: 'Não associar' }, ...s.membros.map(m => ({ valor: m.registro as number | null, rotulo: m.nome }))], [s.membros]);
-  const c = lido?.c;
   const marcos = c?.tarefas.filter(t => t.tipo === 'marco').length ?? 0;
   const fases = c?.tarefas.filter(t => t.tipo === 'fase').length ?? 0;
+  const marcar = (k: keyof EscolhaExtras) => (e: { target: { checked: boolean } }) => setQuer(q => ({ ...q, [k]: e.target.checked }));
+  const soQuemGere = 'Só quem gere o plano importa isto.';
 
   return (
     <section className="painel">
       <div className="painel-cab"><h2>Importar</h2></div>
-      <p className="mini">Traga um cronograma do MS Project (Salvar como, XML), do ProjectLibre, do GanttProject, de uma planilha (CSV com Nome, Início, Término ou Duração, Predecessoras, Recursos) ou de um JSON do Projects. As tarefas viram cartões no quadro da equipe, com a hierarquia, as dependências e as alocações.</p>
+      <p className="mini">Traga um cronograma do MS Project (Salvar como, XML), do ProjectLibre, do GanttProject, de uma planilha (CSV com Nome, Início, Término ou Duração, Predecessoras, Recursos) ou de um JSON do Projects. As tarefas viram cartões no quadro da equipe, com a hierarquia, as dependências e as alocações. Do JSON do Projects vem também o resto do plano: o RAID, os quadros, os engajamentos e a linha de base.</p>
       <div className="aj-linha">
         {/* o campo nativo fica escondido (o texto dele vem na língua do navegador); o rótulo é o botão */}
         <label className="btn ghost mini arquivo">
@@ -362,7 +397,7 @@ function Importar() {
             {c.recursos.length > 0 && (
               <>
                 <h3>Pessoas</h3>
-                <p className="mini">Cada recurso do arquivo vira a pessoa do SOMA escolhida aqui (achada pelo e-mail ou pelo nome). Quem ficar sem associação fica de fora das alocações.</p>
+                <p className="mini">Cada pessoa do arquivo vira a pessoa do SOMA escolhida aqui (achada pelo registro, pelo e-mail ou pelo nome). Quem ficar sem associação fica de fora das alocações e dos engajamentos, e o que era dela no RAID entra sem responsável.</p>
                 <div className="tabela-rola"><table className="tabela">
                   <thead><tr><th>No arquivo</th><th>No SOMA</th></tr></thead>
                   <tbody>
@@ -376,9 +411,73 @@ function Importar() {
                 </table></div>
               </>
             )}
+            {x && destino && temExtras(x) && (
+              <>
+                <h3>O resto do plano</h3>
+                <p className="mini">O JSON do Projects traz também o que mais o plano tinha. Escolha o que entra junto com as tarefas.</p>
+                <ul className="imp-extras">
+                  {x.riscos.length > 0 && (
+                    <li>
+                      <label><input type="checkbox" checked={quer.riscos} onChange={marcar('riscos')} />RAID: {x.riscos.length} {x.riscos.length === 1 ? 'registro' : 'registros'}</label>
+                      <span>{contarRaid(x)}. Entram com códigos novos, ligados às tarefas importadas.</span>
+                    </li>
+                  )}
+                  {x.quadros.length > 0 && (
+                    <li>
+                      <label><input type="checkbox" checked={quer.quadros && destino.quadros.some(d => d.efeito !== 'fica')} disabled={!destino.quadros.some(d => d.efeito !== 'fica')}
+                        onChange={marcar('quadros')} />Quadros: {destino.quadros.map(d => d.q.nome).join(', ')}</label>
+                      <span>{efeitoQuadros(destino.quadros)}</span>
+                    </li>
+                  )}
+                  {x.engajamentos.length > 0 && (
+                    <li>
+                      <label><input type="checkbox" checked={quer.engajamentos && gestor} disabled={!gestor} onChange={marcar('engajamentos')} />Engajamentos: {x.engajamentos.length}</label>
+                      <span>{!gestor ? soQuemGere : destino.semPessoa ? `${destino.semPessoa} sem pessoa associada ${destino.semPessoa === 1 ? 'fica' : 'ficam'} de fora. Quem tiver o engajamento confirmado é avisado.` : 'Quem tiver o engajamento confirmado é avisado.'}</span>
+                    </li>
+                  )}
+                  {x.linhaBase && (
+                    <li>
+                      <label><input type="checkbox" checked={quer.linhaBase && gestor && destino.numero !== null} disabled={!gestor || destino.numero === null} onChange={marcar('linhaBase')} />Linha de base: {x.linhaBase.nome}</label>
+                      <span>{!gestor ? soQuemGere : destino.numero === null ? 'O plano já tem as onze linhas de base (0 a 10).'
+                        : `${x.linhaBase.itens.length} itens. Entra como a linha de base ${destino.numero}${destino.ativa ? ' e passa a ser a ativa' : ''}.`
+                          + (destino.tarefasFora === 1 ? ' Traz uma tarefa que já tinha saído do plano de origem.'
+                            : destino.tarefasFora > 1 ? ` Traz ${destino.tarefasFora} tarefas que já tinham saído do plano de origem.` : '')}</span>
+                    </li>
+                  )}
+                </ul>
+                {(x.historico.status > 0 || x.historico.horas > 0) && (
+                  <p className="mini">Ficam no arquivo, como histórico do plano de origem: {[
+                    x.historico.status ? `${x.historico.status} ${x.historico.status === 1 ? 'relatório' : 'relatórios'} de status` : '',
+                    x.historico.horas ? `${x.historico.horas} ${x.historico.horas === 1 ? 'lançamento' : 'lançamentos'} de horas` : '',
+                  ].filter(Boolean).join(' e ')}.</p>
+                )}
+              </>
+            )}
           </>
         )}
       </Dialogo>
     </section>
   );
+}
+
+/** 'A', 'A e B', 'A, B e C' */
+const juntar = (ns: string[]) => (ns.length < 2 ? ns.join('') : `${ns.slice(0, -1).join(', ')} e ${ns[ns.length - 1]}`);
+
+/** o que acontece com cada quadro do arquivo, agrupado */
+function efeitoQuadros(qs: { q: { nome: string }; efeito: 'novo' | 'configura' | 'fica' }[]): string {
+  const de = (e: string) => qs.filter(d => d.efeito === e).map(d => d.q.nome);
+  const [novos, configura, fica] = [de('novo'), de('configura'), de('fica')];
+  return [
+    novos.length ? `${juntar(novos)} ${novos.length === 1 ? 'é novo' : 'são novos'}` : '',
+    configura.length ? `${juntar(configura)} ${configura.length === 1 ? 'recebe' : 'recebem'} a configuração do arquivo` : '',
+    fica.length ? `${juntar(fica)} ${fica.length === 1 ? 'fica de fora: o plano já tem um igual' : 'ficam de fora: o plano já tem iguais'}` : '',
+  ].filter(Boolean).join('; ') + '.';
+}
+
+/** riscos, problemas, premissas e decisões, contados */
+function contarRaid(x: ExtrasPortaveis): string {
+  const n = (t: string) => x.riscos.filter(r => r.tipo === t).length;
+  return [[n('risco'), 'risco', 'riscos'], [n('problema'), 'problema', 'problemas'], [n('premissa'), 'premissa', 'premissas'], [n('decisao'), 'decisão', 'decisões']]
+    .filter(([k]) => (k as number) > 0).map(([k, um, muitos]) => `${k as number} ${(k as number) === 1 ? um : muitos}`)
+    .join(', ').replace(/, ([^,]*)$/, ' e $1');
 }

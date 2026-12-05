@@ -10,7 +10,7 @@ caminho é o esquema `bi` do banco (veja [superset/LEIAME.md](../superset/LEIAME
 | --- | :-: | :-: | --- |
 | [MS Project XML (MSPDI)](#ms-project-xml-mspdi) | sim | sim | MS Project, ProjectLibre, GanttProject e o que usa a biblioteca MPXJ |
 | [Planilha CSV](#planilha-csv) | sim | sim | Excel, Google Planilhas, LibreOffice, o "Salvar como CSV" do MS Project |
-| [JSON do Projects](#json-do-projects-nroprojects-versão-1) | sim | o cronograma | guardar, versionar no git, integrar com outros sistemas |
+| [JSON do Projects](#json-do-projects-nroprojects-versão-1) | sim | sim, menos o histórico | guardar, versionar no git, copiar um plano, integrar com outros sistemas |
 | [iCalendar](#icalendar) | sim | não | marcos e tarefas no Google Agenda, no Outlook e no celular |
 | [Horas em CSV](#horas-em-csv) | sim | não | folha, prestação de contas |
 | [Status em Markdown](#relatório-de-status-em-markdown) | sim | não | e-mail, wiki, git |
@@ -101,6 +101,10 @@ os avisos antes de gravar.
    A associação só acontece quando há uma pessoa só que combina. Dá para
    trocar qualquer uma, ou escolher **Não associar**. Quem ficar sem
    pessoa fica de fora das alocações e não vira responsável.
+
+   Num JSON do Projects, a prévia mostra também **O resto do plano**: o
+   RAID, os quadros, os engajamentos e a linha de base, cada um com uma
+   caixa para escolher se entra (veja [o JSON do Projects](#json-do-projects-nroprojects-versão-1)).
 3. **Importar** grava tudo numa transação só (`pj_importar`): ou entra o
    arquivo inteiro, ou nada.
 
@@ -117,7 +121,9 @@ O que acontece no banco:
   primeira pessoa alocada. Quem é alocado entra nas pessoas do cartão e
   passa a seguir o cartão.
 - Cada pessoa recebe um aviso só ("3 atividades do cronograma são
-  suas"), não um por tarefa.
+  suas"), não um por tarefa. Com o resto do plano de um JSON, o aviso
+  junta tudo o que ficou com ela ("Com você: 3 atividades, um registro
+  do RAID e um engajamento confirmado.").
 - O banco confere tudo antes de gravar:
   - chaves únicas e o pai antes do filho;
   - datas válidas, com o prazo depois do início;
@@ -126,7 +132,9 @@ O que acontece no banco:
   - nenhuma dependência entre uma tarefa e uma fase acima dela.
 
   Se algo falhar, a mensagem diz a tarefa (a chave do arquivo) e o campo.
-- Até 3.000 tarefas por importação.
+- Até 3.000 tarefas por importação. Do resto do plano de um JSON: até
+  1.000 registros do RAID, 50 quadros, 1.000 engajamentos e 6.000 itens
+  de linha de base.
 - Depois de importar, o plano é recalculado e as datas calculadas são
   gravadas.
 
@@ -358,8 +366,14 @@ comparar versões ou levar para outro sistema. O arquivo
     "avisos": []
   },
   "extras": {
-    "linhas_base": [], "linha_base_ativa": [], "engajamentos": [], "quadros": [],
-    "riscos": [], "status": [], "horas": []
+    "linhas_base": [{ "numero": 0, "nome": "Plano aprovado", "...": "..." }],
+    "linha_base_ativa": [{ "atividade_id": "…", "codigo": "EQU-7", "inicio": "2026-10-26", "fim": "2026-12-04", "...": "..." }],
+    "engajamentos": [{ "registro": 42, "inicio": "2026-10-05", "fim": "2027-03-31", "fte": 0.5, "estado": "confirmado", "...": "..." }],
+    "quadros": [{ "nome": "Sprint 12", "tipo": "manual", "config": {},
+                  "colunas": [{ "nome": "A fazer", "ordem": 1, "cor": null, "wip": null, "conclui": false }],
+                  "cartoes": [{ "atividade_id": "…", "coluna": 0, "ordem": 1 }] }],
+    "riscos": [{ "codigo": "RSK-2", "tipo": "risco", "titulo": "…", "probabilidade": 3, "impacto": 4, "atividades": ["…"], "...": "..." }],
+    "status": [], "horas": []
   }
 }
 ```
@@ -377,12 +391,15 @@ Os blocos:
   - os ids dos cartões como chaves;
   - os responsáveis como registro do SOMA;
   - as pessoas como recursos `r<registro>`, só com nome e registro, sem
-    e-mail.
-- **`extras`:** o que mais o plano tem, como o banco devolve:
+    e-mail: as alocadas, as responsáveis e as que os `extras` citam.
+- **`extras`:** o resto do plano, como o banco devolve:
   - as linhas de base e os itens da linha de base ativa;
   - os engajamentos (FTE por pessoa e período);
-  - os quadros e as colunas;
-  - os riscos, problemas, premissas e decisões (RAID);
+  - os quadros e as colunas; nos quadros manuais, onde está cada cartão
+    (`cartoes`: o `atividade_id`, a `coluna`, que é a posição dela em
+    `colunas`, a partir de 0, e a `ordem`);
+  - os riscos, problemas, premissas e decisões (RAID), com as tarefas a
+    que se ligam;
   - os relatórios de status;
   - as horas lançadas.
 
@@ -395,13 +412,57 @@ Regras de compatibilidade:
   tipo ou restrição desconhecidos viram o padrão, chave repetida ou
   vazia deixa a tarefa de fora (com aviso), dependência ou alocação que
   aponta para o que não existe é ignorada.
+- Os `extras` também são conferidos. O que não dá para importar (um
+  registro do RAID sem título, um quadro de tipo desconhecido, um
+  engajamento com datas ou FTE inválidos) fica de fora, com aviso. Uma
+  pessoa que os `extras` citam e que não está nos recursos entra neles
+  como "Registro N", para a prévia associar.
 - Também se aceita um cronograma solto: um objeto com `tarefas` (e, se
   quiser, `relacoes`, `recursos`, `alocacoes`, `calendario`) no
   primeiro nível. É o jeito mais simples de outro sistema gerar um plano
   para o Projects.
-- **Na importação, entra o `cronograma`.** Os `extras` servem de arquivo
-  e para outros sistemas; trazê-los de volta (linhas de base, riscos,
-  horas) fica para uma versão futura do importador.
+
+### Importação
+
+Entra o `cronograma`, como nos outros formatos, e o resto do plano que
+se escolher na prévia, na seção **O resto do plano**:
+
+| Extra | O que entra | Quem importa |
+| --- | --- | --- |
+| `riscos` | cada registro do RAID, com código novo (RSK-…, PRB-…, PRM-…, DEC-…), ligado às tarefas importadas | quem edita o plano |
+| `quadros` | os quadros, com a configuração; nos manuais, as colunas e os cartões | quem edita o plano |
+| `engajamentos` | o FTE de cada pessoa por período, proposto ou confirmado | quem gere o plano |
+| `linha_base_ativa` | a linha de base que o plano de origem usava, com o nome dela | quem gere o plano |
+| `status`, `horas` | nada: ficam no arquivo, como histórico do plano de origem | |
+
+As regras:
+
+- **Pessoas:** passam pela associação da prévia, como os recursos.
+  - O registro do RAID de quem ficou sem pessoa entra sem responsável.
+  - O engajamento dela fica de fora.
+  - No quadro por responsável, o limite de cada coluna segue a pessoa
+    associada.
+- **Quadros:**
+  - Um quadro com o mesmo nome e tipo de um que o plano já tem fica de
+    fora.
+  - A exceção é o quadro que o plano nunca configurou, como o Quadro que
+    nasce com ele: esse recebe a configuração do arquivo.
+  - No quadro por fase, os limites seguem as fases novas.
+- **Linha de base:**
+  - Entra no número que tinha, se estiver livre; senão, no primeiro
+    livre de 0 a 10.
+  - Se o plano não tinha uma linha de base ativa, a importada passa a
+    ser a ativa.
+  - Os itens dela seguem as tarefas novas. Os de tarefas que já tinham
+    saído do plano de origem continuam nela, para a comparação, como numa
+    linha de base salva no próprio plano.
+- **Textos:** a descrição de um risco que cita um código do plano de
+  origem (EQU-7) continua citando esse código.
+- **Conferência:** o resto do plano entra na mesma transação das
+  tarefas. Se um extra não passar na conferência do banco, nada entra, e
+  a mensagem diz qual. Por exemplo: um impacto fora de 1 a 5, um FTE
+  acima de 2, uma cor de coluna inválida ou as onze linhas de base já
+  ocupadas.
 
 ## iCalendar
 

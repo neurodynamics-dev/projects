@@ -1,6 +1,7 @@
 /* A porta de entrada dos arquivos: descobre o formato e lê. */
 
 import { cronogramaDeCsv } from './csv';
+import type { ExtrasPortaveis } from './extras';
 import { lerJson } from './json';
 import type { CronogramaPortavel } from './modelo';
 import { lerMspdi } from './mspdi';
@@ -19,11 +20,16 @@ export function formatoDe(nome: string, inicio: string): Formato {
   return 'csv';
 }
 
-export function lerArquivo(nome: string, texto: string, op: { horasDia?: number } = {}): { formato: Formato; cronograma: CronogramaPortavel } {
+/** O cronograma do arquivo; do JSON do Projects, também o resto do plano (extras). */
+export function lerArquivo(nome: string, texto: string, op: { horasDia?: number } = {}): { formato: Formato; cronograma: CronogramaPortavel; extras: ExtrasPortaveis | null } {
   const formato = formatoDe(nome, texto.slice(0, 200));
-  if (formato === 'mspdi') return { formato, cronograma: lerMspdi(texto) };
-  if (formato === 'json') return { formato, cronograma: lerJson(texto).cronograma };
-  return { formato, cronograma: cronogramaDeCsv(texto, op) };
+  if (formato === 'mspdi') return { formato, cronograma: lerMspdi(texto), extras: null };
+  if (formato === 'json') {
+    const j = lerJson(texto);
+    return { formato, cronograma: j.cronograma, extras: j.extras };
+  }
+  return { formato, cronograma: cronogramaDeCsv(texto, op), extras: null };
 }
 
+export * from './extras';
 export * from './modelo';

@@ -2137,8 +2137,29 @@ end $$;
 -- progresso?, estimativa_h?}], relacoes:[{de, para, tipo?, defasagem?}],
 -- alocacoes:[{item, registro, unidades?, trabalho_h?}]}. chave, pai, de,
 -- para e item são as chaves do arquivo (o UID do MS Project); o pai vem
--- antes do filho. Tudo ou nada. Os cartões nascem no quadro da equipe sem
--- o aviso de um por um: cada pessoa recebe um aviso só, com a conta.
+-- antes do filho.
+--
+-- O JSON do Projects traz também o resto do plano, que entra junto:
+--   riscos:[{tipo?, titulo, descricao?, probabilidade?, impacto?,
+--     estrategia?, resposta?, gatilho?, responsavel?, status?,
+--     revisar_em?, atividades?:[chave]}]
+--   quadros:[{nome, tipo?, config?, colunas?:[{nome, cor?, wip?,
+--     conclui?}], cartoes?:[{item, coluna (a posição em colunas, de 0),
+--     ordem?}]}]
+--   engajamentos:[{registro, inicio, fim, fte, papel?, estado?,
+--     observacao?}]
+--   linha_base:{numero?, nome?, itens:[{item, pai?, codigo, titulo, tipo,
+--     inicio?, fim?, duracao?, trabalho_h?, custo?, progresso?}]}
+-- Os engajamentos e a linha de base são de quem gere o plano. Um quadro
+-- com o mesmo nome e tipo de um que o plano já tem fica de fora; se o do
+-- plano nunca foi configurado (o que nasce com o plano), ele recebe a
+-- configuração do arquivo. A linha de base entra no número dela, se
+-- estiver livre (senão, no primeiro livre), e vira a ativa se o plano não
+-- tinha uma. Os itens dela que não estão entre as tarefas (as que já
+-- tinham saído do plano de origem) ficam, com um id só deles.
+--
+-- Tudo ou nada. Os cartões nascem no quadro da equipe sem o aviso de um
+-- por um: cada pessoa recebe um aviso só, com a conta do que é dela.
 create or replace function public.pj_importar(p jsonb)
 returns jsonb language plpgsql volatile security definer
 set search_path = public as $$
@@ -2154,13 +2175,30 @@ declare
   v_n      integer := 0;
   v_nr     integer := 0;
   v_na     integer := 0;
+  v_nrs    integer := 0;
+  v_nq     integer := 0;
+  v_ne     integer := 0;
+  v_k      text;
+  v_i      integer;
   v_resp   integer;
   v_pes    integer[];
+  -- a conta de cada pessoa, para o aviso: atividades, registros do RAID, engajamentos confirmados
   v_avisar jsonb := '{}'::jsonb;
-  v_k      text;
+  v_av_r   jsonb := '{}'::jsonb;
+  v_av_e   jsonb := '{}'::jsonb;
+  v_qa     integer; v_qr integer; v_qe integer;
+  v_partes text[];
   v_tipo   text; v_modo text; v_res text; v_resd date;
   v_ini    date; v_fim date; v_dur integer; v_prog numeric;
   v_base   numeric;
+  v_cfg    jsonb;
+  v_ex     pj_quadros%rowtype;
+  v_cols   uuid[];
+  v_ativs  uuid[];
+  v_lb     uuid;
+  v_lb_num smallint;
+  v_ativa  boolean;
+  v_nome   text;
 begin
   if v_reg is null then return jsonb_build_object('status','sem_registro'); end if;
   begin v_plano := nullif(p->>'plano_id','')::uuid;
@@ -2171,6 +2209,23 @@ begin
   if not public.sou_do_grupo(v_g) then return jsonb_build_object('status','sem_permissao','campo','quadro'); end if;
   if coalesce(jsonb_typeof(p->'itens'), '') <> 'array' or jsonb_array_length(p->'itens') not between 1 and 3000 then
     return jsonb_build_object('status','invalido','campo','itens'); end if;
+  -- as listas do JSON do Projects: listas mesmo, e de tamanho razoável
+  foreach v_k in array array['riscos','quadros','engajamentos'] loop
+    if coalesce(jsonb_typeof(p->v_k), 'null') not in ('array','null')
+       or (jsonb_typeof(p->v_k) = 'array' and jsonb_array_length(case when jsonb_typeof(p->v_k) = 'array' then p->v_k else '[]' end)
+                                              > case v_k when 'quadros' then 50 else 1000 end) then
+      return jsonb_build_object('status','invalido','campo',v_k);
+    end if;
+  end loop;
+  if coalesce(jsonb_typeof(p->'linha_base'), 'null') not in ('object','null') then
+    return jsonb_build_object('status','invalido','campo','linha_base'); end if;
+  -- os engajamentos e a linha de base são de quem gere
+  if not public.pj_gestor(v_plano) then
+    if jsonb_typeof(p->'engajamentos') = 'array' and jsonb_array_length(p->'engajamentos') > 0 then
+      return jsonb_build_object('status','sem_permissao','campo','engajamentos'); end if;
+    if jsonb_typeof(p->'linha_base') = 'object' then
+      return jsonb_build_object('status','sem_permissao','campo','linha_base'); end if;
+  end if;
   perform pg_advisory_xact_lock(hashtext('pj_plano'), hashtext(v_plano::text));
   v_cod  := public.pj_plano_codigo(v_plano);
   v_base := (select coalesce(max(ordem), 0) from pj_itens where plano_id = v_plano and pai_id is null);
@@ -2306,6 +2361,155 @@ begin
       end if;
       v_na := v_na + 1;
     end loop;
+
+    -- 4. o RAID: as tarefas seguem as chaves do arquivo (na ordem em que vieram, sem repetir)
+    for v_it in select * from jsonb_array_elements(case when jsonb_typeof(p->'riscos') = 'array' then p->'riscos' else '[]'::jsonb end) loop
+      v_nrs := v_nrs + 1;
+      v_resp := (public.pj_registros_de(jsonb_build_array(v_it->'responsavel')))[1];
+      select coalesce(array_agg(d.id order by d.k), '{}') into v_ativs
+        from (select distinct on (m.id) m.id, t.k
+                from jsonb_array_elements_text(case when jsonb_typeof(v_it->'atividades') = 'array' then v_it->'atividades' else '[]'::jsonb end)
+                     with ordinality t(x, k)
+                join pj_tmp_mapa m on m.chave = t.x
+               order by m.id, t.k) d;
+      begin
+        insert into pj_riscos (plano_id, tipo, titulo, descricao, probabilidade, impacto, estrategia, resposta, gatilho,
+                               responsavel, status, revisar_em, atividades, criado_por)
+        values (v_plano, coalesce(nullif(v_it->>'tipo',''), 'risco'), btrim(coalesce(v_it->>'titulo','')),
+                nullif(btrim(v_it->>'descricao'),''), nullif(v_it->>'probabilidade','')::smallint, nullif(v_it->>'impacto','')::smallint,
+                nullif(v_it->>'estrategia',''), nullif(btrim(v_it->>'resposta'),''), nullif(btrim(v_it->>'gatilho'),''),
+                v_resp, coalesce(nullif(v_it->>'status',''), 'aberto'), nullif(v_it->>'revisar_em','')::date, v_ativs, v_reg);
+      exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format
+                     or numeric_value_out_of_range or datetime_field_overflow then
+        raise exception 'pj:invalido:risco:%', v_nrs;
+      end;
+      if v_resp is not null then
+        v_av_r := jsonb_set(v_av_r, array[v_resp::text], to_jsonb(coalesce((v_av_r->>v_resp::text)::integer, 0) + 1));
+      end if;
+    end loop;
+
+    -- 5. os quadros
+    v_i := 0;
+    for v_it in select * from jsonb_array_elements(case when jsonb_typeof(p->'quadros') = 'array' then p->'quadros' else '[]'::jsonb end) loop
+      v_i := v_i + 1;
+      v_tipo := coalesce(nullif(v_it->>'tipo',''), 'status');
+      v_nome := btrim(coalesce(v_it->>'nome',''));
+      v_cfg  := case when jsonb_typeof(v_it->'config') = 'object' then v_it->'config' else '{}'::jsonb end;
+      if v_tipo not in ('status','responsavel','fase','prioridade','manual') or v_nome = '' or length(v_cfg::text) > 20000
+         or (jsonb_typeof(v_it->'colunas') = 'array' and jsonb_array_length(v_it->'colunas') > 30) then
+        raise exception 'pj:invalido:quadro:%', v_i;
+      end if;
+      -- os limites por coluna: por fase, seguem os ids novos; por pessoa, só quem existe
+      if v_tipo in ('fase','responsavel') and jsonb_typeof(v_cfg->'wip') = 'object' then
+        v_cfg := jsonb_set(v_cfg, '{wip}', coalesce((
+          select jsonb_object_agg(coalesce(m.id::text, w.key), w.value)
+            from jsonb_each(v_cfg->'wip') w left join pj_tmp_mapa m on v_tipo = 'fase' and m.chave = w.key
+           where w.key = '' or m.id is not null
+              or (v_tipo = 'responsavel' and exists (select 1 from membros x where x.registro::text = w.key))), '{}'::jsonb));
+      end if;
+      select * into v_ex from pj_quadros
+       where plano_id = v_plano and tipo = v_tipo and lower(btrim(nome)) = lower(v_nome) order by ordem limit 1;
+      if found then
+        -- o mesmo quadro: recebe a configuração só se nunca foi configurado (o que nasce com o plano)
+        if v_tipo <> 'manual' and v_ex.config = '{}'::jsonb and v_cfg <> '{}'::jsonb then
+          update pj_quadros set config = v_cfg, atualizado_em = now() where id = v_ex.id;
+          v_nq := v_nq + 1;
+        end if;
+        continue;
+      end if;
+      begin
+        insert into pj_quadros (plano_id, nome, tipo, config, ordem, criado_por)
+        values (v_plano, v_nome, v_tipo, v_cfg, (select coalesce(max(ordem), 0) + 1 from pj_quadros where plano_id = v_plano), v_reg)
+        returning id into v_id;
+        if v_tipo = 'manual' then
+          v_cols := '{}';
+          for v_r in select * from jsonb_array_elements(case when jsonb_typeof(v_it->'colunas') = 'array' then v_it->'colunas' else '[]'::jsonb end) loop
+            insert into pj_quadro_colunas (quadro_id, nome, ordem, cor, wip, conclui)
+            values (v_id, btrim(coalesce(v_r->>'nome','')), cardinality(v_cols) + 1, nullif(v_r->>'cor',''),
+                    nullif(v_r->>'wip','')::integer, coalesce(nullif(v_r->>'conclui','')::boolean, false))
+            returning id into v_pai;
+            v_cols := v_cols || v_pai;
+          end loop;
+          -- os cartões, na coluna da mesma posição
+          insert into pj_quadro_cartoes (quadro_id, coluna_id, atividade_id, ordem)
+          select v_id, v_cols[(c->>'coluna')::integer + 1], m.id, coalesce(nullif(c->>'ordem','')::numeric, k)
+            from jsonb_array_elements(case when jsonb_typeof(v_it->'cartoes') = 'array' then v_it->'cartoes' else '[]'::jsonb end)
+                 with ordinality t(c, k)
+            join pj_tmp_mapa m on m.chave = c->>'item'
+           where c->>'coluna' ~ '^[0-9]{1,2}$' and (c->>'coluna')::integer < cardinality(v_cols)
+          on conflict (quadro_id, atividade_id) do nothing;
+        end if;
+      exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
+        raise exception 'pj:invalido:quadro:%', v_i;
+      end;
+      v_nq := v_nq + 1;
+    end loop;
+
+    -- 6. os engajamentos (quem gere; conferido acima)
+    for v_it in select * from jsonb_array_elements(case when jsonb_typeof(p->'engajamentos') = 'array' then p->'engajamentos' else '[]'::jsonb end) loop
+      v_ne := v_ne + 1;
+      v_resp := (public.pj_registros_de(jsonb_build_array(v_it->'registro')))[1];
+      if v_resp is null or exists (select 1 from membros where registro = v_resp and public.status_bloqueado(status)) then
+        raise exception 'pj:invalido:engajamento:%', v_ne; end if;
+      begin
+        insert into pj_engajamentos (plano_id, registro, inicio, fim, fte, papel, estado, observacao, criado_por)
+        values (v_plano, v_resp, (v_it->>'inicio')::date, (v_it->>'fim')::date, round((v_it->>'fte')::numeric, 2),
+                nullif(btrim(v_it->>'papel'),''), coalesce(nullif(v_it->>'estado',''), 'proposto'),
+                nullif(btrim(v_it->>'observacao'),''), v_reg);
+      exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format
+                     or numeric_value_out_of_range or datetime_field_overflow then
+        raise exception 'pj:invalido:engajamento:%', v_ne;
+      end;
+      if v_it->>'estado' = 'confirmado' then
+        v_av_e := jsonb_set(v_av_e, array[v_resp::text], to_jsonb(coalesce((v_av_e->>v_resp::text)::integer, 0) + 1));
+      end if;
+    end loop;
+
+    -- 7. a linha de base (quem gere; conferido acima)
+    if jsonb_typeof(p->'linha_base') = 'object' then
+      v_it := p->'linha_base';
+      if coalesce(jsonb_typeof(v_it->'itens'), '') <> 'array' or jsonb_array_length(v_it->'itens') not between 1 and 6000 then
+        raise exception 'pj:invalido:linha_base:itens'; end if;
+      v_ativa := exists (select 1 from pj_linhas_base l join pj_planos pl on pl.id = l.plano_id and l.numero = pl.linha_base_ativa
+                          where l.plano_id = v_plano);
+      -- no número dela, se estiver livre; senão, no primeiro livre
+      select c.n into v_lb_num
+        from (select case when v_it->>'numero' ~ '^[0-9]{1,2}$' then (v_it->>'numero')::smallint end as n, 0 as pref
+              union all select g::smallint, 1 from generate_series(0, 10) g) c
+       where c.n between 0 and 10 and not exists (select 1 from pj_linhas_base where plano_id = v_plano and numero = c.n)
+       order by c.pref, c.n limit 1;
+      if v_lb_num is null then raise exception 'pj:invalido:linha_base:cheio'; end if;
+      v_nome := coalesce(nullif(btrim(v_it->>'nome'),''), 'Linha de base ' || v_lb_num);
+      if v_nome ~ '^Linha de base [0-9]+$' then v_nome := 'Linha de base ' || v_lb_num; end if;
+      insert into pj_linhas_base (plano_id, numero, nome, criado_por) values (v_plano, v_lb_num, v_nome, v_reg)
+      returning id into v_lb;
+      -- os itens seguem os ids novos; os das tarefas que já tinham saído do plano ganham um id só deles
+      if to_regclass('pg_temp.pj_tmp_lb') is not null then drop table pg_temp.pj_tmp_lb; end if;
+      create temp table pj_tmp_lb on commit drop as
+        select distinct on (x->>'item') x->>'item' as chave, coalesce(m.id, gen_random_uuid()) as id
+          from jsonb_array_elements(v_it->'itens') x left join pj_tmp_mapa m on m.chave = x->>'item'
+         where nullif(x->>'item','') is not null
+         order by x->>'item';
+      begin
+        insert into pj_linha_base_itens (linha_base_id, atividade_id, codigo, titulo, tipo, pai_id, ordem, inicio, fim,
+                                         duracao, trabalho_h, custo, progresso)
+        select v_lb, l.id, coalesce(a.codigo, nullif(btrim(x->>'codigo'),''), '?'),
+               coalesce(nullif(btrim(x->>'titulo'),''), a.titulo, 'Sem título'),
+               case when x->>'tipo' in ('tarefa','fase','marco') then x->>'tipo' else 'tarefa' end,
+               lp.id, t.k, nullif(x->>'inicio','')::date, nullif(x->>'fim','')::date, nullif(x->>'duracao','')::numeric::integer,
+               nullif(x->>'trabalho_h','')::numeric, nullif(x->>'custo','')::numeric, nullif(x->>'progresso','')::numeric
+          from jsonb_array_elements(v_it->'itens') with ordinality t(x, k)
+          join pj_tmp_lb l on l.chave = x->>'item'
+          left join atividades a on a.id = l.id
+          left join pj_tmp_lb lp on lp.chave = x->>'pai' and lp.chave <> l.chave
+        on conflict (linha_base_id, atividade_id) do nothing;
+      exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format
+                     or numeric_value_out_of_range or datetime_field_overflow then
+        raise exception 'pj:invalido:linha_base:itens';
+      end;
+      -- vira a ativa se o plano não tinha uma
+      if not v_ativa then update pj_planos set linha_base_ativa = v_lb_num where id = v_plano; end if;
+    end if;
   exception when others then
     if sqlerrm like 'pj:%' then
       return jsonb_build_object('status', split_part(sqlerrm, ':', 2), 'campo', split_part(sqlerrm, ':', 3),
@@ -2314,15 +2518,28 @@ begin
     return jsonb_build_object('status','invalido','detalhe',sqlerrm);
   end;
 
-  for v_k in select jsonb_object_keys(v_avisar) loop
-    perform public.notificar(array[v_k::integer], 'atividade_atribuida',
+  -- um aviso por pessoa, com a conta do que é dela
+  for v_k in select jsonb_object_keys(v_avisar || v_av_r || v_av_e) loop
+    v_qa := coalesce((v_avisar->>v_k)::integer, 0);
+    v_qr := coalesce((v_av_r->>v_k)::integer, 0);
+    v_qe := coalesce((v_av_e->>v_k)::integer, 0);
+    v_partes := array_remove(array[
+      case when v_qa = 1 then 'uma atividade' when v_qa > 1 then v_qa || ' atividades' end,
+      case when v_qr = 1 then 'um registro do RAID' when v_qr > 1 then v_qr || ' registros do RAID' end,
+      case when v_qe = 1 then 'um engajamento confirmado' when v_qe > 1 then v_qe || ' engajamentos confirmados' end], null);
+    perform public.notificar(array[v_k::integer],
+      case when v_qa > 0 then 'atividade_atribuida' when v_qr > 0 then 'atividade_risco' else 'atividade_alocacao' end,
       v_cod || ': cronograma importado',
-      case when (v_avisar->>v_k)::integer = 1 then 'Uma atividade do cronograma é sua.'
-           else (v_avisar->>v_k) || ' atividades do cronograma são suas.' end,
-      public.pj_link('p/' || v_cod || '/gantt'));
+      case when v_qr = 0 and v_qe = 0 then
+             case when v_qa = 1 then 'Uma atividade do cronograma é sua.' else v_qa || ' atividades do cronograma são suas.' end
+           when cardinality(v_partes) = 1 then 'Com você: ' || v_partes[1] || '.'
+           else 'Com você: ' || array_to_string(v_partes[1:cardinality(v_partes) - 1], ', ') || ' e '
+                || v_partes[cardinality(v_partes)] || '.' end,
+      public.pj_link('p/' || v_cod || case when v_qa > 0 then '/gantt' when v_qr > 0 then '/riscos' else '/recursos' end));
   end loop;
   update pj_planos set atualizado_em = now() where id = v_plano;
   return jsonb_build_object('status','ok','itens',v_n,'relacoes',v_nr,'alocacoes',v_na,
+           'riscos',v_nrs,'quadros',v_nq,'engajamentos',v_ne,'linha_base',v_lb_num,
            'ids', (select jsonb_object_agg(chave, id) from pj_tmp_mapa));
 end $$;
 

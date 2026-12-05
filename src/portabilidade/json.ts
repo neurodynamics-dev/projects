@@ -3,6 +3,7 @@
    'nro.projects' (versão 1), descrito em docs/FORMATOS.md. */
 
 import type { Restricao, TipoItem, TipoLigacao } from '../motor/cronograma';
+import { type ExtrasPortaveis, lerExtras, pessoasDosExtras } from './extras';
 import { type CronogramaPortavel, type TarefaPortavel, vazio } from './modelo';
 
 export interface ArquivoProjects {
@@ -12,7 +13,7 @@ export interface ArquivoProjects {
   origem?: string | null;
   plano: Record<string, unknown> & { codigo?: string; nome?: string };
   cronograma: CronogramaPortavel;
-  /** o que mais o plano tem (linhas de base, riscos, status, engajamentos), como o banco devolve */
+  /** o resto do plano (o RAID, os quadros, os engajamentos, as linhas de base, os relatórios de status e as horas), como o banco devolve */
   extras?: Record<string, unknown>;
 }
 
@@ -28,8 +29,12 @@ const dataOk = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.t
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
 const str = (v: unknown) => (typeof v === 'string' ? v : v === null || v === undefined ? null : String(v));
 
-/** Lê o formato do Projects (ou um cronograma solto no mesmo desenho) e confere campo a campo. */
-export function lerJson(texto: string): { cronograma: CronogramaPortavel; plano: Record<string, unknown> | null } {
+/**
+ * Lê o formato do Projects (ou um cronograma solto no mesmo desenho) e
+ * confere campo a campo. Os extras vêm conferidos também; quem eles citam
+ * e não está entre os recursos entra neles, para a associação da prévia.
+ */
+export function lerJson(texto: string): { cronograma: CronogramaPortavel; plano: Record<string, unknown> | null; extras: ExtrasPortaveis } {
   let bruto: unknown;
   try { bruto = JSON.parse(texto); } catch { throw new Error('O arquivo não é um JSON válido.'); }
   const o = (bruto ?? {}) as Record<string, unknown>;
@@ -101,5 +106,15 @@ export function lerJson(texto: string): { cronograma: CronogramaPortavel; plano:
     if (!item || !recurso || !chaves.has(item) || !recursos.has(recurso)) continue;
     c.alocacoes.push({ item, recurso, unidades: num(a.unidades) ?? 1, trabalho_h: num(a.trabalho_h) });
   }
-  return { cronograma: c, plano: (o.plano as Record<string, unknown>) ?? null };
+  const plano = o.plano && typeof o.plano === 'object' ? (o.plano as Record<string, unknown>) : null;
+  const extras = lerExtras(o.extras, plano?.linha_base_ativa, chaves, c.avisos);
+  const comRegistro = new Set(c.recursos.map(r => r.registro).filter(Boolean));
+  for (const reg of pessoasDosExtras(extras)) {
+    if (comRegistro.has(reg)) continue;
+    let chave = `r${reg}`;
+    while (recursos.has(chave)) chave += '_';
+    recursos.add(chave);
+    c.recursos.push({ chave, nome: `Registro ${reg}`, registro: reg });
+  }
+  return { cronograma: c, plano, extras };
 }

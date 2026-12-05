@@ -243,7 +243,7 @@ export class Simulador {
     return this.chamadas.filter(c => c.nome === nome && 'p' in c.args).map(c => c.args.p as Record<string, any>);
   }
 
-  /** espera a escrita chegar e devolve a última */
+  /** espera a n-ésima escrita com esse nome chegar (a primeira, sem n) e devolve ela */
   async escrita(nome: string, n = 1): Promise<Record<string, any>> {
     await expect.poll(() => this.escritas(nome).length, { message: `esperando ${nome}` }).toBeGreaterThanOrEqual(n);
     return this.escritas(nome)[n - 1];

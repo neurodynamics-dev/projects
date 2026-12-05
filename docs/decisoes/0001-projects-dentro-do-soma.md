@@ -130,7 +130,9 @@ Um modelo neutro (`src/portabilidade/modelo.ts`) liga o plano aos
 formatos:
 
 - MS Project XML (MSPDI) e CSV, nos dois sentidos;
-- JSON próprio e versionado (`nro.projects`);
+- JSON próprio e versionado (`nro.projects`), com o plano inteiro, que
+  volta pela importação (menos o histórico: os relatórios de status e as
+  horas);
 - iCalendar.
 
 O `.mpp`, binário e fechado, fica de fora: o MS Project e o ProjectLibre
@@ -196,5 +198,5 @@ documentação pública do MS Project.
 - **Os limites atuais:**
   - planos grandes (milhares de itens) calculam no navegador;
   - a importação aceita até 3.000 tarefas por vez;
-  - os extras do JSON (riscos, horas, linhas de base) ainda não voltam
-    pela importação.
+  - do JSON, os relatórios de status e as horas não voltam pela
+    importação: ficam no arquivo, como o histórico do plano de origem.
