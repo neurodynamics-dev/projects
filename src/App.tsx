@@ -15,6 +15,7 @@ const Carga = lazy(() => import('./telas/Carga'));
 const Plano = lazy(() => import('./telas/Plano'));
 const Tarefa = lazy(() => import('./telas/Tarefa'));
 const AtalhoRaid = lazy(() => import('./telas/AtalhoRaid'));
+const Configuracao = lazy(() => import('./telas/Configuracao'));
 
 function Rotas() {
   const c = useCaminho();
@@ -23,6 +24,7 @@ function Rotas() {
   if (c === '/minhas') return <Minhas />;
   if (c === '/horas') return <MinhasHoras />;
   if (c === '/carga') return <Carga />;
+  if (c === '/config') return <Configuracao />;
   if ((m = casar('/pessoas/:registro', c))) return <Carga registro={Number(m.registro)} />;
   if ((m = casar('/p/:codigo/*', c))) return <Plano codigo={m.codigo.toUpperCase()} resto={m['*'] ?? ''} />;
   if ((m = casar('/t/:codigo', c))) return <Tarefa codigo={m.codigo.toUpperCase()} />;

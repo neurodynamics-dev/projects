@@ -12,6 +12,7 @@ const TELAS: [string, string, string][] = [
   ['minhas-horas', '/#/horas', 'Minhas horas'],
   ['carga', '/#/carga', 'Carga da equipe'],
   ['pessoa', '/#/pessoas/42', 'Hugo Reis'],
+  ['configuracao', '/#/config', 'Configuração'],
   ['plano', '/#/p/EQUIO', 'Équio'],
   ['cronograma', '/#/p/EQUIO/gantt', 'Équio'],
   ['quadro', '/#/p/EQUIO/quadro', 'Équio'],

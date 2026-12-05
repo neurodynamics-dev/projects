@@ -10,6 +10,7 @@ const TELAS: [string, string][] = [
   ['horas', '/#/horas'],
   ['carga', '/#/carga'],
   ['pessoa', '/#/pessoas/42'],
+  ['configuracao', '/#/config'],
   ['plano', '/#/p/EQUIO'],
   ['cronograma', '/#/p/EQUIO/gantt'],
   ['quadro', '/#/p/EQUIO/quadro'],

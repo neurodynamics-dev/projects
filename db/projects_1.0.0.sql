@@ -82,12 +82,15 @@ create table if not exists public.pj_config (
   taxa_padrao         numeric(10,2) check (taxa_padrao >= 0),
   moeda               text not null default 'BRL' check (moeda ~ '^[A-Z]{3}$'),
   url_base            text not null default 'https://projects.neurodynamics.dev' check (url_base ~ '^https?://'),
-  atualizado_em       timestamptz not null default now()
+  atualizado_em       timestamptz not null default now(),
+  atualizado_por      integer references public.membros(registro) on delete set null
 );
+alter table public.pj_config add column if not exists atualizado_por integer references public.membros(registro) on delete set null;
 insert into public.pj_config (id) values (true) on conflict do nothing;
 comment on table public.pj_config is
   'A configuração do Projects: a semana de 1 FTE, a capacidade padrão de uma pessoa, o dia de trabalho, '
-  'a taxa padrão, a moeda e o endereço do app (os avisos levam a ele). Escrita só por pj_config_salvar.';
+  'a taxa padrão, a moeda e o endereço do app (os avisos levam a ele). Escrita só por pj_config_salvar; '
+  'a taxa padrão é custo, e só quem vê custos a lê (por pj_config_ler).';
 
 -- ============================================================
 -- 2. PLANOS
@@ -682,6 +685,11 @@ begin
   end loop;
 end $$;
 revoke all on sequence public.pj_riscos_numero_seq from anon, authenticated;
+-- a taxa padrão é custo: a tabela se lê sem ela, e quem vê custos a recebe
+-- de pj_config_ler (como as taxas de cada um, em pj_taxas)
+revoke select on public.pj_config from authenticated;
+grant select (id, horas_fte, capacidade_padrao_h, horas_dia, moeda, url_base, atualizado_em, atualizado_por)
+  on public.pj_config to authenticated;
 
 -- ============================================================
 -- 14. O PLANO
@@ -1453,24 +1461,86 @@ begin
   return jsonb_build_object('status','ok');
 end $$;
 
--- A configuração: admin e o PMO.
+-- A configuração. Ler: a equipe toda, e a taxa padrão só quem vê custos;
+-- pode_editar diz se a pessoa salva.
+create or replace function public.pj_config_ler()
+returns jsonb language plpgsql stable security definer
+set search_path = public as $$
+declare v_custos boolean := public.pj_ve_custos();
+begin
+  if not public.conta_ativa() then return jsonb_build_object('status','sem_permissao'); end if;
+  return (select jsonb_build_object('status','ok',
+             'horas_fte', c.horas_fte, 'capacidade_padrao_h', c.capacidade_padrao_h, 'horas_dia', c.horas_dia,
+             'moeda', c.moeda, 'url_base', c.url_base, 'taxa_padrao', case when v_custos then c.taxa_padrao end,
+             'atualizado_em', c.atualizado_em, 'atualizado_por', c.atualizado_por,
+             've_custos', v_custos,
+             'pode_editar', public.papel_atual() = 'admin' or public.doc_gestor())
+            from pj_config c where c.id);
+end $$;
+
+-- Salvar: admin e o PMO. Cada chave presente é conferida à parte, e a que
+-- não serve volta em campo; a ausente fica como está. Os números aceitam
+-- vírgula; taxa_padrao vazia (ou null) tira a taxa padrão. O dia de 1 FTE
+-- não passa da semana de 1 FTE.
 create or replace function public.pj_config_salvar(p jsonb)
 returns jsonb language plpgsql volatile security definer
 set search_path = public as $$
+declare
+  c     pj_config;
+  n     pj_config;
+  v_mud jsonb := '{}';
+  v_k   text;
+  v_t   text;
+  v_v   numeric;
+  v_ruim boolean;
 begin
   if not (public.conta_ativa() and (public.papel_atual() = 'admin' or public.doc_gestor())) then
-    return jsonb_build_object('status','sem_permissao'); end if;
-  begin
-    update pj_config set
-      horas_fte           = coalesce(nullif(p->>'horas_fte','')::numeric, horas_fte),
-      capacidade_padrao_h = coalesce(nullif(p->>'capacidade_padrao_h','')::numeric, capacidade_padrao_h),
-      horas_dia           = coalesce(nullif(p->>'horas_dia','')::numeric, horas_dia),
-      taxa_padrao         = case when p ? 'taxa_padrao' then nullif(p->>'taxa_padrao','')::numeric else taxa_padrao end,
-      moeda               = coalesce(upper(nullif(p->>'moeda','')), moeda),
-      url_base            = coalesce(nullif(btrim(p->>'url_base'),''), url_base),
-      atualizado_em       = now()
-    where id;
-  exception when others then return jsonb_build_object('status','invalido','detalhe',sqlerrm); end;
+    return jsonb_build_object('status','sem_permissao','detalhe','A configuração é de admin, da liderança e do PMO.'); end if;
+  if jsonb_typeof(p) is distinct from 'object' then return jsonb_build_object('status','invalido'); end if;
+  select * into c from pj_config where id for update;
+
+  foreach v_k in array array['horas_fte','capacidade_padrao_h','horas_dia','taxa_padrao'] loop
+    continue when not p ? v_k;
+    v_t := case when jsonb_typeof(p->v_k) in ('number','string') then nullif(btrim(p->>v_k), '') end;
+    if v_t is null and jsonb_typeof(p->v_k) not in ('null','string') then
+      return jsonb_build_object('status','invalido','campo',v_k); end if;
+    v_v := null;
+    if v_t is not null then
+      if v_t !~ '^[0-9]{1,9}([.,][0-9]+)?$' then return jsonb_build_object('status','invalido','campo',v_k); end if;
+      v_v := round(replace(v_t, ',', '.')::numeric, 2);
+    end if;
+    v_ruim := case v_k when 'horas_fte'           then v_v is null or v_v <= 0 or v_v > 80
+                       when 'capacidade_padrao_h' then v_v is null or v_v > 80
+                       when 'horas_dia'           then v_v is null or v_v <= 0 or v_v > 24
+                       else coalesce(v_v >= 100000000, false) end;
+    if v_ruim then return jsonb_build_object('status','invalido','campo',v_k); end if;
+    v_mud := v_mud || jsonb_build_object(v_k, v_v);
+  end loop;
+
+  if p ? 'moeda' then
+    v_t := upper(btrim(coalesce(p->>'moeda', '')));
+    if jsonb_typeof(p->'moeda') is distinct from 'string' or v_t !~ '^[A-Z]{3}$' then
+      return jsonb_build_object('status','invalido','campo','moeda'); end if;
+    v_mud := v_mud || jsonb_build_object('moeda', v_t);
+  end if;
+
+  if p ? 'url_base' then
+    v_t := rtrim(btrim(coalesce(p->>'url_base', '')), '/');
+    if jsonb_typeof(p->'url_base') is distinct from 'string' or length(v_t) > 200
+       or v_t !~ '^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$' then
+      return jsonb_build_object('status','invalido','campo','url_base'); end if;
+    v_mud := v_mud || jsonb_build_object('url_base', v_t);
+  end if;
+
+  n := jsonb_populate_record(c, to_jsonb(c) || v_mud);
+  if n.horas_dia > n.horas_fte then
+    return jsonb_build_object('status','invalido','campo', case when p ? 'horas_dia' then 'horas_dia' else 'horas_fte' end);
+  end if;
+  if n is not distinct from c then return jsonb_build_object('status','ok'); end if;
+  update pj_config set horas_fte = n.horas_fte, capacidade_padrao_h = n.capacidade_padrao_h, horas_dia = n.horas_dia,
+         taxa_padrao = n.taxa_padrao, moeda = n.moeda, url_base = n.url_base,
+         atualizado_em = now(), atualizado_por = public.portal_registro_atual()
+   where id;
   return jsonb_build_object('status','ok');
 end $$;
 
@@ -3280,7 +3350,7 @@ declare f text;
 begin
   -- o que o app chama, e o que as políticas perguntam
   foreach f in array array[
-    'pj_plano_abrir(jsonb)','pj_plano_salvar(jsonb)','pj_config_salvar(jsonb)',
+    'pj_plano_abrir(jsonb)','pj_plano_salvar(jsonb)','pj_config_ler()','pj_config_salvar(jsonb)',
     'pj_item_criar(jsonb)','pj_itens_vincular(jsonb)','pj_itens_salvar(jsonb)','pj_item_remover(jsonb)',
     'pj_relacao_salvar(jsonb)','pj_relacao_excluir(jsonb)','pj_linha_base_salvar(jsonb)','pj_linha_base_excluir(jsonb)',
     'pj_alocacoes_salvar(jsonb)','pj_engajamento_salvar(jsonb)','pj_engajamento_excluir(jsonb)',

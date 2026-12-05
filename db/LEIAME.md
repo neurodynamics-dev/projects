@@ -39,13 +39,17 @@ Depois de aplicar:
 
 - **Configuração** (`pj_config`, uma linha só): as horas de 1 FTE por
   semana, a capacidade padrão, as horas do dia, a taxa padrão, a moeda e
-  o endereço do app. Os valores iniciais servem para começar. Pelo app,
-  quem muda é a administração ou a gestão, com a função
-  `pj_config_salvar` (a tela ainda não existe). No SQL Editor, que roda
-  como `postgres`, dá para mudar direto:
+  o endereço do app. Os valores iniciais servem para começar. Quem muda
+  é admin, a liderança e o PMO, na tela **Configuração** do app (no menu
+  deles), que salva por `pj_config_salvar`: cada campo é conferido à
+  parte, e a função guarda quem mudou e quando. A equipe toda lê a
+  tabela, menos a taxa padrão, que é custo: ela vem só por
+  `pj_config_ler`, e só para quem vê custos (como as taxas de
+  `pj_taxas`). No SQL Editor, que roda como `postgres`, dá para mudar
+  direto:
 
   ```sql
-  update pj_config set horas_fte = 40, capacidade_padrao_h = 30, atualizado_em = now() where id;
+  update pj_config set horas_fte = 40, capacidade_padrao_h = 30, atualizado_em = now(), atualizado_por = null where id;
   ```
 - **Superset:** a conta de leitura é criada à mão, fora do repositório,
   como em [superset/LEIAME.md](../superset/LEIAME.md).

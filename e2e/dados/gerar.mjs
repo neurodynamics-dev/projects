@@ -106,10 +106,10 @@ const demo = {
     pj_indicadores: porPlano('pj_indicadores'),
     pj_evm_serie: porPlano('pj_evm_serie'),
     posso_editar_atividade: como(QUEM, `select coalesce(jsonb_object_agg(id, posso_editar_atividade(id)), '{}') from atividades where id in ${itens}`),
+    pj_config_ler: como(QUEM, 'select pj_config_ler()'),
   },
   carga,
   tabelas: {
-    pj_config: linhasDe('select horas_fte, capacidade_padrao_h, horas_dia, moeda, url_base, null::numeric as taxa_padrao from pj_config'),
     pj_capacidades: linhasDe('select registro, desde, horas_semana, observacao from pj_capacidades order by registro, desde'),
     pj_engajamentos: linhasDe('select * from pj_engajamentos order by inicio, registro, pj_plano_codigo(plano_id)'),
     pj_riscos: linhasDe(`select * from pj_riscos where plano_id in (${ids}) order by numero`),

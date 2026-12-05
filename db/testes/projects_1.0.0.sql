@@ -332,8 +332,47 @@ begin
   perform ok(pj_capacidade_salvar('{"registro":47,"horas_semana":10}')->>'status' = 'ok', 'a gestão define a de qualquer um');
   perform ok(pj_taxa_salvar('{"registro":60,"valor_hora":50,"desde":"2026-01-01"}')->>'status' = 'ok', 'a gestão define a taxa');
   perform ok(pj_config_salvar('{"taxa_padrao":40}')->>'status' = 'ok', 'e a taxa padrão');
+
+  raise notice 'Configuração';
+  r := pj_config_ler();
+  perform ok(r->>'status' = 'ok' and (r->>'taxa_padrao')::numeric = 40 and (r->>'ve_custos')::boolean and (r->>'pode_editar')::boolean
+             and (r->>'atualizado_por')::integer = 4, 'admin lê tudo, edita, e fica como quem mudou por último');
+  perform ok(pj_config_salvar('{"horas_fte":0}')->>'campo' = 'horas_fte' and pj_config_salvar('{"horas_fte":"81"}')->>'campo' = 'horas_fte',
+             'a semana de 1 FTE: acima de zero, até 80 h');
+  perform ok(pj_config_salvar('{"horas_dia":null}')->>'campo' = 'horas_dia' and pj_config_salvar('{"horas_dia":"8h"}')->>'campo' = 'horas_dia',
+             'o dia de 1 FTE não fica vazio nem leva texto');
+  perform ok(pj_config_salvar('{"horas_fte":6}')->>'campo' = 'horas_fte' and pj_config_salvar('{"horas_fte":6,"horas_dia":7}')->>'campo' = 'horas_dia',
+             'o dia não passa da semana, e volta o campo que veio');
+  perform ok(pj_config_salvar('{"capacidade_padrao_h":true}')->>'campo' = 'capacidade_padrao_h'
+             and pj_config_salvar('{"taxa_padrao":-1}')->>'campo' = 'taxa_padrao'
+             and pj_config_salvar('{"taxa_padrao":"100000000"}')->>'campo' = 'taxa_padrao', 'números de verdade, nos limites');
+  perform ok(pj_config_salvar('{"moeda":"real"}')->>'campo' = 'moeda' and pj_config_salvar('{"moeda":null}')->>'campo' = 'moeda',
+             'a moeda é o código de três letras');
+  perform ok(pj_config_salvar('{"url_base":"javascript:alert(1)"}')->>'campo' = 'url_base'
+             and pj_config_salvar('{"url_base":"https://projects.neurodynamics.dev/?x=1"}')->>'campo' = 'url_base'
+             and pj_config_salvar('{"url_base":"https://"}')->>'campo' = 'url_base', 'o endereço é http(s), sem consulta');
+  perform ok(pj_config_salvar('[]')->>'status' = 'invalido', 'um objeto');
+  r := pj_config_salvar('{"horas_fte":"37,5","capacidade_padrao_h":"","moeda":" usd ","url_base":"http://localhost:5173/","taxa_padrao":""}');
+  perform ok(r->>'campo' = 'capacidade_padrao_h', 'a capacidade padrão não fica vazia, e nada é salvo');
+  perform ok((select horas_fte = 40 and moeda = 'BRL' and taxa_padrao = 40 from pj_config), 'tudo ou nada');
+  r := pj_config_salvar('{"horas_fte":"37,5","moeda":" usd ","url_base":"http://localhost:5173/","taxa_padrao":""}');
+  perform ok(r->>'status' = 'ok' and (select horas_fte = 37.5 and moeda = 'USD' and url_base = 'http://localhost:5173' and taxa_padrao is null
+                                        and capacidade_padrao_h = 20 and horas_dia = 8 from pj_config),
+             'vírgula, maiúsculas, a barra do fim, a taxa tirada; o que não veio fica');
+  r := pj_config_salvar('{"horas_fte":40,"moeda":"BRL","url_base":"https://projects.neurodynamics.dev","taxa_padrao":40}');
+  perform ok(r->>'status' = 'ok' and (select horas_fte = 40 and moeda = 'BRL' and taxa_padrao = 40 from pj_config), 'de volta');
+  perform eu(17);
+  r := pj_config_ler();
+  perform ok((r->>'taxa_padrao')::numeric = 40 and (r->>'ve_custos')::boolean and not (r->>'pode_editar')::boolean,
+             'quem é do pessoal vê a taxa padrão, mas não edita');
+  perform ok(pj_config_salvar('{"horas_fte":40}')->>'status' = 'sem_permissao', 'e não salva');
   perform eu(11);
+  r := pj_config_ler();
+  perform ok(r->>'status' = 'ok' and r->>'taxa_padrao' is null and not (r->>'ve_custos')::boolean and not (r->>'pode_editar')::boolean
+             and (r->>'horas_fte')::numeric = 40, 'o membro lê a configuração, sem a taxa padrão');
   perform ok(pj_config_salvar('{"taxa_padrao":1}')->>'status' = 'sem_permissao', 'a configuração é de admin e do PMO');
+  perform eu(44);
+  perform ok(pj_config_ler()->>'status' = 'sem_permissao', 'conta bloqueada não lê a configuração');
 end $$;
 
 -- ------------------------------------------------------------
@@ -716,6 +755,9 @@ do $$
 begin
   raise notice 'RLS (como 60)';
   perform ok((select count(*) from pj_taxas) = 0, 'o membro não lê taxas');
+  perform ok(recusa('select taxa_padrao from pj_config') is not null and recusa('select * from pj_config') is not null,
+             'nem a taxa padrão');
+  perform ok((select horas_fte from pj_config) = 40 and (select atualizado_por from pj_config) = 4, 'o resto da configuração, sim');
   perform ok((select count(*) from pj_horas) = (select count(*) from pj_horas where registro = 60) and (select count(*) from pj_horas) > 0,
              'lê as próprias horas');
   perform ok((select count(*) from pj_itens) > 0 and (select count(*) from pj_planos) = 2, 'lê os planos e os itens que vê');

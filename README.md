@@ -54,6 +54,11 @@ próximos marcos e atrasos.
 - a página de cada pessoa;
 - Minhas tarefas e Minhas horas.
 
+**Configuração:** a semana de 1 FTE, o dia de trabalho, a capacidade
+padrão, a moeda, a taxa padrão e o endereço do app, que valem para todos
+os planos. Admin, liderança e PMO mudam; a taxa padrão só aparece para
+quem vê custos.
+
 **Markdown como no GitHub** em todo campo de texto, com as convenções
 do portal:
 

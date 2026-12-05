@@ -26,6 +26,8 @@ p.mini{margin:6px 0}
 .cod{font-family:var(--fm);font-size:.86em;letter-spacing:.04em;color:var(--syn-tx);white-space:nowrap}
 a .cod{margin-right:2px}
 .erro-tx{color:var(--bad-tx);font-size:var(--fs-xs);line-height:1.5;margin:6px 0}
+/* o erro de um campo (Campo erro=…) no lugar da ajuda: a cor do erro, não a da ajuda */
+.fld .mini.erro-tx{color:var(--bad-tx);margin:4px 0 0}
 .atrasado{color:var(--bad-tx)}
 input.atrasado{border-color:color-mix(in srgb,var(--bad) 60%,transparent)}
 .tabela .neg,.spec .neg,.neg{color:var(--bad-tx)}
@@ -767,3 +769,10 @@ a.rc-pessoa:hover{color:var(--syn-tx)}
 .imp-extras label:has(input:disabled){cursor:default;color:var(--muted)}
 .imp-extras input[type=checkbox]{width:15px;height:15px;margin:0;flex:none;accent-color:var(--syn-borda)}
 .imp-extras span{padding-left:23px;font-size:12.5px;color:var(--muted)}
+
+/* ---- configuração --------------------------------------------- */
+.cf{display:flex;flex-direction:column;gap:16px;max-width:880px}
+.cf-campos{display:flex;flex-direction:column;gap:16px}
+.cf-grade{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.cf .fld input[type=url]{width:100%;max-width:560px}
+.cf-acoes{display:flex;gap:8px;flex-wrap:wrap}

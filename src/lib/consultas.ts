@@ -10,7 +10,7 @@ import { acao, ErroApi, ler, type Resposta, rpc, tabela } from './api';
 import { useSessao } from './sessao';
 import { sb } from './supabase';
 import type {
-  Cartao, Comentario, ConfigProjects, DadosPlano, Engajamento, EntradaCarteira, EventoLog, Hora, Indicadores, LinhaCarga, Notificacao,
+  Cartao, Comentario, ConfigLida, DadosPlano, Engajamento, EntradaCarteira, EventoLog, Hora, Indicadores, LinhaCarga, Notificacao,
   PontoSerie, RelatorioStatus, Risco,
 } from './tipos';
 
@@ -132,7 +132,8 @@ export function useCapacidades() {
 export function useConfig() {
   return useQuery({
     queryKey: chaves.config,
-    queryFn: async () => (await tabela<ConfigProjects[]>(sb.from('pj_config').select('horas_fte,capacidade_padrao_h,horas_dia,moeda,url_base,taxa_padrao').limit(1)))[0] ?? null,
+    // pela função: a tabela não entrega a taxa padrão, que só quem vê custos lê
+    queryFn: () => ler<ConfigLida & Resposta>('pj_config_ler') as Promise<ConfigLida>,
     staleTime: 10 * 60_000,
   });
 }

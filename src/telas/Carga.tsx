@@ -292,7 +292,7 @@ function Capacidade({ registro }: { registro: number }) {
   const hist = (q.data ?? []).filter(c => c.registro === registro).sort((a, b) => b.desde.localeCompare(a.desde));
   const hj = iso(hoje());
   const vigente = hist.find(c => c.desde <= hj);
-  const padrao = cfg.data?.capacidade_padrao_h ?? 40;
+  const padrao = cfg.data?.capacidade_padrao_h ?? 20;
 
   const excluir = async (desde: string) => {
     if (!await confirmar('Excluir esta capacidade?', `A capacidade a partir de ${dataBr(desde)} sai do histórico; vale a anterior (ou o padrão).`, { sim: 'Excluir', perigo: true })) return;

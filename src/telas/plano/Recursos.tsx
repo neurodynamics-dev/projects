@@ -287,7 +287,7 @@ function Nivelamento() {
   const de = pc.resultado.inicio ?? pc.inicioProjeto;
   const ate = iso(Math.min(dia(de) + 399, dia(pc.resultado.fim ?? de) + 120));
   const q = useCarga(de, ate, 'dia', pessoas.length ? pessoas : [-1]);
-  const capPadrao = (dados.config?.capacidade_padrao_h ?? 40) / 5;
+  const capPadrao = (dados.config?.capacidade_padrao_h ?? 20) / 5;
 
   const capacidade = useMemo(() => {
     const m = new Map<string, number>();

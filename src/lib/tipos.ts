@@ -83,6 +83,16 @@ export interface ConfigProjects {
   taxa_padrao: number | null;
 }
 
+/** A configuração como pj_config_ler a devolve: a taxa padrão só vem para quem vê custos. */
+export interface ConfigLida extends ConfigProjects {
+  status: 'ok';
+  atualizado_em: string;
+  atualizado_por: number | null;
+  ve_custos: boolean;
+  /** admin, liderança e PMO */
+  pode_editar: boolean;
+}
+
 /** Um item do plano: o cartão do SOMA mais os campos de cronograma. */
 export interface Item {
   id: string;

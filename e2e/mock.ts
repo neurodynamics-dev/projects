@@ -39,6 +39,7 @@ export interface Demo {
     pj_indicadores: Record<string, Linha>;
     pj_evm_serie: Record<string, Linha>;
     posso_editar_atividade: Record<string, boolean>;
+    pj_config_ler: Linha;
   };
   carga: LinhaCarga[];
   tabelas: Record<string, Linha[]>;
@@ -272,6 +273,8 @@ export class Simulador {
       case 'pj_indicadores': return this.rpc.pj_indicadores[a.p_plano] ?? { status: 'nao_encontrado' };
       case 'pj_evm_serie': return this.rpc.pj_evm_serie[a.p_plano] ?? { status: 'nao_encontrado' };
       case 'posso_editar_atividade': return this.rpc.posso_editar_atividade[a.p_id] ?? false;
+      case 'pj_config_ler': return this.rpc.pj_config_ler;
+      case 'pj_config_salvar': return this.salvarConfig(a.p as Linha);
       case 'pj_carga': return carga(a as never);
       case 'notificacoes_marcar_lidas':
         for (const n of this.tabelas.notificacoes) if ((a.p_ids as number[]).includes(n.id as number)) n.lida = true;
@@ -295,6 +298,18 @@ export class Simulador {
     for (const [k, v] of Object.entries(p)) if (k !== 'id') c[k] = v;
     c.atualizado_em = this.agora();
     return { status: 'ok', id: c.id };
+  }
+
+  /** como o banco: só o que veio muda, e quem salvou fica marcado */
+  private salvarConfig(p: Linha) {
+    const c = this.rpc.pj_config_ler;
+    if (!c.pode_editar) return { status: 'sem_permissao', detalhe: 'A configuração é de admin, da liderança e do PMO.' };
+    const n = (v: unknown) => (v === null || v === '' ? null : Number(String(v).replace(',', '.')));
+    for (const k of ['horas_fte', 'capacidade_padrao_h', 'horas_dia', 'taxa_padrao']) if (k in p) c[k] = n(p[k]);
+    if ('moeda' in p) c.moeda = String(p.moeda).trim().toUpperCase();
+    if ('url_base' in p) c.url_base = String(p.url_base).trim().replace(/\/+$/, '');
+    Object.assign(c, { atualizado_em: this.agora(), atualizado_por: demo.usuario.registro });
+    return { status: 'ok' };
   }
 
   private comentar(p: Linha) {

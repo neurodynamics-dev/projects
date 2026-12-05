@@ -8,7 +8,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import { PORTAL_URL, PROJECTS_URL, VERSAO } from '../config';
 import { sb } from '../lib/supabase';
-import { chaves, useCarteira, useNotificacoes } from '../lib/consultas';
+import { chaves, useCarteira, useConfig, useNotificacoes } from '../lib/consultas';
 import { relativo } from '../lib/formato';
 import { destino, ir, useCaminho } from '../lib/rota';
 import { useContaSessao, useSessao } from '../lib/sessao';
@@ -39,6 +39,8 @@ export function Casca({ children }: { children: ReactNode }) {
   const [abertas, setAbertas] = useState<Set<string>>(new Set(['planos']));
   const lateral = useRef<HTMLElement>(null);
   const carteira = useCarteira();
+  // o link da configuração: só para quem a muda (admin, liderança e PMO)
+  const config = useConfig();
   const notif = useNotificacoes(s.perfil.registro);
   const naoLidas = (notif.data ?? []).filter(n => !n.lida).length;
 
@@ -145,6 +147,7 @@ export function Casca({ children }: { children: ReactNode }) {
               </div>
             </div>
           </div>
+          {config.data?.pode_editar && item('#/config', 'ajustes', 'Configuração', caminho === '/config')}
           <span className="lt-divisor">Ecossistema</span>
           <div className="lt-sec" onMouseOver={e => ajustarVoo(e.currentTarget)} onFocus={e => ajustarVoo(e.currentTarget)}>
             <div className="lt-linha">

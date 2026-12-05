@@ -34,6 +34,14 @@ const CAMPOS: Record<string, string> = {
   pai_id: 'a tarefa-resumo', coluna: 'a coluna', colunas: 'as colunas', wip: 'o limite de cartões', valor_hora: 'o valor da hora',
   horas_semana: 'as horas por semana', numero: 'o número da linha de base', ids: 'a seleção', estado: 'o estado',
   inicio_real: 'o início real', fim_real: 'o término real', para: 'o destino', codigo: 'o código', relacoes: 'as dependências',
+  // a configuração
+  horas_fte: 'a semana de 1 FTE', capacidade_padrao_h: 'a capacidade padrão', taxa_padrao: 'a taxa padrão', moeda: 'a moeda',
+  url_base: 'o endereço do app',
+  // a importação
+  plano_id: 'o plano', chave: 'as chaves das tarefas', pai: 'a tarefa-resumo', hierarquia: 'a hierarquia das tarefas',
+  datas: 'as datas', relacao: 'uma dependência', alocacao: 'uma alocação', risco: 'um registro do RAID', riscos: 'o RAID',
+  quadro: 'um quadro', quadros: 'os quadros', engajamento: 'um engajamento', engajamentos: 'os engajamentos',
+  linha_base: 'a linha de base',
 };
 
 export function rotuloCampo(campo?: string): string {
