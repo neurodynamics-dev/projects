@@ -6,6 +6,7 @@ import { ApiProvider } from './api/contexto';
 import { escolherApi } from './api';
 import { criarRouter } from './rotas';
 import { ToastProvider } from './ui/sobreposicoes';
+import { instalarDicas } from './ui/dica';
 import './estilos/app.css';
 
 // o tema escolhido vale antes de a página pintar, como no SOMA
@@ -14,6 +15,8 @@ try {
 } catch {
   /* sem armazenamento: tema escuro */
 }
+
+instalarDicas();
 
 const api = escolherApi();
 const queryClient = new QueryClient({

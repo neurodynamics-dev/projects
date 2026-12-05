@@ -1,110 +1,124 @@
-import { PDFDocument, StandardFonts, rgb } from '@cantoo/pdf-lib';
-import type { ItemDetalhe, Pessoa } from '../../dominio/tipos';
-import { ESTADOS, NATUREZAS } from '../../dominio/estados';
-import { data } from '../../dominio/datas';
-import { compararLetras } from '../../dominio/codigos';
-import { seguro } from '../../exportacao/carimbarPdf';
+import type { ItemDetalhe, Pessoa, Revisao } from '../../dominio/tipos';
+import { CLASSES, ESTADOS, NATUREZAS } from '../../dominio/estados';
+import { compararLetras, departamentoDe } from '../../dominio/codigos';
+import { BASE_DOCS, CINZA, Escritor, Pdf, dataCurta, notaDaClasse, rodape } from '../../exportacao/docnro';
 
-/* O cofre simulado: no Docs de verdade, o arquivo de cada revisão é o
-   que a equipe enviou e o motor guardou. Aqui ele é desenhado na hora,
-   com o conteúdo de exemplo da história, para a cópia ter o que
-   carimbar. */
-
-const TINTA = rgb(0.11, 0.11, 0.12);
-const CINZA = rgb(0.38, 0.38, 0.4);
-const LINHA = rgb(0.8, 0.8, 0.82);
+/* O cofre simulado. No Docs de verdade, o arquivo de cada revisão é o
+   que a equipe envia (o .docx do modelo NRO-PUB-002, exportado em PDF)
+   e o motor guarda. Aqui ele é escrito na hora, no mesmo modelo: o
+   cabeçalho com a logo, o departamento, o título e o código com a
+   revisão; os títulos numerados; as tabelas do template; o histórico
+   de revisões; e, na base, a nota da classe e o número da página.
+   A base reserva os 46 mm da legenda de autenticação da cópia. */
 
 export async function gerarPdfDoCofre(det: ItemDetalhe, letra: string, pessoas: Pessoa[]): Promise<Uint8Array> {
   const { item, conteudo } = det;
-  const rev = det.revisoes.find(r => r.letra === letra);
-  const doc = await PDFDocument.create();
-  const normal = await doc.embedFont(StandardFonts.Helvetica);
-  const negrito = await doc.embedFont(StandardFonts.HelveticaBold);
-  const page = doc.addPage([595.28, 841.89]);
-  const { width: w, height: h } = page.getSize();
-  const M = 56;
-  let y = h - 58;
-  const escrever = (t: string, x: number, size: number, fonte = normal, cor = TINTA, max = w - x - M) => {
-    const linhas = quebrar(seguro(t), fonte, size, max);
-    for (const l of linhas) {
-      page.drawText(l, { x, y, size, font: fonte, color: cor });
-      y -= size * 1.45;
-    }
-  };
+  const controlado = item.natureza === 'controlado';
+  const departamento = departamentoDe(item.codigo);
+  const nome = (id: string) => pessoas.find(p => p.id === id)?.nome ?? id;
 
-  page.drawText('NEURODYNAMICS', { x: M, y, size: 8.5, font: negrito, color: CINZA });
-  const cod = seguro(`${item.codigo}${letra ? `  Rev. ${letra}` : ''}`);
-  page.drawText(cod, { x: w - M - negrito.widthOfTextAtSize(cod, 9), y, size: 9, font: negrito, color: TINTA });
-  y -= 44;
-  escrever(item.titulo, M, 21, negrito);
-  y -= 2;
-  escrever(`${NATUREZAS[item.natureza].rotulo}, ${item.classe.toLowerCase()}`, M, 10, normal, CINZA);
-  y -= 8;
-  page.drawLine({ start: { x: M, y }, end: { x: w - M, y }, thickness: 0.7, color: LINHA });
-  y -= 22;
+  const p = await Pdf.novo();
+  const w = new Escritor(p, { departamento, titulo: item.titulo, codigo: item.codigo, ...(controlado && letra ? { rev: letra } : {}) }, { rodape: BASE_DOCS });
 
-  const dono = pessoas.find(p => p.id === item.dono)?.nome ?? item.dono;
-  const campos: Array<[string, string]> = [
-    ['Dono', dono],
-    ['Revisão', letra ? `Rev. ${letra}${rev?.proposta ? ' (proposta)' : ''}` : 'Sem revisão'],
-    ['Estado desta revisão', rev ? ESTADOS[rev.estado].rotulo : ESTADOS[item.estado].rotulo],
-    ['Ordem de mudança', rev?.ordem ?? 'Nenhuma'],
-    ['Data', rev?.data ? data(rev.data) : 'Ainda não liberada'],
-  ];
-  for (const [k, v] of campos) {
-    page.drawText(seguro(k.toUpperCase()), { x: M, y, size: 7.5, font: negrito, color: CINZA });
-    page.drawText(seguro(v), { x: M + 150, y, size: 10, font: normal, color: TINTA });
-    y -= 17;
-  }
-  y -= 14;
-
-  if (conteudo) {
+  if (item.natureza === 'registro') {
+    w.ficha([
+      [
+        { rotulo: 'Registro', valor: item.codigo },
+        { rotulo: 'Modelo', valor: item.modelo ?? '' },
+      ],
+      [
+        { rotulo: 'Responsável', valor: nome(item.dono) },
+        { rotulo: 'Estado', valor: ESTADOS[item.estado].rotulo },
+      ],
+      [
+        { rotulo: 'Data', valor: dataCurta(item.atualizadoEm) },
+        { rotulo: 'Guarda', valor: item.guarda ?? '' },
+      ],
+    ]);
+    w.titulo('1. Resultado');
+    w.paragrafo(item.resumo ?? item.titulo, { cru: true });
+    if (item.nota) w.nota(item.nota);
+  } else if (controlado && conteudo) {
     for (const s of conteudo.secoes) {
-      escrever(s.titulo, M, 12.5, negrito);
-      y -= 4;
-      for (const l of s.linhas) {
-        if (l.desde && letra && compararLetras(letra, l.desde) < 0) continue;
-        const texto = l.novo && letra && compararLetras(letra, l.novo.letra) >= 0 ? l.novo.texto : l.texto;
-        if (l.id) {
-          page.drawText(seguro(l.id), { x: M, y, size: 10, font: negrito, color: TINTA });
-          escrever(texto, M + 58, 10.5);
-        } else escrever(texto, M, 10.5);
-        y -= 6;
-      }
-      y -= 10;
+      w.titulo(s.titulo);
+      const reqs = s.linhas.filter(l => l.id && vale(l.desde, letra));
+      const prosa = s.linhas.filter(l => !l.id);
+      for (const l of prosa) w.paragrafo(textoNa(l, letra), { cru: true, depois: 3 });
+      if (reqs.length)
+        w.tabela(
+          [
+            { rotulo: 'ID', largura: 0.9, negrito: true },
+            { rotulo: 'Requisito', largura: 6 },
+          ],
+          reqs.map(l => [l.id!, textoNa(l, letra)]),
+        );
     }
+    historico(w, det.revisoes, letra, conteudo.secoes.length + 1);
+  } else if (controlado) {
+    w.titulo('1. Objetivo');
+    w.paragrafo(`${item.resumo ?? item.titulo}`, { cru: true });
+    w.titulo('2. Aplicação');
+    w.paragrafo(`${item.subtipo} de aplicação ${departamento === 'Geral' || departamento === 'NeuroDynamics PD&I' ? 'geral na NeuroDynamics PD&I' : `no ${departamento}`}.`, { cru: true });
+    const refs = det.ligacoes.filter(l => l.sentido === 'vem-de');
+    w.titulo('3. Documentos relacionados');
+    if (refs.length) w.tabela([{ rotulo: 'Código', largura: 1.4 }, { rotulo: 'Título', largura: 4.6 }], refs.map(l => [l.codigo, l.titulo]));
+    else w.paragrafo('Não aplicável.', { cru: true });
+    historico(w, det.revisoes, letra, 4);
   } else {
-    escrever('Resumo', M, 12.5, negrito);
-    y -= 2;
-    escrever(item.resumo ?? item.titulo, M, 10.5);
-    y -= 14;
+    w.ficha([
+      [
+        { rotulo: 'Código', valor: item.codigo },
+        { rotulo: 'Natureza', valor: NATUREZAS[item.natureza].rotulo },
+      ],
+      [
+        { rotulo: 'Responsável', valor: nome(item.dono) },
+        { rotulo: 'Versão', valor: item.revisao ?? item.formato ?? '' },
+      ],
+    ]);
+    w.titulo('1. Descrição');
+    w.paragrafo(item.resumo ?? item.titulo, { cru: true });
+    if (item.natureza === 'midia' && item.midia) {
+      w.espaco(4);
+      w.moldura(`Arquivo de mídia (${item.formato ?? ''}${item.tamanho ? `, ${item.tamanho}` : ''}): ${item.midia.local}, ${dataCurta(item.midia.capturadaEm)}.`, { minimo: 6 });
+    }
   }
 
-  y -= 6;
-  escrever(
-    'Arquivo de demonstração: no Docs de verdade, aqui está o arquivo que a equipe enviou ao cofre, com todas as folhas. O carimbo de rodapé e a marca diagonal são aplicados na hora de baixar.',
-    M,
-    9,
-    normal,
-    CINZA,
-  );
+  w.espaco(4);
+  w.paragrafo('Arquivo de demonstração, escrito pelo cofre simulado do NRO Docs no modelo NRO-PUB-002.', { cru: true, tamanho: 8, cor: CINZA, alinhar: 'left' });
 
-  doc.setTitle(seguro(`${item.codigo} ${item.titulo}`));
-  doc.setProducer('NRO Docs, cofre de demonstração');
-  return doc.save();
+  const natureza = item.natureza === 'registro' ? 'registro' : 'documento';
+  rodape(p, { nota: notaDaClasse(item.classe, departamento, natureza) });
+
+  p.doc.setTitle(`${item.codigo}${controlado && letra ? ` Rev. ${letra}` : ''} ${item.titulo}`);
+  p.doc.setAuthor('NeuroDynamics PD&I');
+  p.doc.setSubject(`${NATUREZAS[item.natureza].rotulo}, classe ${CLASSES[item.classe].rotulo.toLowerCase()}`);
+  p.doc.setProducer('NRO Docs, cofre de demonstração');
+  p.doc.setCreator('NRO Docs');
+  return p.salvar();
 }
 
-function quebrar(texto: string, fonte: { widthOfTextAtSize(t: string, s: number): number }, size: number, max: number): string[] {
-  const palavras = texto.split(/\s+/);
-  const linhas: string[] = [];
-  let atual = '';
-  for (const p of palavras) {
-    const tentativa = atual ? `${atual} ${p}` : p;
-    if (fonte.widthOfTextAtSize(tentativa, size) > max && atual) {
-      linhas.push(atual);
-      atual = p;
-    } else atual = tentativa;
-  }
-  if (atual) linhas.push(atual);
-  return linhas;
+/** A linha existe na revisão pedida? */
+function vale(desde: string | undefined, letra: string) {
+  return !desde || !letra || compararLetras(letra, desde) >= 0;
+}
+
+/** O texto da linha na revisão pedida: o novo, se a revisão já o traz. */
+function textoNa(l: { texto: string; novo?: { letra: string; texto: string } }, letra: string) {
+  return l.novo && letra && compararLetras(letra, l.novo.letra) >= 0 ? l.novo.texto : l.texto;
+}
+
+/* O histórico de revisões no fim do documento: até a revisão do arquivo. */
+function historico(w: Escritor, revisoes: Revisao[], letra: string, n: number) {
+  const ate = revisoes.filter(r => (r.letra === letra || !r.proposta) && compararLetras(r.letra, letra) <= 0).reverse();
+  if (!ate.length) return;
+  w.titulo(`${n}. Histórico de revisões`);
+  w.tabela(
+    [
+      { rotulo: 'Rev.', largura: 0.6, alinhar: 'center' },
+      { rotulo: 'Data', largura: 1.1 },
+      { rotulo: 'Change Order', largura: 1.2 },
+      { rotulo: 'Descrição', largura: 4.6 },
+    ],
+    ate.map(r => [r.letra, r.data ? dataCurta(r.data) : 'Proposta', r.ordem ?? '', r.resumo]),
+  );
 }

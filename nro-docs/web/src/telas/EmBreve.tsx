@@ -2,30 +2,28 @@ import { Link, useParams } from '@tanstack/react-router';
 import { Hourglass } from 'lucide-react';
 import { Cabecalho, Vazio } from '../ui/base';
 
-/* As páginas que o menu já mostra, mas que chegam depois. Cada uma
-   diz o que vai ser e quando, para ninguém achar que sumiu algo. */
+/* As páginas que o menu já mostra e que entram numa fase seguinte do
+   Docs: a definição de cada uma fica no ícone do título. */
 
-const PAGINAS: Record<string, { eyebrow: string; titulo: string; texto: string; acao: { rotulo: string; codigo?: string } }> = {
+const PAGINAS: Record<string, { eyebrow: string; titulo: string; define: string; acao: { rotulo: string; codigo?: string } }> = {
   desvios: {
     eyebrow: 'Mudanças',
-    titulo: 'Desvios',
-    texto:
-      'Um desvio autoriza fazer diferente do documento vigente por um tempo ou numa quantidade definida, sem mudar o documento. Por exemplo: usar outro eletrodo enquanto o de sempre não chega. Chega na segunda fase do Docs, quando pedidos e ordens já estiverem em uso.',
-    acao: { rotulo: 'Ver as ordens de mudança' },
+    titulo: 'Deviations',
+    define:
+      'Deviation: autorização temporária para execução diferente da revisão Released, por prazo ou quantidade definidos, sem alteração do documento. Exemplo: eletrodo alternativo até a reposição do padrão.',
+    acao: { rotulo: 'Change Orders' },
   },
   series: {
     eyebrow: 'Gestão',
     titulo: 'Séries e espaços',
-    texto:
-      'Onde a Qualidade cria as séries de documentos, como NRO-PRO-004, define os emissores e organiza os espaços de cada projeto e departamento. Até lá, as séries seguem o padrão de codificação da NRO-PUB-002.',
-    acao: { rotulo: 'Ler o padrão de codificação', codigo: 'NRO-PUB-002-1' },
+    define: 'Série: sequência de documentos de um emissor, como NRO-PRO-004. Espaço: projeto ou departamento. Codificação conforme a NRO-PUB-002.',
+    acao: { rotulo: 'NRO-PUB-002', codigo: 'NRO-PUB-002' },
   },
   pessoas: {
     eyebrow: 'Gestão',
-    titulo: 'Pessoas e papéis',
-    texto:
-      'Quem escreve, revisa, aprova e libera em cada espaço. As pessoas vêm do SOMA; aqui se define o comitê de mudanças e quem revisa cada série. Até lá, os papéis seguem o procedimento de controle de mudanças.',
-    acao: { rotulo: 'Ler o procedimento', codigo: 'NRO-DIR-002-1' },
+    titulo: 'Pessoas e funções',
+    define: 'Funções por espaço: autor, Reviewer, Owner, Qualidade e CCB. Cadastro de pessoas no SOMA. Até a implantação, funções conforme a NRO-PUB-005.',
+    acao: { rotulo: 'NRO-PUB-005', codigo: 'NRO-PUB-005' },
   },
 };
 
@@ -33,17 +31,16 @@ export function EmBreve({ pagina }: { pagina?: string }) {
   const params = useParams({ strict: false }) as { pagina?: string };
   const p = PAGINAS[pagina ?? params.pagina ?? ''] ?? {
     eyebrow: 'Docs',
-    titulo: 'Em breve',
-    texto: 'Esta parte do Docs ainda está sendo construída.',
-    acao: { rotulo: 'Voltar ao início' },
+    titulo: 'Em implantação',
+    define: 'Página prevista para uma fase seguinte do Docs.',
+    acao: { rotulo: 'Início' },
   };
   return (
     <>
-      <Cabecalho eyebrow={p.eyebrow} titulo={p.titulo} />
+      <Cabecalho eyebrow={p.eyebrow} titulo={p.titulo} dica={p.define} />
       <Vazio
         glyph={<Hourglass className="ic" strokeWidth={1.4} />}
-        titulo="Ainda não está pronto"
-        texto={p.texto}
+        titulo="Em implantação: fase 2 do Docs."
         acao={
           p.acao.codigo ? (
             <Link className="btn ghost" to="/acervo/$codigo" params={{ codigo: p.acao.codigo }}>

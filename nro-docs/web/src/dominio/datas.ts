@@ -54,14 +54,6 @@ export function prazo(iso: string, hoje: string, verbo = 'vence'): string {
   return d === -1 ? `${passado} ontem` : `${passado} há ${-d} dias`;
 }
 
-/** Saudação pela hora do dia. */
-export function saudacao(iso: string): string {
-  const h = Number(hora(iso).slice(0, 2));
-  if (h < 12) return 'Bom dia';
-  if (h < 18) return 'Boa tarde';
-  return 'Boa noite';
-}
-
 /** Número no formato brasileiro: 1.284 e 0,94. */
 export function numero(n: number, casas = 0): string {
   return n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });

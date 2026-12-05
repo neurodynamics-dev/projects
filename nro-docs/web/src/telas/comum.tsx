@@ -31,33 +31,39 @@ export function useMidia(consulta: string): boolean {
   );
 }
 
-const CODIGOS = /(OM-\d{4}|PM-\d{4}|RNC-\d{4}|CAPA-\d{4}|AV-\d{4}|NRO-[A-Z]{3}-\d{3}-\d{1,3}|MID-\d{4}-\d{4}|ARQ-\d{4}-\d{4}|REF-\d{4})/;
+const CODIGOS = /\b(CO-\d{4}|CR-\d{4}|NCR-\d{4}|CAPA-\d{4}|AV-\d{4}|NRO-[A-Z]{3}-\d{3}(?:-\d{1,3})?|MID-\d{4}-\d{4}|ARQ-\d{4}-\d{4}|REF-\d{4}|EVT-\d{4}-\d{4})\b/;
 
-/** Um código que leva ao que ele nomeia: ordem, pedido, RNC, CAPA, aviso ou item do acervo. */
+/** Um código que leva ao que ele nomeia: Change Order, Change Request, NCR, CAPA, aviso, pasta de evento ou item do acervo. */
 export function LinkCodigo({ codigo, children, className = 'link mono' }: { codigo: string; children?: ReactNode; className?: string }) {
   const c = codigo.trim();
   const dentro = children ?? c;
-  if (c.startsWith('OM-'))
+  if (c.startsWith('CO-'))
     return (
       <Link className={className} to="/mudancas/ordens/$codigo" params={{ codigo: c }}>
         {dentro}
       </Link>
     );
-  if (c.startsWith('PM-'))
+  if (c.startsWith('CR-'))
     return (
       <Link className={className} to="/mudancas/pedidos" search={{ sel: c }}>
         {dentro}
       </Link>
     );
-  if (c.startsWith('RNC-') || c.startsWith('CAPA-'))
+  if (c.startsWith('NCR-') || c.startsWith('CAPA-'))
     return (
-      <Link className={className} to="/qualidade" search={{ aba: c.startsWith('RNC-') ? 'rnc' : 'capa' }}>
+      <Link className={className} to="/qualidade" search={{ aba: c.startsWith('NCR-') ? 'rnc' : 'capa' }}>
         {dentro}
       </Link>
     );
   if (c.startsWith('AV-'))
     return (
       <Link className={className} to="/avisos" search={{ id: c }}>
+        {dentro}
+      </Link>
+    );
+  if (c.startsWith('EVT-'))
+    return (
+      <Link className={className} to="/midia/$id" params={{ id: c }}>
         {dentro}
       </Link>
     );
@@ -68,7 +74,7 @@ export function LinkCodigo({ codigo, children, className = 'link mono' }: { codi
   );
 }
 
-/** Texto corrido em que os códigos (OM-0042, NRO-PRO-004-2...) viram links. */
+/** Texto corrido em que os códigos (CO-0042, NRO-PRO-004-2...) viram links. */
 export function ComCodigos({ texto }: { texto: string }) {
   const partes = texto.split(CODIGOS);
   return <>{partes.map((p, i) => (i % 2 === 1 ? <LinkCodigo key={i} codigo={p} /> : p))}</>;
@@ -101,9 +107,7 @@ export function iconeMidia(tipo: MidiaInfo['tipo']) {
 
 export const TIPO_MIDIA: Record<MidiaInfo['tipo'], string> = { foto: 'Foto', video: 'Vídeo', modelo: 'Modelo 3D' };
 
-/** "Uma coisa", "Duas coisas", "5 coisas". */
-export function contar(n: number, singular: string, plural: string, feminino = true): string {
-  if (n === 1) return `${feminino ? 'Uma' : 'Um'} ${singular}`;
-  if (n === 2) return `${feminino ? 'Duas' : 'Dois'} ${plural}`;
-  return `${n} ${plural}`;
+/** "1 cópia", "3 cópias". */
+export function contar(n: number, singular: string, plural: string): string {
+  return `${n} ${n === 1 ? singular : plural}`;
 }

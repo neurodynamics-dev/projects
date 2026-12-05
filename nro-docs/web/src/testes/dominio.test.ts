@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gerarVerificador, lerCodigo, proximaLetra, proximoNumero, validarVerificador } from '../dominio/codigos';
+import { gerarVerificador, lerCodigo, normalizarVerificador, proximaLetra, proximoNumero, validarVerificador } from '../dominio/codigos';
 import { sugerirRito } from '../dominio/rito';
 import { montarCarimbo, type PedidoCarimbo } from '../dominio/carimbo';
 import { data, dataHora, diasEntre, numero, prazo, quando } from '../dominio/datas';
@@ -12,7 +12,7 @@ describe('códigos e revisões', () => {
     expect(lerCodigo('ARQ-2026-0841')).toBeNull();
   });
 
-  it('gasta letras na ordem, e depois de Z vem AA', () => {
+  it('letras de revisão em ordem: depois de Z, AA', () => {
     expect(proximaLetra(undefined)).toBe('A');
     expect(proximaLetra('C')).toBe('D');
     expect(proximaLetra('Z')).toBe('AA');
@@ -21,98 +21,120 @@ describe('códigos e revisões', () => {
     expect(() => proximaLetra('c')).toThrow();
   });
 
-  it('numera pedidos e ordens em sequência', () => {
-    expect(proximoNumero('PM', ['PM-0117', 'PM-0121', 'OM-0042'])).toBe('PM-0122');
-    expect(proximoNumero('OM', [])).toBe('OM-0001');
+  it('numera Change Requests, Change Orders e pastas de evento em sequência', () => {
+    expect(proximoNumero('CR', ['CR-0117', 'CR-0121', 'CO-0042'])).toBe('CR-0122');
+    expect(proximoNumero('CO', [])).toBe('CO-0001');
+    expect(proximoNumero('EVT-2026', ['EVT-2026-0019', 'EVT-2025-0040'])).toBe('EVT-2026-0020');
   });
 
-  it('gera verificadores sem caracteres que se confundem no papel', () => {
+  it('código verificador: três grupos de quatro, alfabeto de Crockford (sem I, L, O, U)', () => {
     for (let i = 0; i < 200; i++) {
       const v = gerarVerificador();
+      expect(v).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
       expect(validarVerificador(v)).toBe(true);
-      expect(v).not.toMatch(/[01ILO]/);
     }
+  });
+
+  it('o verificador digitado é normalizado antes da consulta', () => {
+    const v = gerarVerificador();
+    expect(normalizarVerificador(v.toLowerCase().replace(/-/g, ' '))).toBe(v);
+    expect(normalizarVerificador('curto')).toBeNull();
   });
 });
 
-describe('sugestão de rito', () => {
-  it('segurança, requisito ou outras equipes: crítico', () => {
+describe('sugestão de workflow', () => {
+  it('segurança, produto e regulatório ou alcance: Critical', () => {
     expect(sugerirRito(['sim', 'nao', 'nao', 'nao']).rito).toBe('critico');
     expect(sugerirRito(['nao', 'sim', 'nao', 'nao']).rito).toBe('critico');
     expect(sugerirRito(['nao', 'nao', 'sim', 'nao']).rito).toBe('critico');
-    expect(sugerirRito(['sim', 'sim', 'nao', 'nao']).motivo).toBe('Crítico porque afeta a segurança e muda requisito, risco ou algo regulatório.');
+    expect(sugerirRito(['sim', 'nao', 'nao', 'nao']).motivo).toBe('Critical: critério "Segurança" atendido.');
+    expect(sugerirRito(['sim', 'sim', 'nao', 'nao']).motivo).toBe('Critical: critérios "Segurança" e "Produto e regulatório" atendidos.');
   });
 
-  it('"não sei" nunca deixa o rito cair para editorial', () => {
+  it('critério indefinido nunca leva a Editorial', () => {
     const s = sugerirRito(['nao-sei', 'nao', 'nao', 'sim']);
     expect(s.rito).toBe('padrao');
     expect(s.confirmar).toBe(true);
+    expect(s.motivo).toBe('Standard até a triagem: critério indefinido, confirmação pela Qualidade.');
   });
 
-  it('só forma: editorial; conteúdo dentro de uma equipe: padrão', () => {
-    expect(sugerirRito(['nao', 'nao', 'nao', 'sim']).rito).toBe('editorial');
-    expect(sugerirRito(['nao', 'nao', 'nao', 'nao']).rito).toBe('padrao');
+  it('somente forma: Editorial; conteúdo dentro de uma equipe: Standard', () => {
+    expect(sugerirRito(['nao', 'nao', 'nao', 'sim'])).toMatchObject({ rito: 'editorial', confirmar: false });
+    expect(sugerirRito(['nao', 'nao', 'nao', 'nao'])).toMatchObject({ rito: 'padrao', confirmar: false });
   });
 
-  it('sem respostas, fica em padrão e pede confirmação', () => {
+  it('sem respostas: Standard, com confirmação na triagem', () => {
     expect(sugerirRito([])).toMatchObject({ rito: 'padrao', confirmar: true });
   });
 });
 
-describe('carimbo da cópia', () => {
+describe('carimbo da cópia, no modelo do gerador DocNRO', () => {
   const base: PedidoCarimbo = {
-    item: { codigo: 'NRO-PRO-004-2', titulo: 'USRS do Nebula', natureza: 'controlado', estado: 'vigente' },
-    revisao: { letra: 'C', estado: 'vigente', ordem: 'OM-0031', data: '2026-11-12', resumo: '' },
+    item: { codigo: 'NRO-PRO-004-2', titulo: 'USRS do Nebula', natureza: 'controlado', classe: 'controlado', estado: 'vigente' },
+    revisao: { letra: 'C', estado: 'vigente', ordem: 'CO-0031', data: '2026-11-12', resumo: '' },
     finalidade: 'consulta',
     pessoa: { nome: 'Carla Mendes' },
     em: '2026-12-04T09:14',
-    verificador: '7KQ2-M9XD',
+    verificador: 'Q3MV-2HCT-6KZD',
+    controle: 'C7A7F30D',
   };
 
-  it('vigente para consulta: sem diagonal, com estado, finalidade e verificador', () => {
+  it('Released para consulta: sem marca diagonal, legenda de autenticação completa', () => {
     const c = montarCarimbo(base);
     expect(c.diagonal).toBeNull();
     expect(c.bloqueio).toBeNull();
-    expect(c.linhas).toEqual([
-      'NRO-PRO-004-2 Rev. C, vigente desde 12/11/2026.',
-      'Cópia não controlada quando impressa.',
-      'Baixada por Carla Mendes em 04/12/2026, 09:14. Verificador 7KQ2-M9XD.',
-    ]);
-    expect(c.validacao).toBe('auth.neurodynamics.dev/v/7KQ2-M9XD');
+    expect(c.falta).toBeNull();
+    expect(c.referencia).toBe('NRO-PRO-004-2 Rev. C');
+    expect(c.situacao).toBe('Revisão em vigor (Released) desde 12/11/2026.');
+    expect(c.legenda.titulo).toBe('Cópia não controlada, autenticidade verificável');
+    expect(c.legenda.corpo).toContain('Cópia de NRO-PRO-004-2 Rev. C emitida pelo NRO Docs');
+    expect(c.legenda.corpo).toContain('em 04/12/2026, às 09h14 (horário oficial de Brasília), para Carla Mendes.');
+    expect(c.legenda.corpo).toContain('auth.neurodynamics.dev, informando o código verificador Q3MV-2HCT-6KZD e o código de controle C7A7F30D');
   });
 
-  it('proposta em ordem: diagonal PROPOSTA e aviso de não usar', () => {
-    const c = montarCarimbo({ ...base, revisao: { letra: 'D', estado: 'em-revisao', ordem: 'OM-0042', proposta: true, resumo: '' } });
-    expect(c.diagonal).toBe('PROPOSTA OM-0042');
-    expect(c.linhas[0]).toBe('NRO-PRO-004-2 Rev. D proposta na OM-0042. Não vigente. Não usar para execução.');
+  it('revisão proposta: marca PROPOSED com a CO', () => {
+    const c = montarCarimbo({ ...base, revisao: { letra: 'D', estado: 'em-revisao', ordem: 'CO-0042', proposta: true, resumo: '' } });
+    expect(c.diagonal).toBe('PROPOSED CO-0042');
+    expect(c.situacao).toBe('Revisão proposta na CO-0042, sem release: sem validade para execução.');
   });
 
-  it('cópia controlada só da vigente, e pede o local', () => {
-    const proposta = montarCarimbo({ ...base, finalidade: 'controlada', revisao: { letra: 'D', estado: 'em-revisao', ordem: 'OM-0042', resumo: '' } });
-    expect(proposta.bloqueio).toMatch(/só da revisão vigente/);
-    const semLocal = montarCarimbo({ ...base, finalidade: 'controlada' });
-    expect(semLocal.falta).toMatch(/onde a cópia vai ficar/);
+  it('cópia controlada: somente da revisão Released, com local', () => {
+    const proposta = montarCarimbo({ ...base, finalidade: 'controlada', revisao: { letra: 'D', estado: 'em-revisao', ordem: 'CO-0042', resumo: '' } });
+    expect(proposta.bloqueio).toBe('Cópia controlada somente da revisão em vigor (Released).');
+    expect(montarCarimbo({ ...base, finalidade: 'controlada' }).falta).toBe('Local da cópia controlada obrigatório.');
     const ok = montarCarimbo({ ...base, finalidade: 'controlada', destino: 'Bancada 2 do LABBIO', numeroCopia: 2 });
     expect(ok.falta).toBeNull();
-    expect(ok.linhas[1]).toBe('Cópia controlada nº 2, Bancada 2 do LABBIO. Recolher quando sair nova revisão.');
+    expect(ok.legenda.titulo).toBe('Cópia controlada nº 2, autenticidade verificável');
+    expect(ok.legenda.corpo).toContain('para Carla Mendes, local Bancada 2 do LABBIO.');
   });
 
-  it('substituída diz por qual revisão e quando', () => {
+  it('Superseded: a revisão substituta e a data', () => {
     const c = montarCarimbo({
       ...base,
-      revisao: { letra: 'B', estado: 'substituido', ordem: 'OM-0022', data: '2026-09-02', resumo: '' },
+      revisao: { letra: 'B', estado: 'substituido', ordem: 'CO-0022', data: '2026-09-02', resumo: '' },
       substituta: { letra: 'C', estado: 'vigente', data: '2026-11-12', resumo: '' },
     });
-    expect(c.diagonal).toBe('SUBSTITUÍDO');
-    expect(c.linhas[0]).toBe('NRO-PRO-004-2 Rev. B, substituída pela Rev. C em 12/11/2026.');
+    expect(c.diagonal).toBe('SUPERSEDED');
+    expect(c.situacao).toBe('Revisão substituída pela Rev. C em 12/11/2026: sem validade para execução.');
   });
 
-  it('norma licenciada não sai para fora; confidencial leva o nome em mosaico', () => {
-    const norma = montarCarimbo({ ...base, item: { codigo: 'REF-0031', titulo: 'ABNT NBR IEC 60601-1', natureza: 'externo', estado: 'em-uso', licenciado: true }, revisao: null, finalidade: 'externa', destino: 'Hospital parceiro' });
-    expect(norma.bloqueio).toMatch(/licenciada/);
-    const conf = montarCarimbo({ ...base, item: { codigo: 'ARQ-2026-0866', titulo: 'Notas', natureza: 'nao-controlado', estado: 'ativo', confidencial: true }, revisao: null });
-    expect(conf.mosaico).toBe('Carla Mendes');
-    expect(conf.linhas[1]).toMatch(/^Confidencial, uso exclusivo de Carla Mendes\./);
+  it('envio externo: destinatário obrigatório; norma licenciada bloqueada', () => {
+    expect(montarCarimbo({ ...base, finalidade: 'externa' }).falta).toBe('Destinatário obrigatório: pessoa e instituição.');
+    const norma = montarCarimbo({
+      ...base,
+      item: { codigo: 'REF-0031', titulo: 'ABNT NBR IEC 60601-1', natureza: 'externo', classe: 'controlado', estado: 'em-uso', licenciado: true },
+      revisao: null,
+      finalidade: 'externa',
+      destino: 'Hospital parceiro',
+    });
+    expect(norma.bloqueio).toBe('Norma licenciada para uso interno: envio externo não permitido.');
+  });
+
+  it('confidencial: nome de quem baixou em mosaico e uso exclusivo na legenda', () => {
+    const c = montarCarimbo({ ...base, item: { codigo: 'ARQ-2026-0866', titulo: 'Notas', natureza: 'nao-controlado', classe: 'confidencial', estado: 'ativo' }, revisao: null });
+    expect(c.mosaico).toBe('Carla Mendes');
+    expect(c.legenda.corpo).toContain('Uso exclusivo de Carla Mendes.');
+    expect(c.situacao).toBe('Documento não controlado: não substitui documento controlado.');
   });
 });
 

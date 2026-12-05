@@ -2,14 +2,15 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useNomes, useOrdens, useSessao } from '../api/consultas';
 import type { OrdemMudanca } from '../dominio/tipos';
-import { ESTADOS_ORDEM, RITOS_ROTULO } from '../dominio/estados';
-import { ETAPAS_ORDEM, etapaDaOrdem, resumoDaOrdem, vezDe } from '../dominio/ordem';
-import { Barras, Cabecalho, Cartao, cx, ErroTela, Pill, SectionNav, Vazio } from '../ui/base';
+import { DEFINE_ESTADO_ORDEM, ESTADOS_ORDEM } from '../dominio/estados';
+import { EDICAO } from '../dominio/edicao';
+import { DEFINE_CO, DEFINE_ETAPAS, ETAPAS_ORDEM, etapaDaOrdem, resumoDaOrdem, vezDe } from '../dominio/ordem';
+import { RITOS } from '../dominio/rito';
+import { Barras, Cabecalho, Cartao, cx, ErroTela, PillDef, SectionNav, Vazio } from '../ui/base';
 import { Carregando } from './comum';
 
-/* As ordens de mudança. Uma ordem leva a proposta de revisão nova
-   pelas etapas preparar, revisar, aprovar e liberar. Enquanto não é
-   liberada, a revisão atual continua valendo. */
+/* As Change Orders: abertas (Draft, In Review, In Approval), Released e
+   todas. Até o release, a revisão Released atual segue em vigor. */
 
 type Grupo = 'abertas' | 'liberadas' | 'todas';
 
@@ -33,45 +34,37 @@ export function Ordens() {
     <>
       <Cabecalho
         eyebrow="Mudanças"
-        titulo="Ordens de mudança"
-        lead="A ordem leva a proposta de revisão nova pelas aprovações até a liberação. Enquanto ela não é liberada, a revisão atual continua valendo."
+        titulo="Change Orders"
+        dica={DEFINE_CO}
         acoes={
           <Link className="btn ghost" to="/mudancas/pedidos/novo">
-            Pedir mudança
+            Novo Change Request
           </Link>
         }
       />
       <SectionNav<Grupo>
-        rotulo="Ordens"
+        rotulo="Change Orders"
         atual={grupo}
         aoEscolher={setGrupo}
         itens={[
           { chave: 'abertas', rotulo: 'Abertas', n: abertas.length, sua: minhas > 0 },
-          { chave: 'liberadas', rotulo: 'Liberadas', n: todas.filter(o => o.estado === 'liberada').length },
+          { chave: 'liberadas', rotulo: 'Released', n: todas.filter(o => o.estado === 'liberada').length },
           { chave: 'todas', rotulo: 'Todas', n: todas.length },
         ]}
       />
       <div className="acervo-grade">
         <div>
           {lista.length === 0 ? (
-            <Vazio
-              titulo={grupo === 'abertas' ? 'Nenhuma ordem aberta' : 'Nenhuma ordem aqui'}
-              texto="Ordens nascem de pedidos aceitos na triagem."
-              acao={
-                <Link className="btn ghost" to="/mudancas/pedidos">
-                  Ver os pedidos
-                </Link>
-              }
-            />
+            <Vazio titulo={grupo === 'abertas' ? 'Nenhuma Change Order aberta.' : 'Nenhuma Change Order.'} />
           ) : (
             <div className="wrap">
               <table className="tabela trabalho fixa ordens">
-                <caption className="sr">Ordens de mudança, {lista.length}.</caption>
+                <caption className="sr">Change Orders, {lista.length}.</caption>
                 <thead>
                   <tr>
                     <th scope="col">Código</th>
-                    <th scope="col">Ordem</th>
-                    <th scope="col">Rito</th>
+                    <th scope="col">Change Order</th>
+                    <th scope="col">Workflow</th>
                     <th scope="col">Estado</th>
                   </tr>
                 </thead>
@@ -84,12 +77,9 @@ export function Ordens() {
             </div>
           )}
         </div>
-        <aside className="resumo" aria-label="Ordens por etapa">
-          <Cartao titulo="Abertas, por etapa">
-            <Barras rotulo="Ordens abertas por etapa" itens={porEtapa} />
-            <p className="faz">
-              Preparar: quem escreve monta a proposta. Revisar: o revisor dá parecer. Aprovar: assinam a dona, a Qualidade e, no rito crítico, o comitê. Liberar: a Qualidade faz a revisão nova valer.
-            </p>
+        <aside className="resumo" aria-label="Change Orders abertas por etapa">
+          <Cartao titulo="Abertas por etapa" dica={DEFINE_ETAPAS}>
+            <Barras rotulo="Change Orders abertas por etapa" itens={porEtapa} />
           </Cartao>
         </aside>
       </div>
@@ -99,6 +89,7 @@ export function Ordens() {
 
 function LinhaOrdem({ o, sua, dona, aoAbrir }: { o: OrdemMudanca; sua: boolean; dona: string; aoAbrir: () => void }) {
   const e = ESTADOS_ORDEM[o.estado];
+  const aberta = o.estado !== 'liberada' && o.estado !== 'cancelada';
   return (
     <tr className={cx('click', sua && 'sua')} onClick={aoAbrir}>
       <td>
@@ -109,16 +100,25 @@ function LinhaOrdem({ o, sua, dona, aoAbrir }: { o: OrdemMudanca; sua: boolean; 
       <td>
         <span className="t-tit">{o.titulo}</span>
         <span className="t-meta">
-          {o.itens.map(i => `${i.codigo} ${i.de || 'nova'} para ${i.para}`).join('; ')}. Dona: {dona}.
+          {o.itens.map(i => `${i.codigo}: ${i.de ? `Rev. ${i.de} → ${i.para}` : `nova, Rev. ${i.para}`}`).join('; ')}. Owner: {dona}.
         </span>
         <span className={cx('t-situacao', sua && 'sua')}>
-          {sua ? 'Sua vez de assinar. ' : ''}
+          {sua ? 'Assinatura pendente da sessão. ' : ''}
           {resumoDaOrdem(o)}
         </span>
       </td>
-      <td>{RITOS_ROTULO[o.rito]}</td>
+      <td>{RITOS[o.rito].nome}</td>
       <td>
-        <Pill tom={e.tom}>{e.rotulo}</Pill>
+        <span className="pills">
+          <PillDef tom={e.tom} define={DEFINE_ESTADO_ORDEM[o.estado]}>
+            {e.rotulo}
+          </PillDef>
+          {o.lock && aberta && (
+            <PillDef tom={EDICAO.lock.tom} define={EDICAO.lock.define}>
+              {EDICAO.lock.rotulo}
+            </PillDef>
+          )}
+        </span>
       </td>
     </tr>
   );

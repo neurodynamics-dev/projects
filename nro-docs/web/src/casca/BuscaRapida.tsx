@@ -26,7 +26,7 @@ export function BuscaRapida({ aberta, aoFechar, aoEscolher }: { aberta: boolean;
         <input
           id="busca-rapida"
           autoComplete="off"
-          placeholder="Por exemplo: USRS, NRO-PRO-004 ou bancada"
+          placeholder="NRO-PRO-004-2, USRS, bancada"
           value={texto}
           onChange={e => setTexto(e.target.value)}
           onKeyDown={e => {
@@ -53,8 +53,8 @@ export function BuscaRapida({ aberta, aoFechar, aoEscolher }: { aberta: boolean;
             <PillEstado estado={i.estado} />
           </li>
         ))}
-        {termo.length > 1 && !isFetching && res.length === 0 && <li className="busca-nada">Nada com "{termo}". Tente outra palavra do título ou parte do código.</li>}
-        {termo.length <= 1 && <li className="busca-nada">Digite duas letras ou mais. Setas escolhem, Enter abre.</li>}
+        {termo.length > 1 && !isFetching && res.length === 0 && <li className="busca-nada">Nenhum item para "{termo}".</li>}
+        {termo.length <= 1 && <li className="busca-nada">Mínimo de dois caracteres.</li>}
       </ul>
     </Dialogo>
   );

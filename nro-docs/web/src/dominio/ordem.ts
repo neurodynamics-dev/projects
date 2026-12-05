@@ -1,29 +1,31 @@
 import type { Aprovacao, OrdemMudanca } from './tipos';
 import { dataHora } from './datas';
 
-/* Como a ordem de mudança se explica para quem olha: em que etapa
-   está, quem falta e o que cada função assina. As mesmas frases na
-   mesa, na lista de ordens e na página da ordem. */
+/* A Change Order para quem olha: a etapa do workflow, as aprovações
+   pendentes e o que cada função assina. As mesmas frases na mesa, na
+   lista de CO e na página da CO. */
 
-export const ETAPAS_ORDEM = ['Preparar', 'Revisar', 'Aprovar', 'Liberar'] as const;
+export const ETAPAS_ORDEM = ['Draft', 'In Review', 'In Approval', 'Release'] as const;
 
-export const FUNCAO: Record<Aprovacao['funcao'], { rotulo: string; curto: string; como: string }> = {
-  revisor: { rotulo: 'Revisor técnico', curto: 'revisor', como: 'como revisor' },
-  dona: { rotulo: 'Dona do documento', curto: 'dona', como: 'como dona' },
-  qualidade: { rotulo: 'Qualidade', curto: 'Qualidade', como: 'pela Qualidade' },
-  comite: { rotulo: 'Comitê de mudanças', curto: 'comitê', como: 'pelo comitê de mudanças' },
+export const DEFINE_CO =
+  'Change Order (CO): execução de Change Request aprovado. Branch com a cópia de trabalho de cada item afetado; release conjunto das revisões novas no fim do workflow.';
+
+export const DEFINE_ETAPAS =
+  'Draft: preparação e check-out das cópias de trabalho. In Review: parecer do Reviewer. In Approval: aprovações do Owner, da Qualidade e, no workflow Critical, do CCB. Release: pela Qualidade, com todas as aprovações.';
+
+export const FUNCAO: Record<Aprovacao['funcao'], { rotulo: string; define: string }> = {
+  revisor: { rotulo: 'Reviewer', define: 'Reviewer: revisor técnico. Parecer sobre o conteúdo antes das aprovações.' },
+  dona: { rotulo: 'Owner', define: 'Owner: responsável pelo documento e pela CO.' },
+  qualidade: { rotulo: 'Qualidade', define: 'Qualidade: conformidade com o procedimento de controle de mudanças (NRO-PUB-005); release.' },
+  comite: { rotulo: 'CCB', define: 'CCB (Change Control Board): comitê de mudanças. Aprovação final do workflow Critical.' },
 };
 
-export function rotuloFuncao(f: Aprovacao['funcao']): string {
-  return FUNCAO[f].como;
-}
-
-/** Todas as aprovações e pareceres feitos: só falta a Qualidade liberar. */
+/** Todas as aprovações e pareceres feitos: falta o release da Qualidade. */
 export function prontaParaLiberar(o: OrdemMudanca): boolean {
   return o.estado === 'em-aprovacao' && o.aprovacoes.every(a => a.estado === 'aprovou' || a.estado === 'favoravel');
 }
 
-/** A etapa em que a ordem está, de 0 (preparar) a 4 (liberada). */
+/** A etapa da CO, de 0 (Draft) a 4 (Released). */
 export function etapaDaOrdem(o: OrdemMudanca): number {
   switch (o.estado) {
     case 'em-preparacao':
@@ -39,7 +41,7 @@ export function etapaDaOrdem(o: OrdemMudanca): number {
   }
 }
 
-/** É a vez desta pessoa assinar nesta ordem? Parecer na revisão, aprovação depois. */
+/** A pessoa tem assinatura pendente nesta etapa? Parecer em In Review, aprovação em In Approval. */
 export function vezDe(o: OrdemMudanca, pessoa: string | undefined): Aprovacao | null {
   if (!pessoa) return null;
   const minha = o.aprovacoes.find(a => a.pessoa === pessoa && a.estado === 'pendente');
@@ -49,15 +51,20 @@ export function vezDe(o: OrdemMudanca, pessoa: string | undefined): Aprovacao | 
   return null;
 }
 
-/** "Etapa 3 de 4. Faltam duas aprovações: Qualidade e comitê." */
+function juntar(xs: string[]): string {
+  return xs.length > 1 ? `${xs.slice(0, -1).join(', ')} e ${xs.at(-1)}` : (xs[0] ?? '');
+}
+
+/** "In Approval. Aprovações pendentes: Qualidade e CCB." */
 export function resumoDaOrdem(o: OrdemMudanca): string {
-  if (o.estado === 'em-preparacao') return o.devolucao ? `Devolvida para ajustes em ${dataHora(o.devolucao.em)}.` : 'Etapa 1 de 4. A proposta está sendo preparada.';
-  if (o.estado === 'em-revisao') return 'Etapa 2 de 4. Esperando o parecer do revisor.';
-  if (o.estado === 'liberada') return `Liberada em ${dataHora(o.liberadaEm)}.`;
-  if (o.estado === 'cancelada') return 'Cancelada.';
+  if (o.estado === 'em-preparacao') {
+    if (o.lock?.motivo === 'qualidade') return 'Draft. Branch em lock pela Qualidade.';
+    return o.devolucao ? `Draft. Devolvida em ${dataHora(o.devolucao.em)}.` : 'Draft. Cópias de trabalho em edição.';
+  }
+  if (o.estado === 'em-revisao') return 'In Review. Parecer do Reviewer pendente.';
+  if (o.estado === 'liberada') return `Released em ${dataHora(o.liberadaEm)}.`;
+  if (o.estado === 'cancelada') return 'Cancelled.';
   const faltam = o.aprovacoes.filter(a => a.estado === 'pendente');
-  if (!faltam.length) return 'Etapa 4 de 4. Aprovada: falta a Qualidade liberar.';
-  const nomes = faltam.map(a => FUNCAO[a.funcao].curto);
-  const n = faltam.length === 1 ? 'Falta uma aprovação' : `Faltam ${['', 'uma', 'duas', 'três', 'quatro'][faltam.length]} aprovações`;
-  return `Etapa 3 de 4. ${n}: ${nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' e ' + nomes.at(-1) : nomes[0]}.`;
+  if (!faltam.length) return 'In Approval. Aprovações concluídas; release pendente.';
+  return `In Approval. ${faltam.length === 1 ? 'Aprovação pendente' : 'Aprovações pendentes'}: ${juntar(faltam.map(a => FUNCAO[a.funcao].rotulo))}.`;
 }

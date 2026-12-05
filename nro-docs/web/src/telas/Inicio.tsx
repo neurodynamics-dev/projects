@@ -2,15 +2,21 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useMesa, useNomes } from '../api/consultas';
 import type { Mesa } from '../api/DocsApi';
-import { ESTADOS_CAPA, ESTADOS_ORDEM, ESTADOS_PEDIDO, RITOS_ROTULO } from '../dominio/estados';
+import { DEFINE_ESTADO_CAPA, DEFINE_ESTADO_ORDEM, DEFINE_ESTADO_PEDIDO, ESTADOS_CAPA, ESTADOS_ORDEM, ESTADOS_PEDIDO } from '../dominio/estados';
 import { rotuloRevisao } from '../dominio/codigos';
-import { data, porExtenso, prazo, quando, saudacao } from '../dominio/datas';
+import { rotuloIteracao } from '../dominio/edicao';
+import { data, dataHora, porExtenso, prazo, quando } from '../dominio/datas';
 import { resumoDaOrdem } from '../dominio/ordem';
-import { Cabecalho, Cartao, cx, ErroTela, Pill, PillEstado, Vazio } from '../ui/base';
+import { RITOS } from '../dominio/rito';
+import { Cabecalho, Cartao, cx, ErroTela, PillDef, PillEstado, Vazio } from '../ui/base';
 import { Carregando, ComCodigos, contar, LinkCodigo, useAgora } from './comum';
 
-/* A mesa: o que é da pessoa fazer, o que ela acompanha e o que mudou.
-   A primeira coisa da lista "Sua vez" leva o único botão Synapse. */
+/* Início: as pendências da pessoa da sessão, o que ela acompanha e as
+   alterações recentes do acervo. A primeira pendência leva o único
+   botão sólido da tela. */
+
+const DEFINE_INICIO =
+  'Início: pendências da pessoa da sessão (assinatura, ciência, check-out, submissão, triagem, release, recolhimento de cópias e revisão periódica), itens em acompanhamento e alterações dos últimos 7 dias.';
 
 export function Inicio() {
   const q = useMesa();
@@ -18,18 +24,23 @@ export function Inicio() {
   if (q.isPending) return <Carregando />;
   if (q.error) return <ErroTela erro={q.error} />;
   const m = q.data;
-  const primeiro = m.pessoa.nome.split(' ')[0];
   const n = m.suaVez.length;
 
   return (
     <>
       <Cabecalho
         eyebrow={porExtenso(agora)}
-        titulo={`${saudacao(agora)}, ${primeiro}`}
-        lead={n ? `${contar(n, 'coisa espera', 'coisas esperam')} por você.` : 'Nada esperando por você agora.'}
+        titulo="Início"
+        dica={DEFINE_INICIO}
+        meta={
+          <>
+            <span>Sessão: {m.pessoa.nome}</span>
+            <span>{n ? contar(n, 'pendência', 'pendências') : 'Sem pendências'}</span>
+          </>
+        }
         acoes={
           <Link className="btn ghost" to="/mudancas/pedidos/novo">
-            Pedir mudança
+            Novo Change Request
           </Link>
         }
       />
@@ -38,7 +49,7 @@ export function Inicio() {
           <Cartao
             titulo={
               <>
-                Sua vez<span className="n">{n}</span>
+                Pendências<span className="n">{n}</span>
               </>
             }
           >
@@ -49,49 +60,15 @@ export function Inicio() {
                 ))}
               </div>
             ) : (
-              <Vazio
-                titulo="Nada esperando por você"
-                texto="Quando alguém pedir sua aprovação, ou sair uma revisão que você precisa conhecer, aparece aqui."
-                acao={
-                  <Link className="btn ghost" to="/acervo">
-                    Ver o acervo
-                  </Link>
-                }
-              />
+              <Vazio titulo="Nenhuma pendência." />
             )}
           </Cartao>
-          <Cartao titulo="Acompanhando">
-            {m.acompanhando.length ? <Acompanhando itens={m.acompanhando} agora={agora} /> : <p className="peq mudo">Nada em andamento com o seu nome.</p>}
-          </Cartao>
-          <Cartao titulo="Para quem chega ao Docs">
-            <div className="ideias">
-              <div className="ideia">
-                <span className="num">01</span>
-                <b>Tudo tem uma natureza</b>
-                <p>Documento controlado, registro, não controlado, mídia ou externo. A natureza diz o que pode mudar e quem aprova.</p>
-              </div>
-              <div className="ideia">
-                <span className="num">02</span>
-                <b>Documento muda por ordem</b>
-                <p>Ninguém edita a revisão que vale. Pede-se a mudança, a ordem leva a proposta até a liberação, e só então a letra nova vale.</p>
-              </div>
-              <div className="ideia">
-                <span className="num">03</span>
-                <b>Toda cópia sai carimbada</b>
-                <p>O rodapé diz qual revisão é, se vale e quem baixou. O verificador confere a cópia em segundos, até fora da empresa.</p>
-              </div>
-            </div>
-            <p className="peq quieto rodape-card">
-              O guia completo está sendo escrito:{' '}
-              <Link className="link mono" to="/acervo/$codigo" params={{ codigo: 'NRO-PUB-001-1' }}>
-                NRO-PUB-001-1
-              </Link>
-              , em rascunho.
-            </p>
+          <Cartao titulo="Em acompanhamento" dica="Em acompanhamento: Change Orders e Change Requests com a pessoa da sessão como Owner, solicitante ou aprovador, e CAPA sob sua responsabilidade.">
+            {m.acompanhando.length ? <Acompanhando itens={m.acompanhando} agora={agora} /> : <p className="peq mudo">Nenhum item em acompanhamento.</p>}
           </Cartao>
         </div>
         <div className="coluna">
-          <Cartao titulo="Mudou nos últimos 7 dias">
+          <Cartao titulo="Alterações dos últimos 7 dias">
             {m.mudou.length ? (
               <div className="lista-linhas">
                 {m.mudou.map(x => (
@@ -110,10 +87,10 @@ export function Inicio() {
                 ))}
               </div>
             ) : (
-              <p className="peq mudo">Nenhuma revisão nova na última semana.</p>
+              <p className="peq mudo">Nenhuma revisão nova nos últimos 7 dias.</p>
             )}
           </Cartao>
-          <Cartao titulo="Vistos por último">
+          <Cartao titulo="Acessos recentes">
             {m.recentes.length ? (
               <div className="lista-linhas compacta">
                 {m.recentes.map(i => (
@@ -129,7 +106,7 @@ export function Inicio() {
                 ))}
               </div>
             ) : (
-              <p className="peq mudo">O que você abrir aparece aqui, para voltar rápido.</p>
+              <p className="peq mudo">Nenhum acesso recente.</p>
             )}
           </Cartao>
         </div>
@@ -159,16 +136,16 @@ function LinhaVez({ v, primeira, agora }: { v: Mesa['suaVez'][number]; primeira:
     case 'aviso':
       return (
         <Vez
-          tipo="Tomar ciência"
-          titulo={`${v.titulo} mudou para a Rev. ${v.aviso.revisao}`}
+          tipo="Ciência"
+          titulo={`${v.titulo}: Rev. ${v.aviso.revisao}`}
           detalhe={
             <>
-              <span className="mono">{v.aviso.item}</span>, publicado {quando(v.aviso.publicadoEm, agora)}. {contar(v.aviso.mudancas.length, 'mudança', 'mudanças')} no que se faz.
+              <span className="mono">{v.aviso.item}</span>, aviso de revisão de {quando(v.aviso.publicadoEm, agora)}. {contar(v.aviso.mudancas.length, 'alteração', 'alterações')}.
             </>
           }
           acao={
             <Link className={btn} to="/avisos" search={{ id: v.aviso.id }}>
-              Ler o que mudou
+              Aviso de revisão
             </Link>
           }
         />
@@ -176,12 +153,12 @@ function LinhaVez({ v, primeira, agora }: { v: Mesa['suaVez'][number]; primeira:
     case 'aprovacao':
       return (
         <Vez
-          tipo={v.funcao === 'revisor' ? 'Dar parecer' : 'Aprovar'}
+          tipo={v.funcao === 'revisor' ? 'Parecer' : 'Aprovação'}
           titulo={`${v.ordem.codigo}: ${v.ordem.titulo}`}
-          detalhe={`Rito ${RITOS_ROTULO[v.ordem.rito].toLowerCase()}. ${resumoDaOrdem(v.ordem)}`}
+          detalhe={`Workflow ${RITOS[v.ordem.rito].nome}. ${resumoDaOrdem(v.ordem)}`}
           acao={
             <Link className={btn} to="/mudancas/ordens/$codigo" params={{ codigo: v.ordem.codigo }}>
-              Abrir a ordem
+              Abrir CO
             </Link>
           }
         />
@@ -189,12 +166,38 @@ function LinhaVez({ v, primeira, agora }: { v: Mesa['suaVez'][number]; primeira:
     case 'liberacao':
       return (
         <Vez
-          tipo="Liberar"
+          tipo="Release"
           titulo={`${v.ordem.codigo}: ${v.ordem.titulo}`}
-          detalhe="Todas as aprovações estão feitas. Liberar faz as revisões novas valerem e avisa quem usa."
+          detalhe="Aprovações concluídas. Release: revisões novas em Released e aviso de revisão aos usuários."
           acao={
             <Link className={btn} to="/mudancas/ordens/$codigo" params={{ codigo: v.ordem.codigo }}>
-              Revisar e liberar
+              Abrir CO
+            </Link>
+          }
+        />
+      );
+    case 'checkout':
+      return (
+        <Vez
+          tipo="Check-out"
+          titulo={`${v.item.codigo}: ${v.item.titulo}`}
+          detalhe={`Cópia de trabalho Rev. ${v.proposta.letra} (iteração ${rotuloIteracao(v.proposta)}), branch da ${v.ordem}. Check-out desde ${v.proposta.checkout ? dataHora(v.proposta.checkout.em) : ''}: check-in ou undo check-out pendente.`}
+          acao={
+            <Link className={btn} to="/mudancas/ordens/$codigo" params={{ codigo: v.ordem }}>
+              Abrir CO
+            </Link>
+          }
+        />
+      );
+    case 'submissao':
+      return (
+        <Vez
+          tipo="Submissão"
+          titulo={`${v.ordem.codigo}: ${v.ordem.titulo}`}
+          detalhe="Cópias de trabalho com check-in. Submissão pendente: Owner."
+          acao={
+            <Link className={btn} to="/mudancas/ordens/$codigo" params={{ codigo: v.ordem.codigo }}>
+              Abrir CO
             </Link>
           }
         />
@@ -202,16 +205,16 @@ function LinhaVez({ v, primeira, agora }: { v: Mesa['suaVez'][number]; primeira:
     case 'triagem':
       return (
         <Vez
-          tipo="Triagem"
+          tipo="Triage"
           titulo={`${v.pedido.codigo}: ${v.pedido.titulo}`}
           detalhe={
             <>
-              Pedido de {nome(v.pedido.abertoPor)} sobre a <span className="mono">{v.pedido.item}</span>, {quando(v.pedido.abertoEm, agora)}.
+              Change Request de {nome(v.pedido.abertoPor)}, item <span className="mono">{v.pedido.item}</span>, {quando(v.pedido.abertoEm, agora)}.
             </>
           }
           acao={
             <Link className={btn} to="/mudancas/pedidos" search={{ sel: v.pedido.codigo }}>
-              Ver o pedido
+              Abrir CR
             </Link>
           }
         />
@@ -221,10 +224,10 @@ function LinhaVez({ v, primeira, agora }: { v: Mesa['suaVez'][number]; primeira:
         <Vez
           tipo="Revisão periódica"
           titulo={`${v.item.titulo}, Rev. ${v.item.revisao}`}
-          detalhe={`${capitular(prazo(v.item.revisaoPeriodica ?? hoje, hoje))}. Confirme que o documento continua certo, ou peça uma mudança.`}
+          detalhe={`${capitular(prazo(v.item.revisaoPeriodica ?? hoje, hoje))}. Confirmação do conteúdo ou Change Request.`}
           acao={
             <Link className={btn} to="/acervo/$codigo" params={{ codigo: v.item.codigo }}>
-              Abrir o documento
+              Abrir item
             </Link>
           }
         />
@@ -233,16 +236,16 @@ function LinhaVez({ v, primeira, agora }: { v: Mesa['suaVez'][number]; primeira:
       const revs = [...new Set(v.copias.map(c => c.revisao))].join(', ');
       return (
         <Vez
-          tipo="Recolher cópias"
-          titulo={`${contar(v.copias.length, 'cópia controlada', 'cópias controladas')} da Rev. ${revs}`}
+          tipo="Recolhimento"
+          titulo={`${contar(v.copias.length, 'cópia controlada', 'cópias controladas')}, Rev. ${revs}`}
           detalhe={
             <>
-              <span className="mono">{v.item.codigo}</span>, {v.item.titulo}. A recolher desde {data(v.copias[0]?.recolherDesde)}: {v.copias.map(c => c.local).join('; ')}.
+              <span className="mono">{v.item.codigo}</span>, {v.item.titulo}. Recolhimento pendente desde {data(v.copias[0]?.recolherDesde)}: {v.copias.map(c => c.local).join('; ')}.
             </>
           }
           acao={
             <Link className={btn} to="/qualidade" search={{ aba: 'copias' }}>
-              Ver as cópias
+              Cópias a recolher
             </Link>
           }
         />
@@ -262,8 +265,10 @@ function Acompanhando({ itens, agora }: { itens: Mesa['acompanhando']; agora: st
             <div key={a.ordem.codigo}>
               <div className="linha-topo">
                 <LinkCodigo codigo={a.ordem.codigo} className="cod link" />
-                <Pill tom={e.tom}>{e.rotulo}</Pill>
-                <span className="peq quieto">Rito {RITOS_ROTULO[a.ordem.rito].toLowerCase()}</span>
+                <PillDef tom={e.tom} define={DEFINE_ESTADO_ORDEM[a.ordem.estado]}>
+                  {e.rotulo}
+                </PillDef>
+                <span className="peq quieto">Workflow {RITOS[a.ordem.rito].nome}</span>
               </div>
               <LinkCodigo codigo={a.ordem.codigo} className="linha-tit">
                 {a.ordem.titulo}
@@ -278,13 +283,15 @@ function Acompanhando({ itens, agora }: { itens: Mesa['acompanhando']; agora: st
             <div key={a.pedido.codigo}>
               <div className="linha-topo">
                 <LinkCodigo codigo={a.pedido.codigo} className="cod link" />
-                <Pill tom={e.tom}>{e.rotulo}</Pill>
+                <PillDef tom={e.tom} define={DEFINE_ESTADO_PEDIDO[a.pedido.estado]}>
+                  {e.rotulo}
+                </PillDef>
               </div>
               <LinkCodigo codigo={a.pedido.codigo} className="linha-tit">
                 {a.pedido.titulo}
               </LinkCodigo>
               <span className="linha-txt">
-                Seu pedido sobre a <span className="mono">{a.pedido.item}</span>. A Qualidade e a dona do documento decidem na triagem.
+                Item: <span className="mono">{a.pedido.item}</span>.{a.pedido.estado === 'em-triagem' ? ' Decisão na triagem: Qualidade e Owner do item.' : ''}
               </span>
             </div>
           );
@@ -294,11 +301,13 @@ function Acompanhando({ itens, agora }: { itens: Mesa['acompanhando']; agora: st
           <div key={a.capa.codigo}>
             <div className="linha-topo">
               <LinkCodigo codigo={a.capa.codigo} className="cod link" />
-              <Pill tom={e.tom}>{e.rotulo}</Pill>
+              <PillDef tom={e.tom} define={DEFINE_ESTADO_CAPA[a.capa.estado]}>
+                {e.rotulo}
+              </PillDef>
             </div>
             <span className="linha-tit">{a.capa.titulo}</span>
             <span className="linha-txt">
-              Ação corretiva da <ComCodigos texto={a.capa.origem} />. Prazo em {data(a.capa.prazo)}, {prazo(a.capa.prazo, hoje)}.
+              Origem: <ComCodigos texto={a.capa.origem} />. Prazo: {data(a.capa.prazo)}, {prazo(a.capa.prazo, hoje)}.
             </span>
           </div>
         );

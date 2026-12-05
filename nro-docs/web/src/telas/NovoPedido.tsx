@@ -4,25 +4,28 @@ import { useEffect, useState } from 'react';
 import { useApi } from '../api/contexto';
 import { useCriarPedido, useItem } from '../api/consultas';
 import type { Item, RespostaImpacto } from '../dominio/tipos';
-import { PERGUNTAS_IMPACTO, RESPOSTAS, RITOS, sugerirRito } from '../dominio/rito';
-import { RITOS_ROTULO } from '../dominio/estados';
+import { CRITERIOS_IMPACTO, DEFINE_CR, RESPOSTAS, RITOS, sugerirRito } from '../dominio/rito';
 import { rotuloRevisao } from '../dominio/codigos';
 import { Alerta, Botao, Cabecalho, Campo, Cartao, Etapas, PillEstado, Segmented, Spec } from '../ui/base';
+import { Dica } from '../ui/dica';
+import { FluxoPedido } from '../ui/grafos';
 import { Selecao, useToast } from '../ui/sobreposicoes';
 
-/* Pedir uma mudança em quatro passos curtos. Ninguém precisa saber o
-   que é rito: as quatro perguntas de impacto escolhem por ela, e a
-   tela explica a escolha. */
+/* Novo Change Request em quatro etapas: itens afetados, problema,
+   análise de impacto e submissão. Os critérios de impacto definem o
+   workflow sugerido; a triagem confirma. */
 
 const rota = getRouteApi('/mudancas/pedidos/novo');
-const ETAPAS = ['O que muda', 'Por quê', 'Impacto', 'Enviar'];
-const ORIGENS = ['Melhoria', 'Não conformidade', 'Ação corretiva', 'Auditoria', 'Mudança de norma', 'Mudança de outro documento', 'Pedido de cliente ou parceiro'];
+const ETAPAS = ['Itens afetados', 'Problema', 'Análise de impacto', 'Submissão'];
+const ORIGENS = ['Melhoria', 'Não conformidade (NCR)', 'Ação corretiva (CAPA)', 'Auditoria', 'Mudança de norma', 'Mudança de outro documento', 'Solicitação de cliente ou parceiro'];
+
+const DEFINE_NOVO = 'Change Request: solicitação de mudança. Sem efeito sobre a revisão Released: alteração somente pelo release de uma Change Order.';
 
 const DICAS = [
-  'Escolha o documento que precisa mudar. Se a mudança mexe em mais de um, inclua os outros: vão todos na mesma ordem e são liberados juntos.',
-  'Conte o problema como para quem não estava lá. A solução vem depois, na ordem de mudança: aqui basta dizer o que está errado ou faltando.',
-  'As respostas escolhem o rito: quanto mais risco, mais gente aprova. Na dúvida, responda "não sei". A Qualidade confirma na triagem.',
-  'Depois de enviado, o pedido vai para a triagem. Você acompanha pela página Início e recebe a decisão com o motivo.',
+  'Itens afetados: item principal e itens alterados em conjunto. Todos entram na mesma Change Order, com release conjunto. Somente documento controlado.',
+  'Problema: o que está errado, ausente ou ambíguo no item. Solução proposta na Change Order.',
+  'Análise de impacto: os critérios definem o workflow (Editorial, Standard ou Critical). Critério indefinido: confirmação pela Qualidade na triagem.',
+  'Submissão: CR em Triage. Decisão da triagem registrada com motivo.',
 ];
 
 export function NovoPedido() {
@@ -46,9 +49,9 @@ export function NovoPedido() {
   }, [inicial.data, item]);
 
   const erros = [
-    !item ? 'Escolha o documento.' : titulo.trim().length < 6 ? 'Dê um título curto, com pelo menos seis letras.' : null,
-    problema.trim().length < 12 ? 'Conte o problema em uma ou duas frases.' : null,
-    respostas.some(r => !r) ? 'Responda as quatro perguntas. Na dúvida, "não sei" vale.' : null,
+    !item ? 'Item obrigatório.' : titulo.trim().length < 6 ? 'Título: mínimo de seis caracteres.' : null,
+    problema.trim().length < 12 ? 'Problema: mínimo de 12 caracteres.' : null,
+    respostas.some(r => !r) ? 'Resposta obrigatória nos quatro critérios. Indefinido é aceito.' : null,
     null,
   ];
   const sugestao = sugerirRito(respostas);
@@ -64,14 +67,19 @@ export function NovoPedido() {
     if (!item) return;
     try {
       const p = await criar.mutateAsync({ titulo, item: item.codigo, itensJunto: junto.map(j => j.codigo), problema, origem, evidencia, respostas: respostas as RespostaImpacto[] });
-      toast(`${p.codigo} enviado para a triagem.`, 'ok');
+      toast(`${p.codigo}: Triage.`, 'ok');
       void navegar({ to: '/mudancas/pedidos', search: { sel: p.codigo } });
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Não deu para enviar o pedido.', 'erro');
+      toast(e instanceof Error ? e.message : 'Falha na submissão do Change Request.', 'erro');
     }
   };
 
   const erro = tentou ? erros[etapa] : null;
+  const tituloEtapa = (texto: string) => (
+    <h2>
+      {texto} <Dica texto={DICAS[etapa]!} rotulo={`Definição: ${texto}`} />
+    </h2>
+  );
 
   return (
     <>
@@ -81,27 +89,28 @@ export function NovoPedido() {
             <span className="s" aria-hidden="true">
               ←
             </span>
-            Pedidos
+            Change Requests
           </Link>
         }
-        eyebrow="Pedido de mudança"
-        titulo="Pedir uma mudança"
-        lead="Pedir não muda nada ainda: o documento continua valendo como está. O pedido vai para a triagem, e só uma ordem de mudança liberada faz valer a revisão nova."
+        eyebrow="Change Request"
+        titulo="Novo Change Request"
+        dica={DEFINE_NOVO}
       />
-      <Etapas etapas={ETAPAS} atual={etapa} aoEscolher={setEtapa} rotulo="Etapas do pedido" />
+      <Etapas etapas={ETAPAS} atual={etapa} aoEscolher={setEtapa} rotulo="Etapas do Change Request" />
 
       <div className="fluxo-grade">
         <div className="fluxo-corpo">
           {etapa === 0 && (
             <>
-              <h2>Qual documento precisa mudar?</h2>
+              {tituloEtapa('Itens afetados')}
               {item ? (
                 <div className="item-escolhido">
                   <span className="q">
                     <span className="cod">{item.codigo}</span>
                     <b>{item.titulo}</b>
-                    <span className="peq mudo">
-                      {rotuloRevisao(item)} vigente. {item.emOrdem ? `Já há uma ordem aberta sobre ele: a ${item.emOrdem}. A triagem pode juntar este pedido a ela.` : ''}
+                    <span className="peq mudo linha-topo">
+                      <PillEstado estado={item.estado} definir /> {rotuloRevisao(item)}
+                      {item.emOrdem ? `. CO aberta: ${item.emOrdem}; merge possível na triagem.` : ''}
                     </span>
                   </span>
                   <Botao mini onClick={() => setItem(null)}>
@@ -109,40 +118,47 @@ export function NovoPedido() {
                   </Botao>
                 </div>
               ) : (
-                <EscolherDocumento id="doc-principal" rotulo="Documento" aoEscolher={setItem} excluir={junto.map(j => j.codigo)} erro={tentou && !item ? 'Escolha o documento.' : undefined} />
+                <EscolherDocumento id="doc-principal" rotulo="Item" aoEscolher={setItem} excluir={junto.map(j => j.codigo)} erro={tentou && !item ? 'Item obrigatório.' : undefined} />
               )}
-              <Campo rotulo="Título do pedido" dica="Em poucas palavras, o que muda. Por exemplo: exigir confirmação em duas janelas." erro={tentou && item && titulo.trim().length < 6 ? 'Dê um título curto, com pelo menos seis letras.' : undefined}>
+              <Campo
+                rotulo="Título"
+                dica="Título: síntese da mudança. Mínimo de seis caracteres. Exemplo: critério de confirmação em duas janelas."
+                erro={tentou && item && titulo.trim().length < 6 ? 'Título: mínimo de seis caracteres.' : undefined}
+              >
                 {id => <input id={id} value={titulo} maxLength={90} onChange={e => setTitulo(e.target.value)} />}
               </Campo>
               <div>
-                <span className="rotulo">Outros documentos que mudam junto</span>
+                <div className="fld-rot">
+                  <span className="rotulo">Itens relacionados</span>
+                  <Dica texto="Itens relacionados: itens alterados em conjunto, na mesma Change Order." rotulo="Definição: itens relacionados" />
+                </div>
                 {junto.length > 0 && (
                   <div className="chips junto">
                     {junto.map(j => (
                       <span className="fb-tag" key={j.codigo}>
                         <span className="k mono">{j.codigo}</span>
                         {j.titulo}
-                        <button type="button" aria-label={`Tirar ${j.codigo}`} onClick={() => setJunto(js => js.filter(x => x.codigo !== j.codigo))}>
+                        <button type="button" aria-label={`Remover ${j.codigo}`} onClick={() => setJunto(js => js.filter(x => x.codigo !== j.codigo))}>
                           ×
                         </button>
                       </span>
                     ))}
                   </div>
                 )}
-                <EscolherDocumento id="doc-junto" rotulo="Incluir outro (opcional)" aoEscolher={i => setJunto(js => [...js, i])} excluir={[item?.codigo ?? '', ...junto.map(j => j.codigo)]} />
+                <EscolherDocumento id="doc-junto" rotulo="Incluir item (opcional)" aoEscolher={i => setJunto(js => [...js, i])} excluir={[item?.codigo ?? '', ...junto.map(j => j.codigo)]} />
               </div>
             </>
           )}
 
           {etapa === 1 && (
             <>
-              <h2>Por que mudar?</h2>
-              <Campo rotulo="O problema" dica="O que está errado, faltando ou difícil de seguir. Quem faz a triagem não estava lá." erro={erro ?? undefined}>
+              {tituloEtapa('Problema')}
+              <Campo rotulo="Problema" dica="Problema: descrição objetiva da falha, da ausência ou da ambiguidade. Mínimo de 12 caracteres." erro={erro ?? undefined}>
                 {id => <textarea id={id} rows={5} value={problema} onChange={e => setProblema(e.target.value)} />}
               </Campo>
               <div className="dois-campos">
-                <Campo rotulo="De onde veio">{id => <Selecao id={id} valor={origem} opcoes={ORIGENS.map(o => ({ valor: o, rotulo: o }))} aoMudar={setOrigem} />}</Campo>
-                <Campo rotulo="Evidência (opcional)" dica="Código de uma foto, registro ou RNC.">
+                <Campo rotulo="Origem">{id => <Selecao id={id} valor={origem} opcoes={ORIGENS.map(o => ({ valor: o, rotulo: o }))} aoMudar={setOrigem} />}</Campo>
+                <Campo rotulo="Evidência (opcional)" dica="Evidência: código de mídia, registro ou NCR.">
                   {id => <input id={id} className="mono" value={evidencia} placeholder="MID-2026-0230" onChange={e => setEvidencia(e.target.value.toUpperCase())} />}
                 </Campo>
               </div>
@@ -151,13 +167,15 @@ export function NovoPedido() {
 
           {etapa === 2 && (
             <>
-              <h2>O tamanho da mudança</h2>
+              {tituloEtapa('Análise de impacto')}
               <div>
-                {PERGUNTAS_IMPACTO.map((p, i) => (
-                  <div className="pergunta" key={p}>
-                    <span id={`pergunta-${i}`}>{p}</span>
+                {CRITERIOS_IMPACTO.map((c, i) => (
+                  <div className="pergunta" key={c.rotulo}>
+                    <span id={`criterio-${i}`}>
+                      {c.rotulo} <Dica texto={c.define} rotulo={`Definição: ${c.rotulo}`} />
+                    </span>
                     <Segmented<RespostaImpacto>
-                      rotulo={p}
+                      rotulo={c.rotulo}
                       valor={respostas[i]}
                       opcoes={RESPOSTAS.map(r => ({ chave: r.valor, rotulo: r.rotulo }))}
                       aoMudar={v => setRespostas(rs => rs.map((x, j) => (j === i ? v : x)))}
@@ -166,33 +184,34 @@ export function NovoPedido() {
                 ))}
               </div>
               {erro && (
-                <Alerta tom="caution" titulo="Falta responder">
+                <Alerta tom="caution" titulo="Análise de impacto incompleta">
                   {erro}
                 </Alerta>
               )}
-              <Cartao className="rito-sugerido" rotulo="Rito sugerido">
-                <span className="rotulo">Rito sugerido</span>
-                <span className="rito-nome">{RITOS_ROTULO[sugestao.rito]}</span>
+              <Cartao className="rito-sugerido" rotulo="Workflow sugerido">
+                <span className="rotulo">
+                  Workflow sugerido <Dica texto={RITOS[sugestao.rito].define} rotulo={`Definição: workflow ${RITOS[sugestao.rito].nome}`} />
+                </span>
+                <span className="rito-nome">{RITOS[sugestao.rito].nome}</span>
                 <p className="peq">{sugestao.motivo}</p>
-                <p className="peq mudo">{RITOS[sugestao.rito].quem}</p>
-                {sugestao.confirmar && <p className="peq quieto">A Qualidade confirma o rito na triagem.</p>}
+                {sugestao.confirmar && <p className="peq quieto">Confirmação pela Qualidade na triagem.</p>}
               </Cartao>
             </>
           )}
 
           {etapa === 3 && item && (
             <>
-              <h2>Confira e envie</h2>
+              {tituloEtapa('Revisão e submissão')}
               <Cartao>
                 <Spec
                   pares={[
-                    ['Documento', `${item.codigo}, ${item.titulo}`],
-                    junto.length > 0 && ['Muda junto', junto.map(j => j.codigo).join(', ')],
+                    ['Item', `${item.codigo}, ${item.titulo}`],
+                    junto.length > 0 && ['Itens relacionados', junto.map(j => j.codigo).join(', ')],
                     ['Título', titulo],
-                    ['O problema', problema],
-                    ['De onde veio', origem],
+                    ['Problema', problema],
+                    ['Origem', origem],
                     !!evidencia.trim() && ['Evidência', evidencia],
-                    ['Rito sugerido', `${RITOS_ROTULO[sugestao.rito]}. ${sugestao.motivo}`],
+                    ['Workflow sugerido', `${RITOS[sugestao.rito].nome}. ${sugestao.motivo}`],
                   ]}
                 />
               </Cartao>
@@ -211,22 +230,15 @@ export function NovoPedido() {
               </Botao>
             ) : (
               <Botao variante="solid" onClick={() => void enviar()} disabled={criar.isPending}>
-                {criar.isPending ? 'Enviando...' : 'Enviar para a triagem'}
+                {criar.isPending ? 'Submetendo...' : 'Submeter para triagem'}
               </Botao>
             )}
           </div>
         </div>
 
-        <aside className="ajuda" aria-label="Ajuda">
-          <Cartao titulo="Neste passo">
-            <p>{DICAS[etapa]}</p>
-          </Cartao>
-          <Cartao titulo="O que acontece depois">
-            <ol className="depois">
-              <li data-n="01">A triagem confirma o rito e decide, com a dona do documento.</li>
-              <li data-n="02">Aceito, o pedido vira uma ordem de mudança com a proposta.</li>
-              <li data-n="03">Aprovada e liberada, a revisão nova vale e quem usa recebe aviso.</li>
-            </ol>
+        <aside className="ajuda" aria-label="Workflow do Change Request">
+          <Cartao titulo="Workflow do Change Request" dica={DEFINE_CR}>
+            <FluxoPedido />
           </Cartao>
         </aside>
       </div>
@@ -234,8 +246,8 @@ export function NovoPedido() {
   );
 }
 
-/** Busca um documento controlado pelo código ou pelo título. */
-function EscolherDocumento({ id, rotulo, aoEscolher, excluir, erro }: { id: string; rotulo: string; aoEscolher: (i: Item) => void; excluir: string[]; erro?: string }) {
+/** Busca de documento controlado por código ou título. */
+function EscolherDocumento({ id, rotulo, aoEscolher, excluir, erro }: { id: string; rotulo: string; aoEscolher: (i: Item) => void; excluir: string[]; erro?: string | undefined }) {
   const api = useApi();
   const [texto, setTexto] = useState('');
   const termo = texto.trim();
@@ -245,11 +257,11 @@ function EscolherDocumento({ id, rotulo, aoEscolher, excluir, erro }: { id: stri
   const outros = opcoes.length - controlados.length;
   return (
     <div>
-      <Campo id={id} rotulo={rotulo} dica="Digite parte do código ou do título." erro={erro}>
-        {i => <input id={i} autoComplete="off" value={texto} placeholder="Por exemplo: USRS ou PRO-004" onChange={e => setTexto(e.target.value)} />}
+      <Campo id={id} rotulo={rotulo} dica="Busca por código ou título. Somente documento controlado." erro={erro}>
+        {i => <input id={i} autoComplete="off" value={texto} placeholder="USRS, PRO-004" onChange={e => setTexto(e.target.value)} />}
       </Campo>
       {termo.length > 1 && (
-        <ul className="sugestoes" aria-label="Documentos encontrados">
+        <ul className="sugestoes" aria-label="Itens encontrados">
           {controlados.map(i => (
             <li key={i.codigo}>
               <button
@@ -266,8 +278,8 @@ function EscolherDocumento({ id, rotulo, aoEscolher, excluir, erro }: { id: stri
               </button>
             </li>
           ))}
-          {controlados.length === 0 && <li className="sug-nada">Nenhum documento controlado com "{termo}".</li>}
-          {outros > 0 && <li className="sug-nada">Pedido de mudança é só para documento controlado. Registros, mídia e arquivos de trabalho mudam direto, cada um do seu jeito.</li>}
+          {controlados.length === 0 && <li className="sug-nada">Nenhum documento controlado para "{termo}".</li>}
+          {outros > 0 && <li className="sug-nada">Change Request somente para documento controlado. Registro, mídia e documento não controlado: alteração direta, conforme a natureza.</li>}
         </ul>
       )}
     </div>

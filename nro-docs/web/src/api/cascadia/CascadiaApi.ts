@@ -1,17 +1,19 @@
-import type { DocsApi, FiltroAcervo, Mesa, NovoPedido, PainelQualidade, PedidoEmissao, ResultadoAcervo, Sessao } from '../DocsApi';
+import type { DocsApi, FiltroAcervo, Mesa, NovoPedido, PainelQualidade, PedidoEmissao, ResultadoAcervo, Sessao, Validacao } from '../DocsApi';
 import { ErroDocs } from '../DocsApi';
-import type { Aviso, Emissao, Espaco, EstadoControlado, Item, ItemDetalhe, Natureza, OrdemMudanca, PedidoMudanca, Pessoa, Projeto } from '../../dominio/tipos';
+import type { Aviso, Emissao, Espaco, EstadoControlado, Item, ItemDetalhe, Natureza, OrdemMudanca, PastaEvento, PedidoMudanca, Pessoa, Projeto } from '../../dominio/tipos';
 import { ORDEM_NATUREZAS } from '../../dominio/estados';
 
 /* Adaptador do Cascadia PLM (API v1, docs/api/openapi.v1.json).
    Escrito a partir da documentação pública da API, sem código do
    Cascadia. Traduz os nomes do motor para os do Docs:
-     Design ............ espaço        Document ......... documento controlado
-     ChangeOrder ECO ... ordem (OM)    Released ......... Vigente
-     Superseded ........ Substituído   Obsolete ......... Obsoleto
+     Design ............ espaço           Document ......... documento controlado
+     ChangeOrder ECO ... Change Order     Released ......... vigente
+     Superseded ........ substituído      Obsolete ......... obsoleto
+     Item lock / checkout ... check-out   Branch isLocked ... lock do branch
    O que depende do módulo cascadia-nro (naturezas novas, carimbo com
-   verificador, avisos e ciência, assinatura com senha) responde
-   "nao-implementado" até a etapa 1 da ARQUITETURA.md. */
+   verificador e controle, avisos e ciência, assinatura com senha,
+   pastas de mídia no OneDrive) responde "nao-implementado" até a
+   etapa 1 da ARQUITETURA.md. */
 
 interface ItemV1 {
   id: string;
@@ -33,6 +35,8 @@ interface ChangeOrderV1 extends ItemV1 {
   reasonForChange?: string;
   impactDescription?: string;
   riskLevel?: 'low' | 'medium' | 'high' | 'critical';
+  /** o branch da ECO, onde ficam as cópias de trabalho dos itens afetados */
+  branchId?: string;
 }
 
 const ESTADO_ITEM: Record<string, EstadoControlado> = {
@@ -89,18 +93,19 @@ export class CascadiaApi implements DocsApi {
         headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
       });
     } catch {
-      throw new ErroDocs('Sem conexão com o servidor do Docs. Confira a rede e tente de novo.', 'rede');
+      throw new ErroDocs('Servidor do Docs indisponível. Verificar a conexão.', 'rede');
     }
-    if (r.status === 401) throw new ErroDocs('Sua sessão expirou. Entre de novo com a conta Google da NeuroDynamics.', 'proibido');
-    if (r.status === 403) throw new ErroDocs('Você não tem permissão para isto. Fale com a Qualidade se acha que deveria ter.', 'proibido');
+    if (r.status === 401) throw new ErroDocs('Sessão expirada. Login com a conta Google da NeuroDynamics.', 'proibido');
+    if (r.status === 403) throw new ErroDocs('Acesso negado: permissão ausente para a operação.', 'proibido');
     if (r.status === 404) throw new ErroDocs('Não encontrado no Docs.', 'nao-encontrado');
-    if (!r.ok) throw new ErroDocs(`O servidor respondeu ${r.status}. Tente de novo em instantes.`, 'rede');
+    if (!r.ok) throw new ErroDocs(`Erro do servidor do Docs (${r.status}).`, 'rede');
+    if (r.status === 204) return undefined as T;
     const corpo = (await r.json()) as { data: T };
     return corpo.data;
   }
 
   private naoAinda(o: string): never {
-    throw new ErroDocs(`${o} depende do módulo cascadia-nro, que ainda não existe (etapa 1 da ARQUITETURA.md). Use a demonstração.`, 'nao-implementado');
+    throw new ErroDocs(`${o}: depende do módulo cascadia-nro (etapa 1 da ARQUITETURA.md). Disponível na demonstração.`, 'nao-implementado');
   }
 
   agora(): string {
@@ -109,7 +114,7 @@ export class CascadiaApi implements DocsApi {
 
   async sessao(): Promise<Sessao> {
     const d = await this.chamar<{ user: { id: string; name?: string; email?: string } }>('/api/v1/auth/session');
-    return { pessoa: { id: d.user.id, nome: d.user.name ?? d.user.email ?? 'Você', papel: '', funcoes: [] }, podeTrocar: false };
+    return { pessoa: { id: d.user.id, nome: d.user.name ?? d.user.email ?? d.user.id, papel: '', funcoes: [] }, podeTrocar: false };
   }
 
   async trocarPessoa(): Promise<Sessao> {
@@ -132,7 +137,8 @@ export class CascadiaApi implements DocsApi {
       natureza: NATUREZA_POR_TIPO[i.itemType] ?? 'nao-controlado',
       titulo: i.name,
       espaco: i.designId ?? this.cfg.designId,
-      classe: i.itemType,
+      subtipo: i.itemType,
+      classe: 'controlado',
       dono: i.createdBy ?? '',
       estado: ESTADO_ITEM[i.state] ?? 'rascunho',
       ...(i.revision ? { revisao: i.revision } : {}),
@@ -149,7 +155,7 @@ export class CascadiaApi implements DocsApi {
     const passa = (i: Item) =>
       (!f.estados?.length || f.estados.includes(i.estado)) &&
       (!f.donos?.length || f.donos.includes(i.dono)) &&
-      (!f.classes?.length || f.classes.includes(i.classe));
+      (!f.classes?.length || f.classes.includes(i.subtipo));
     const base = todos.filter(passa);
     const porNatureza = { tudo: base.length } as ResultadoAcervo['porNatureza'];
     for (const n of ORDEM_NATUREZAS) porNatureza[n] = base.filter(i => i.natureza === n).length;
@@ -161,7 +167,7 @@ export class CascadiaApi implements DocsApi {
         espacos: [...new Set(todos.map(i => i.espaco))],
         estados: [...new Set(todos.map(i => i.estado))],
         donos: [...new Set(todos.map(i => i.dono))],
-        classes: [...new Set(todos.map(i => i.classe))],
+        classes: [...new Set(todos.map(i => i.subtipo))],
       },
     };
   }
@@ -174,7 +180,7 @@ export class CascadiaApi implements DocsApi {
   private async idDe(codigo: string): Promise<string> {
     const d = await this.chamar<{ items: ItemV1[] }>('/api/v1/items', { params: { designId: this.cfg.designId, search: codigo, limit: 5 } });
     const it = d.items.find(i => i.itemNumber === codigo);
-    if (!it) throw new ErroDocs(`Não achamos ${codigo} no acervo.`, 'nao-encontrado');
+    if (!it) throw new ErroDocs(`${codigo}: código não encontrado no acervo.`, 'nao-encontrado');
     return it.id;
   }
 
@@ -193,6 +199,7 @@ export class CascadiaApi implements DocsApi {
         ...(h.modifiedAt ? { data: local(h.modifiedAt).slice(0, 10) } : {}),
         resumo: h.description ?? '',
       })),
+      ordens: [],
       ligacoes: [],
       ciencia: null,
       eventos: [],
@@ -226,7 +233,7 @@ export class CascadiaApi implements DocsApi {
   private async ordemV1(codigo: string): Promise<ChangeOrderV1> {
     const d = await this.chamar<{ changeOrders: ChangeOrderV1[] }>('/api/v1/change-orders');
     const c = d.changeOrders.find(x => x.itemNumber === codigo);
-    if (!c) throw new ErroDocs(`Não achamos a ordem ${codigo}.`, 'nao-encontrado');
+    if (!c) throw new ErroDocs(`${codigo}: Change Order não encontrada.`, 'nao-encontrado');
     return c;
   }
 
@@ -263,39 +270,116 @@ export class CascadiaApi implements DocsApi {
     const c = await this.ordemV1(codigo);
     await this.chamar(`/api/v1/change-orders/${c.id}/workflow/transition`, {
       method: 'POST',
-      body: JSON.stringify({ toStateId: 'Released', comments: 'Liberada pela Qualidade no Docs.', nro: { senha } }),
+      body: JSON.stringify({ toStateId: 'Released', comments: 'Release pela Qualidade no NRO Docs.', nro: { senha } }),
     });
     return this.ordem(codigo);
   }
 
+  /* Check-out, check-in e lock: as rotas do Cascadia. O check-out pela
+     ECO cria a cópia de trabalho no branch dela; o check-in e o undo
+     check-out pedem o branch; o lock do branch é a flag isLocked. */
+  private async branchDa(codigo: string): Promise<{ co: ChangeOrderV1; branchId: string }> {
+    const co = await this.ordemV1(codigo);
+    const { changeOrder } = await this.chamar<{ changeOrder: ChangeOrderV1 }>(`/api/v1/change-orders/${co.id}`);
+    if (!changeOrder.branchId) throw new ErroDocs(`${codigo}: Change Order sem branch no Cascadia.`, 'invalido');
+    return { co, branchId: changeOrder.branchId };
+  }
+
+  async checkout(item: string, ordem: string): Promise<void> {
+    const [co, itemId] = await Promise.all([this.ordemV1(ordem), this.idDe(item)]);
+    await this.chamar(`/api/v1/change-orders/${co.id}/checkout`, { method: 'POST', body: JSON.stringify({ itemId }) });
+  }
+
+  async checkin(item: string, ordem: string, c: { nota: string; arquivo?: string }): Promise<void> {
+    const [{ branchId }, itemId] = await Promise.all([this.branchDa(ordem), this.idDe(item)]);
+    await this.chamar(`/api/v1/items/${itemId}/checkin`, { method: 'POST', body: JSON.stringify({ branchId, nro: { nota: c.nota, arquivo: c.arquivo } }) });
+  }
+
+  async desfazerCheckout(item: string, ordem: string): Promise<void> {
+    const [{ branchId }, itemId] = await Promise.all([this.branchDa(ordem), this.idDe(item)]);
+    await this.chamar(`/api/v1/items/${itemId}/checkout`, { method: 'DELETE', body: JSON.stringify({ branchId }) });
+  }
+
+  async submeterOrdem(codigo: string): Promise<OrdemMudanca> {
+    const c = await this.ordemV1(codigo);
+    await this.chamar(`/api/v1/change-orders/${c.id}/workflow/transition`, { method: 'POST', body: JSON.stringify({ toStateId: 'InReview', comments: 'Submissão no NRO Docs.' }) });
+    return this.ordem(codigo);
+  }
+
+  async lockOrdem(codigo: string, nota: string): Promise<OrdemMudanca> {
+    const { branchId } = await this.branchDa(codigo);
+    await this.chamar(`/api/v1/branches/${branchId}`, { method: 'PUT', body: JSON.stringify({ isLocked: true, nro: { nota } }) });
+    return this.ordem(codigo);
+  }
+
+  async unlockOrdem(codigo: string): Promise<OrdemMudanca> {
+    const { branchId } = await this.branchDa(codigo);
+    await this.chamar(`/api/v1/branches/${branchId}`, { method: 'PUT', body: JSON.stringify({ isLocked: false }) });
+    return this.ordem(codigo);
+  }
+
   async mesa(): Promise<Mesa> {
-    return this.naoAinda('A mesa');
+    return this.naoAinda('Mesa');
   }
   async pedidos(): Promise<PedidoMudanca[]> {
-    return this.naoAinda('Os pedidos de mudança');
+    return this.naoAinda('Change Requests');
   }
   async criarPedido(_: NovoPedido): Promise<PedidoMudanca> {
-    return this.naoAinda('Pedir mudança');
+    return this.naoAinda('Abertura de Change Request');
   }
   async emitir(_: PedidoEmissao): Promise<{ emissao: Emissao; pdf: Uint8Array }> {
-    return this.naoAinda('A cópia carimbada');
+    return this.naoAinda('Emissão de cópia autenticada');
   }
-  async validar(): Promise<null> {
-    return this.naoAinda('A validação da cópia');
+  async previaEmissao(_: PedidoEmissao): Promise<Uint8Array> {
+    return this.naoAinda('Prévia da emissão');
+  }
+  async visualizar(_: string): Promise<Uint8Array> {
+    return this.naoAinda('Visualizador de arquivo');
+  }
+  async validar(): Promise<Validacao | null> {
+    return this.naoAinda('Validação de cópia');
   }
   async qualidade(): Promise<PainelQualidade> {
-    return this.naoAinda('O painel da Qualidade');
+    return this.naoAinda('Painel da Qualidade');
   }
   async recolherCopia(): Promise<void> {
-    return this.naoAinda('O recolhimento de cópias');
+    return this.naoAinda('Recolhimento de cópias');
   }
   async projeto(_: string): Promise<Projeto> {
-    return this.naoAinda('O arquivo de projeto');
+    return this.naoAinda('Arquivo de projeto');
   }
   async avisos(): Promise<Aviso[]> {
-    return this.naoAinda('Os avisos');
+    return this.naoAinda('Avisos de revisão');
   }
   async tomarCiencia(_: string): Promise<Aviso> {
-    return this.naoAinda('A ciência');
+    return this.naoAinda('Ciência');
+  }
+
+  /* As pastas de mídia moram no OneDrive (Microsoft Graph): o módulo
+     cascadia-nro cria a pasta, recebe o envio em sessão de upload e
+     renomeia no padrão do evento. */
+  async pastas(): Promise<PastaEvento[]> {
+    return this.naoAinda('Pastas de mídia');
+  }
+  async pasta(_: string): Promise<PastaEvento> {
+    return this.naoAinda('Pastas de mídia');
+  }
+  async criarPasta(): Promise<PastaEvento> {
+    return this.naoAinda('Abertura de pasta de mídia');
+  }
+  async enviarArquivos(): Promise<PastaEvento> {
+    return this.naoAinda('Envio ao OneDrive');
+  }
+  async etiquetar(): Promise<PastaEvento> {
+    return this.naoAinda('Tags de mídia');
+  }
+  async emitirTermo(): Promise<{ pasta: PastaEvento; pdf: Uint8Array }> {
+    return this.naoAinda('Termo de autorização de uso de imagem');
+  }
+  async pdfDoTermo(): Promise<Uint8Array> {
+    return this.naoAinda('Termo de autorização de uso de imagem');
+  }
+  async registrarAssinados(): Promise<PastaEvento> {
+    return this.naoAinda('Registro de termos assinados');
   }
 }

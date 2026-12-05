@@ -1,25 +1,34 @@
 import type { Item } from './tipos';
 
-/* Código NRO-XXX-YYY-Z: emissor, série (SN) e exemplar (PN), o padrão
-   da NRO-PUB-002 que o SOMA já usa. */
-const PADRAO_NRO = /^NRO-([A-Z]{3})-(\d{3})-(\d{1,3})$/;
+/* Código NRO-XXX-YYY ou NRO-XXX-YYY-Z: emissor, série (SN) e, quando a
+   série tem filhos, o exemplar (PN). O padrão do NRO-PUB-001, o mesmo
+   que o SOMA (Arquivos) usa. */
+const PADRAO_NRO = /^NRO-([A-Z]{3})-(\d{3})(?:-(\d{1,3}))?$/;
 
+/* Os emissores e o nome de cada um no cabeçalho, como o template
+   NRO-PUB-002 os lista (doc_emissores, no SOMA). */
 export const EMISSORES: Record<string, string> = {
-  PUB: 'Publicações',
-  PES: 'Pesquisa',
-  PRO: 'Produto',
-  CLI: 'Clínica',
-  REL: 'Relações',
+  PUB: 'Geral',
+  PES: 'Departamento de Pessoal',
+  PRO: 'Departamento de Pesquisa e Desenvolvimento',
+  CLI: 'Departamento Clínico',
+  REL: 'Departamento de Relações Institucionais',
   DIR: 'Diretoria',
-  MKT: 'Marketing',
+  MKT: 'Departamento de Marketing',
 };
 
-export function lerCodigo(codigo: string): { emissor: string; serie: string; exemplar: string } | null {
+export function lerCodigo(codigo: string): { emissor: string; serie: string; exemplar: string | null } | null {
   const m = PADRAO_NRO.exec(codigo.trim().toUpperCase());
   if (!m) return null;
   const [, emissor, serie, exemplar] = m;
-  if (!emissor || !serie || !exemplar || !(emissor in EMISSORES)) return null;
-  return { emissor, serie, exemplar };
+  if (!emissor || !serie || !(emissor in EMISSORES)) return null;
+  return { emissor, serie, exemplar: exemplar ?? null };
+}
+
+/** O departamento que vai no cabeçalho do documento. "Geral" vira o nome da casa. */
+export function departamentoDe(codigo: string): string {
+  const c = lerCodigo(codigo);
+  return c ? EMISSORES[c.emissor]! : 'NeuroDynamics PD&I';
 }
 
 /** A próxima letra de revisão: A, B ... Z, AA, AB ... A letra só é gasta na liberação. */
@@ -52,7 +61,7 @@ export function rotuloProposta(item: Pick<Item, 'revisaoProposta' | 'emOrdem'>):
   return `Rev. ${item.revisaoProposta} proposta, ${item.emOrdem}`;
 }
 
-/** Próximo número de uma sequência PM-0000, OM-0000. */
+/** Próximo número de uma sequência CR-0000, CO-0000. */
 export function proximoNumero(prefixo: string, existentes: string[]): string {
   const max = existentes
     .map(c => (c.startsWith(prefixo + '-') ? Number(c.slice(prefixo.length + 1)) : 0))
@@ -60,22 +69,49 @@ export function proximoNumero(prefixo: string, existentes: string[]): string {
   return `${prefixo}-${String(max + 1).padStart(4, '0')}`;
 }
 
-/* Verificador da cópia emitida: 8 caracteres sem os que se confundem
-   no papel (0 e O, 1, I e L). Vai no rodapé e no QR. */
-const ALFABETO = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+/* O código verificador do SOMA (auth.neurodynamics.dev): 12 caracteres
+   em três grupos de quatro, no alfabeto de Crockford, sem I, L, O e U,
+   que se confundem no papel. 256 é múltiplo de 32: o sorteio é justo. */
+const ALFABETO = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 export function gerarVerificador(aleatorio: (n: number) => Uint8Array = n => crypto.getRandomValues(new Uint8Array(n))): string {
-  const bytes = aleatorio(8);
+  const bytes = aleatorio(12);
   let s = '';
-  for (let i = 0; i < 8; i++) s += ALFABETO[bytes[i]! % ALFABETO.length];
-  return `${s.slice(0, 4)}-${s.slice(4)}`;
+  for (let i = 0; i < 12; i++) s += ALFABETO[bytes[i]! % 32];
+  return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
+}
+
+/** O que se digita, do jeito que o código é guardado: sem espaço nem
+    traço, maiúsculas, O lido como 0, I e L como 1 (a regra do
+    authenticator). Devolve null se não for um código. */
+export function normalizarVerificador(t: string): string | null {
+  const x = String(t || '')
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, '')
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1');
+  return /^[0-9A-HJKMNP-TV-Z]{12}$/.test(x) ? `${x.slice(0, 4)}-${x.slice(4, 8)}-${x.slice(8)}` : null;
 }
 
 export function validarVerificador(v: string): boolean {
-  return new RegExp(`^[${ALFABETO}]{4}-[${ALFABETO}]{4}$`).test(v);
+  return /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/.test(v);
 }
 
-export const URL_VALIDACAO = 'auth.neurodynamics.dev/v/';
+/** O código de controle: os 8 primeiros caracteres (hexadecimais) do
+    SHA-256 do que foi emitido. Se o informado não confere, o papel não
+    é o que saiu do Docs. */
+export async function calcularControle(conteudo: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(conteudo));
+  return [...new Uint8Array(hash)]
+    .slice(0, 4)
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+}
+
+export const HOST_VALIDACAO = 'auth.neurodynamics.dev';
+/** O endereço que o QR abre: a validação pública, com o código. */
+export const linkValidacao = (verificador: string) => `https://${HOST_VALIDACAO}/?c=${verificador}`;
 
 /** Ordena letras de revisão: B vem antes de C, e Z antes de AA. */
 export function compararLetras(a: string, b: string): number {

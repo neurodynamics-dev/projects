@@ -30,12 +30,33 @@ export interface Espaco {
   tipo: 'institucional' | 'departamento' | 'projeto';
 }
 
+/** A classe de acesso, como o SOMA (Arquivos) a define: quem lê. */
+export type Classe = 'publico' | 'controlado' | 'confidencial';
+
+/** Check-out: a cópia de trabalho de um item afetado, no branch de uma
+    Change Order, retirada para edição exclusiva de uma pessoa. */
+export interface Checkout {
+  pessoa: string;
+  em: string;
+}
+
+/** Lock do branch de uma Change Order: nenhum item afetado aceita
+    check-out. Automático na submissão; manual pela Qualidade. */
+export interface Lock {
+  motivo: 'submissao' | 'qualidade';
+  pessoa: string;
+  em: string;
+  nota?: string;
+}
+
 export interface Item {
   codigo: string;
   natureza: Natureza;
   titulo: string;
   espaco: string;
-  classe: string;
+  /** o subtipo do SOMA: política, procedimento, formulário... */
+  subtipo: string;
+  classe: Classe;
   dono: string;
   estado: Estado;
   /** documento controlado: a letra vigente (ou a do rascunho); não controlado: v4; externo: a edição */
@@ -48,7 +69,6 @@ export interface Item {
   revisaoProposta?: string;
   resumo?: string;
   nota?: string;
-  confidencial?: boolean;
   formato?: string;
   paginas?: number;
   tamanho?: string;
@@ -80,6 +100,15 @@ export interface MidiaInfo {
   usos: string[];
 }
 
+/** Uma iteração da cópia de trabalho: cada check-in grava uma (D.1, D.2...). */
+export interface Iteracao {
+  n: number;
+  pessoa: string;
+  em: string;
+  nota: string;
+  arquivo?: string;
+}
+
 export interface Revisao {
   letra: string;
   estado: EstadoControlado;
@@ -88,6 +117,10 @@ export interface Revisao {
   resumo: string;
   /** a revisão proposta numa ordem ainda não tem letra gasta */
   proposta?: boolean;
+  /** a revisão proposta: o histórico de check-in da cópia de trabalho */
+  iteracoes?: Iteracao[];
+  /** a revisão proposta: quem está com a cópia de trabalho em check-out */
+  checkout?: Checkout;
 }
 
 export interface Ligacao {
@@ -122,9 +155,14 @@ export interface Conteudo {
   secoes: Array<{ titulo: string; linhas: LinhaConteudo[] }>;
 }
 
+/** O que a página de um documento precisa saber de cada CO que o afeta. */
+export type OrdemResumo = Pick<OrdemMudanca, 'codigo' | 'titulo' | 'estado' | 'rito' | 'dona' | 'lock' | 'abertaEm' | 'liberadaEm'>;
+
 export interface ItemDetalhe {
   item: Item;
   revisoes: Revisao[];
+  /** as Change Orders que têm o item entre os afetados: um branch cada */
+  ordens: OrdemResumo[];
   ligacoes: Array<Ligacao & { titulo: string; estado: Estado; natureza: Natureza }>;
   ciencia: { revisao: string; exige: 'ciencia' | 'treinamento'; lista: Ciencia[] } | null;
   eventos: Evento[];
@@ -184,6 +222,8 @@ export interface OrdemMudanca {
   aprovacoes: Aprovacao[];
   conflito?: { ordem: string; item: string; texto: string };
   devolucao?: { em: string; pessoa: string; motivo: string };
+  /** o branch da CO em lock: na submissão, ou pela Qualidade */
+  lock?: Lock;
   liberadaEm?: string;
   depois: string[];
   eventos: Evento[];
@@ -204,6 +244,8 @@ export type Finalidade = 'consulta' | 'controlada' | 'externa';
 
 export interface Emissao {
   verificador: string;
+  /** o código de controle: 8 caracteres calculados sobre o que foi emitido */
+  controle: string;
   item: string;
   titulo: string;
   revisao: string;
@@ -263,4 +305,51 @@ export interface Projeto {
   fases: FaseProjeto[];
   linhasDeBase: Array<{ nome: string; data: string; itens: number; nota: string }>;
   equipe: Array<{ pessoa: string; papel: string }>;
+}
+
+/* ---------- mídia: pastas de evento ---------- */
+
+/** Um arquivo de uma pasta de evento, já com o nome do padrão. */
+export interface ArquivoEvento {
+  id: string;
+  /** o nome com que chegou */
+  original: string;
+  /** o nome no OneDrive: evento, data e sequência */
+  nome: string;
+  tipo: 'foto' | 'video';
+  bytes: number;
+  tags: string[];
+  enviadoPor: string;
+  enviadoEm: string;
+  /** a miniatura (data URL), para a grade; os da história usam a cor da família */
+  miniatura?: string;
+  familia?: MidiaInfo['familia'];
+}
+
+/** Os direitos de imagem da pasta, declarados na abertura. */
+export interface DireitosImagem {
+  /** há pessoas identificáveis nas imagens? */
+  pessoas: boolean;
+  /** autorizado: termos assinados por todas as pessoas; pendente: termos a coletar */
+  situacao: 'sem-pessoas' | 'autorizado' | 'pendente';
+  /** a declaração de quem abriu a pasta */
+  declaracao: { pessoa: string; em: string; texto: string };
+  /** o termo de autorização emitido para o evento (um registro da série NRO-MKT-006) */
+  termo?: { codigo: string; verificador: string; controle: string; emitidoEm: string; emitidoPor: string; participantes: string[]; vias: number };
+  /** quantos termos assinados chegaram */
+  assinados: number;
+}
+
+export interface PastaEvento {
+  id: string;
+  nome: string;
+  data: string;
+  local: string;
+  espaco: string;
+  criadaPor: string;
+  criadaEm: string;
+  /** o caminho da pasta no OneDrive */
+  onedrive: string;
+  direitos: DireitosImagem;
+  arquivos: ArquivoEvento[];
 }

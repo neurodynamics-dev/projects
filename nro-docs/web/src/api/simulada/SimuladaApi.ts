@@ -1,12 +1,15 @@
 import type {
+  ArquivoEnviado,
   DocsApi,
   FiltroAcervo,
   Mesa,
+  NovaPasta,
   NovoPedido,
   PainelQualidade,
   PedidoEmissao,
   ResultadoAcervo,
   Sessao,
+  Validacao,
 } from '../DocsApi';
 import { ErroDocs } from '../DocsApi';
 import type {
@@ -20,28 +23,44 @@ import type {
   Ligacao,
   Natureza,
   OrdemMudanca,
+  PastaEvento,
   PedidoMudanca,
   Pessoa,
   Revisao,
 } from '../../dominio/tipos';
-import { gerarVerificador, proximaLetra, proximoNumero } from '../../dominio/codigos';
+import { calcularControle, gerarVerificador, normalizarVerificador, proximaLetra, proximoNumero } from '../../dominio/codigos';
 import { data, dataHora, diasEntre } from '../../dominio/datas';
-import { montarCarimbo, substitutaDe } from '../../dominio/carimbo';
+import { conteudoDoControle, montarCarimbo, substitutaDe, type Carimbo } from '../../dominio/carimbo';
 import { SIGNIFICADOS, sugerirRito } from '../../dominio/rito';
-import { prontaParaLiberar, resumoDaOrdem, rotuloFuncao } from '../../dominio/ordem';
-import { ESTADOS, ORDEM_NATUREZAS } from '../../dominio/estados';
+import { FUNCAO, prontaParaLiberar, resumoDaOrdem } from '../../dominio/ordem';
+import { ESTADOS, ESTADOS_ORDEM, ORDEM_NATUREZAS } from '../../dominio/estados';
+import { propostaNaOrdem, semCheckin, semCheckout, semSubmissao } from '../../dominio/edicao';
+import {
+  ANTECEDENCIA_MAXIMA,
+  caminhoOneDrive,
+  conteudoDoTermo,
+  DECLARACAO_COM_PESSOAS,
+  DECLARACAO_SEM_PESSOAS,
+  nomeDoArquivo,
+  nomeSeguro,
+  pessoasDoTermo,
+  situacaoDireitos,
+  SITUACAO_DIREITOS,
+  TERMO_IMAGEM,
+  ultimaSequencia,
+} from '../../dominio/midia';
 import * as D from './dados';
 
 /* A API simulada: a história inteira num objeto, guardado no
    navegador para que o que se aprova ou libera continue lá depois de
-   recarregar. As regras (quem aprova, o que a liberação faz, o que o
-   carimbo diz) são as mesmas que o módulo cascadia-nro vai aplicar no
-   servidor. */
+   recarregar. As regras (quem aprova, o que o release faz, o que o
+   carimbo diz, quem faz check-out) são as mesmas que o módulo
+   cascadia-nro aplica no servidor. */
 
-const CHAVE = 'nro-docs.simulada.v1';
+const CHAVE = 'nro-docs.simulada.v2';
 
 interface Mundo {
-  versao: 1;
+  versao: 2;
   inicioReal: number;
   pessoaAtual: string;
   itens: Item[];
@@ -58,6 +77,7 @@ interface Mundo {
   avisos: Aviso[];
   projetos: typeof D.PROJETOS;
   vistos: Record<string, string[]>;
+  pastas: PastaEvento[];
 }
 
 function mundoInicial(): Mundo {
@@ -67,7 +87,7 @@ function mundoInicial(): Mundo {
     if (it.natureza === 'controlado' && !revisoes[it.codigo]) revisoes[it.codigo] = trilhaSimples(it);
   }
   return {
-    versao: 1,
+    versao: 2,
     inicioReal: Date.now(),
     pessoaAtual: 'carla',
     itens,
@@ -84,6 +104,7 @@ function mundoInicial(): Mundo {
     avisos: structuredClone(D.AVISOS),
     projetos: structuredClone(D.PROJETOS),
     vistos: structuredClone(D.VISTOS),
+    pastas: structuredClone(D.PASTAS),
   };
 }
 
@@ -104,7 +125,7 @@ function trilhaSimples(it: Item): Revisao[] {
       return {
         letra,
         estado,
-        ordem: `OM-${String(((semente + i * 7) % 30) + 1).padStart(4, '0')}`,
+        ordem: `CO-${String(((semente + i * 7) % 30) + 1).padStart(4, '0')}`,
         data: somarDias(fim, -(letras.length - 1 - i) * 118),
         resumo: i === 0 ? 'Primeira liberação.' : 'Revisão do conteúdo.',
       };
@@ -122,24 +143,48 @@ function semAcento(s: string) {
 }
 
 const espera = (ms = 140 + Math.random() * 160) => new Promise(r => setTimeout(r, ms));
+const aberta = (o: OrdemMudanca) => o.estado !== 'liberada' && o.estado !== 'cancelada';
+/* A numeração das pastas de evento é da organização inteira: a
+   EVT-2026-0020 e a 0021 são de espaços fora da demonstração. */
+const EVT_DE_OUTROS_ESPACOS = ['EVT-2026-0020', 'EVT-2026-0021'];
+
+/** A demonstração responde como uma API HTTP: cada resposta é uma cópia,
+    nunca o objeto vivo do mundo simulado. Sem isso, o cache de consultas
+    recebe a mesma referência já alterada e a tela não se atualiza. */
+export function comoHttp<T extends object>(api: T): T {
+  return new Proxy(api, {
+    get(alvo, chave) {
+      const v: unknown = Reflect.get(alvo, chave);
+      if (typeof v !== 'function') return v;
+      return (...args: unknown[]) => {
+        const r: unknown = (v as (...a: unknown[]) => unknown).apply(alvo, args);
+        return r instanceof Promise ? r.then(x => structuredClone(x)) : r;
+      };
+    },
+  });
+}
 
 export class SimuladaApi implements DocsApi {
   readonly nome = 'Demonstração';
   private mundo: Mundo;
 
-  constructor(private readonly armazenamento: Storage | null = typeof localStorage !== 'undefined' ? localStorage : null, private readonly latencia = true) {
+  constructor(
+    private readonly armazenamento: Storage | null = typeof localStorage !== 'undefined' ? localStorage : null,
+    private readonly latencia = true,
+  ) {
     this.mundo = this.carregar();
   }
 
   private carregar(): Mundo {
     try {
+      this.armazenamento?.removeItem('nro-docs.simulada.v1');
       const salvo = this.armazenamento?.getItem(CHAVE);
       if (salvo) {
         const m = JSON.parse(salvo) as Mundo;
-        if (m.versao === 1) return m;
+        if (m.versao === 2) return m;
       }
     } catch {
-      /* dados corrompidos: recomeça a história */
+      /* dados corrompidos: a história recomeça */
     }
     return mundoInicial();
   }
@@ -157,8 +202,7 @@ export class SimuladaApi implements DocsApi {
   }
 
   agora(): string {
-    const ancora = D.ANCORA;
-    const [dataA, horaA] = ancora.split('T');
+    const [dataA, horaA] = D.ANCORA.split('T');
     const [a, m, d] = dataA!.split('-').map(Number);
     const [h, min] = horaA!.split(':').map(Number);
     const base = Date.UTC(a!, m! - 1, d!, h!, min!);
@@ -175,19 +219,21 @@ export class SimuladaApi implements DocsApi {
 
   private pessoa(id: string): Pessoa {
     const p = D.PESSOAS.find(x => x.id === id);
-    if (!p) throw new ErroDocs(`Pessoa desconhecida: ${id}`, 'nao-encontrado');
+    if (!p) throw new ErroDocs(`Pessoa desconhecida: ${id}.`, 'nao-encontrado');
     return p;
   }
 
+  private nomeDe = (id: string) => D.PESSOAS.find(x => x.id === id)?.nome ?? id;
+
   private achar(codigo: string): Item {
     const it = this.mundo.itens.find(i => i.codigo === codigo.toUpperCase());
-    if (!it) throw new ErroDocs(`Não achamos ${codigo} no acervo. Confira o código ou busque pelo título.`, 'nao-encontrado');
+    if (!it) throw new ErroDocs(`${codigo}: código não encontrado no acervo.`, 'nao-encontrado');
     return it;
   }
 
   private ordemDe(codigo: string): OrdemMudanca {
     const o = this.mundo.ordens.find(x => x.codigo === codigo.toUpperCase());
-    if (!o) throw new ErroDocs(`Não achamos a ordem ${codigo}.`, 'nao-encontrado');
+    if (!o) throw new ErroDocs(`${codigo}: Change Order não encontrada.`, 'nao-encontrado');
     return o;
   }
 
@@ -202,7 +248,7 @@ export class SimuladaApi implements DocsApi {
   }
 
   async trocarPessoa(id: string): Promise<Sessao> {
-    if (!D.PERSONAS.some(p => p.id === id)) throw new ErroDocs('Na demonstração, dá para ver pelos olhos de Carla, Ana ou Elisa.', 'proibido');
+    if (!D.PERSONAS.some(p => p.id === id)) throw new ErroDocs('Demonstração: personas disponíveis Carla Mendes, Ana Ribeiro e Elisa Rocha.', 'proibido');
     this.mundo.pessoaAtual = id;
     this.salvar();
     return this.sessao();
@@ -227,17 +273,15 @@ export class SimuladaApi implements DocsApi {
     await this.pausa();
     const busca = semAcento(f.busca?.trim() ?? '');
     const passaOutros = (i: Item) =>
-      (!busca || semAcento(`${i.codigo} ${i.titulo} ${i.classe} ${i.resumo ?? ''}`).includes(busca)) &&
+      (!busca || semAcento(`${i.codigo} ${i.titulo} ${i.subtipo} ${i.resumo ?? ''}`).includes(busca)) &&
       (!f.espacos?.length || f.espacos.includes(i.espaco)) &&
       (!f.estados?.length || f.estados.includes(i.estado)) &&
       (!f.donos?.length || f.donos.includes(i.dono)) &&
-      (!f.classes?.length || f.classes.includes(i.classe));
+      (!f.classes?.length || f.classes.includes(i.subtipo));
     const base = this.mundo.itens.filter(passaOutros);
     const porNatureza = { tudo: base.length } as ResultadoAcervo['porNatureza'];
     for (const n of ORDEM_NATUREZAS) porNatureza[n] = base.filter(i => i.natureza === n).length;
-    const itens = base
-      .filter(i => !f.natureza || i.natureza === f.natureza)
-      .sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
+    const itens = base.filter(i => !f.natureza || i.natureza === f.natureza).sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
     const daNatureza = this.mundo.itens.filter(i => !f.natureza || i.natureza === f.natureza);
     const unicos = <T,>(xs: T[]) => [...new Set(xs)];
     return {
@@ -245,11 +289,9 @@ export class SimuladaApi implements DocsApi {
       porNatureza,
       opcoes: {
         espacos: unicos(daNatureza.map(i => i.espaco)),
-        estados: unicos(daNatureza.map(i => i.estado)).sort(
-          (a, b) => Object.keys(ESTADOS).indexOf(a) - Object.keys(ESTADOS).indexOf(b),
-        ) as Estado[],
+        estados: unicos(daNatureza.map(i => i.estado)).sort((a, b) => Object.keys(ESTADOS).indexOf(a) - Object.keys(ESTADOS).indexOf(b)) as Estado[],
         donos: unicos(daNatureza.map(i => i.dono)),
-        classes: unicos(daNatureza.map(i => i.classe)).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+        classes: unicos(daNatureza.map(i => i.subtipo)).sort((a, b) => a.localeCompare(b, 'pt-BR')),
       },
     };
   }
@@ -270,11 +312,28 @@ export class SimuladaApi implements DocsApi {
     const vistos = (this.mundo.vistos[this.mundo.pessoaAtual] ??= []);
     this.mundo.vistos[this.mundo.pessoaAtual] = [item.codigo, ...vistos.filter(c => c !== item.codigo)].slice(0, 6);
     this.salvar();
+    return this.detalhe(item);
+  }
 
+  private detalhe(item: Item): ItemDetalhe {
     const revisoes = this.mundo.revisoes[item.codigo] ?? [];
+    const ordensDaTrilha = new Set(revisoes.map(r => r.ordem));
+    const ordens = this.mundo.ordens
+      .filter(o => o.itens.some(x => x.codigo === item.codigo) || ordensDaTrilha.has(o.codigo))
+      .map(({ codigo, titulo, estado, rito, dona, lock, abertaEm, liberadaEm }) => ({
+        codigo,
+        titulo,
+        estado,
+        rito,
+        dona,
+        abertaEm,
+        ...(lock ? { lock } : {}),
+        ...(liberadaEm ? { liberadaEm } : {}),
+      }));
     return {
       item,
       revisoes,
+      ordens,
       ligacoes: this.ligacoesDe(item.codigo),
       ciencia: this.cienciaDe(item),
       eventos: this.eventosDe(item, revisoes),
@@ -290,8 +349,8 @@ export class SimuladaApi implements DocsApi {
       for (const l of lista) {
         if (l.codigo !== codigo || diretas.some(x => x.codigo === de)) continue;
         if (l.sentido === 'vem-de') inversas.push({ codigo: de, tipo: 'Deriva deste', sentido: 'gera' });
-        else if (l.sentido === 'gera') inversas.push({ codigo: de, tipo: 'Vem de', sentido: 'vem-de' });
-        else inversas.push({ codigo: de, tipo: 'Usa este', sentido: 'vem-de' });
+        else if (l.sentido === 'gera') inversas.push({ codigo: de, tipo: 'Origem', sentido: 'vem-de' });
+        else inversas.push({ codigo: de, tipo: 'Referencia este', sentido: 'vem-de' });
       }
     }
     return [...diretas, ...inversas].flatMap(l => {
@@ -313,7 +372,7 @@ export class SimuladaApi implements DocsApi {
     if (item.natureza === 'controlado') {
       return revisoes
         .filter(r => r.data)
-        .map(r => ({ em: `${r.data}T17:00`, pessoa: 'ana', texto: `liberou a Rev. ${r.letra} pela ${r.ordem}`, ref: r.ordem }));
+        .map(r => ({ em: `${r.data}T17:00`, pessoa: 'ana', texto: `fez o release da Rev. ${r.letra} pela ${r.ordem}`, ref: r.ordem }));
     }
     const verbo: Record<Natureza, string> = {
       controlado: 'criou o documento',
@@ -335,15 +394,19 @@ export class SimuladaApi implements DocsApi {
     const suaVez: Mesa['suaVez'] = [];
 
     for (const a of this.mundo.avisos) {
-      if (a.ciencia.some(c => c.pessoa === eu.id && !c.em)) {
-        suaVez.push({ tipo: 'aviso', aviso: a, titulo: this.achar(a.item).titulo });
-      }
+      if (a.ciencia.some(c => c.pessoa === eu.id && !c.em)) suaVez.push({ tipo: 'aviso', aviso: a, titulo: this.achar(a.item).titulo });
     }
     for (const o of this.mundo.ordens) {
       const minha = o.aprovacoes.find(x => x.pessoa === eu.id && x.estado === 'pendente');
       const vez = (o.estado === 'em-aprovacao' && minha?.tipo === 'aprovacao') || (o.estado === 'em-revisao' && minha?.tipo === 'parecer');
       if (minha && vez) suaVez.push({ tipo: 'aprovacao', ordem: o, funcao: minha.funcao });
-      if (qualidade && this.prontaParaLiberar(o)) suaVez.push({ tipo: 'liberacao', ordem: o });
+      if (qualidade && prontaParaLiberar(o)) suaVez.push({ tipo: 'liberacao', ordem: o });
+      if (o.dona === eu.id && o.estado === 'em-preparacao' && !semSubmissao(o, this.propostasDa(o), eu, this.nomeDe)) suaVez.push({ tipo: 'submissao', ordem: o });
+    }
+    for (const [codigo, revs] of Object.entries(this.mundo.revisoes)) {
+      for (const r of revs) {
+        if (r.proposta && r.checkout?.pessoa === eu.id && r.ordem) suaVez.push({ tipo: 'checkout', item: this.achar(codigo), ordem: r.ordem, proposta: r });
+      }
     }
     for (const p of this.mundo.pedidos) {
       if (p.estado !== 'em-triagem') continue;
@@ -364,7 +427,7 @@ export class SimuladaApi implements DocsApi {
     const acompanhando: Mesa['acompanhando'] = [];
     for (const o of this.mundo.ordens) {
       const envolvida = o.dona === eu.id || o.aprovacoes.some(a => a.pessoa === eu.id);
-      if (envolvida && o.estado !== 'liberada' && o.estado !== 'cancelada') acompanhando.push({ tipo: 'ordem', ordem: o, resumo: resumoDaOrdem(o) });
+      if (envolvida && aberta(o)) acompanhando.push({ tipo: 'ordem', ordem: o, resumo: resumoDaOrdem(o) });
     }
     for (const p of this.mundo.pedidos) if (p.abertoPor === eu.id && p.estado === 'em-triagem') acompanhando.push({ tipo: 'pedido', pedido: p });
     for (const c of this.mundo.capas) if (c.responsavel === eu.id && c.estado !== 'eficaz') acompanhando.push({ tipo: 'capa', capa: c });
@@ -374,15 +437,11 @@ export class SimuladaApi implements DocsApi {
       .sort((a, b) => (b.vigenteDesde ?? '').localeCompare(a.vigenteDesde ?? ''))
       .map(i => {
         const rev = (this.mundo.revisoes[i.codigo] ?? []).find(r => r.estado === 'vigente');
-        return { item: i, texto: `Rev. ${i.revisao} vigente${rev?.ordem ? `, pela ${rev.ordem}` : ''}`, em: i.vigenteDesde! };
+        return { item: i, texto: `Rev. ${i.revisao} em Released${rev?.ordem ? ` pela ${rev.ordem}` : ''}`, em: i.vigenteDesde! };
       });
 
     const recentes = (this.mundo.vistos[eu.id] ?? []).flatMap(c => this.mundo.itens.filter(i => i.codigo === c)).slice(0, 4);
     return { pessoa: eu, agora: this.agora(), suaVez, acompanhando, mudou, recentes };
-  }
-
-  private prontaParaLiberar(o: OrdemMudanca) {
-    return prontaParaLiberar(o);
   }
 
   // ---------- mudanças ----------
@@ -395,11 +454,11 @@ export class SimuladaApi implements DocsApi {
   async criarPedido(p: NovoPedido): Promise<PedidoMudanca> {
     await this.pausa();
     const item = this.achar(p.item);
-    if (p.titulo.trim().length < 6) throw new ErroDocs('Dê um título curto ao pedido, com pelo menos seis letras.');
-    if (p.problema.trim().length < 12) throw new ErroDocs('Conte o problema em uma ou duas frases: quem faz a triagem não estava lá.');
-    if (p.respostas.length < 4) throw new ErroDocs('Responda as quatro perguntas de impacto. Na dúvida, "não sei" vale.');
+    if (p.titulo.trim().length < 6) throw new ErroDocs('Título: mínimo de seis caracteres.');
+    if (p.problema.trim().length < 12) throw new ErroDocs('Descrição do problema: mínimo de 12 caracteres.');
+    if (p.respostas.length < 4) throw new ErroDocs('Análise de impacto: os quatro critérios são obrigatórios ("Indefinido" é aceito).');
     const novo: PedidoMudanca = {
-      codigo: proximoNumero('PM', this.mundo.pedidos.map(x => x.codigo).concat('PM-0121')),
+      codigo: proximoNumero('CR', this.mundo.pedidos.map(x => x.codigo).concat('CR-0122')),
       titulo: p.titulo.trim(),
       item: item.codigo,
       itensJunto: p.itensJunto,
@@ -413,7 +472,7 @@ export class SimuladaApi implements DocsApi {
       abertoEm: this.agora(),
     };
     this.mundo.pedidos.unshift(novo);
-    this.registrar(item.codigo, { em: novo.abertoEm, pessoa: novo.abertoPor, texto: `pediu uma mudança: ${novo.codigo}`, ref: novo.codigo });
+    this.registrar(item.codigo, { em: novo.abertoEm, pessoa: novo.abertoPor, texto: `abriu o ${novo.codigo}`, ref: novo.codigo });
     this.salvar();
     return novo;
   }
@@ -429,9 +488,12 @@ export class SimuladaApi implements DocsApi {
   }
 
   private conferirSenha(senha: string) {
-    if (senha.trim().length < 4) {
-      throw new ErroDocs('A senha do SOMA não confere. Na demonstração, qualquer senha com quatro ou mais caracteres serve.', 'proibido');
-    }
+    if (senha.trim().length < 4) throw new ErroDocs('Senha do SOMA inválida. Demonstração: qualquer senha com quatro ou mais caracteres.', 'proibido');
+  }
+
+  /** As cópias de trabalho de cada item afetado, no branch da CO. */
+  private propostasDa(o: OrdemMudanca) {
+    return o.itens.map(x => ({ codigo: x.codigo, proposta: propostaNaOrdem(this.mundo.revisoes[x.codigo] ?? [], o.codigo) }));
   }
 
   async aprovarOrdem(codigo: string, a: { comentario: string; senha: string }) {
@@ -439,9 +501,9 @@ export class SimuladaApi implements DocsApi {
     const o = this.ordemDe(codigo);
     const eu = this.eu();
     const minha = o.aprovacoes.find(x => x.pessoa === eu.id && x.estado === 'pendente');
-    if (!minha) throw new ErroDocs('Não há aprovação sua pendente nesta ordem.', 'proibido');
-    if (o.estado === 'em-preparacao') throw new ErroDocs('A ordem ainda está em preparação. Quem prepara envia para revisão quando a proposta estiver pronta.', 'proibido');
-    if (minha.tipo === 'aprovacao' && o.estado === 'em-revisao') throw new ErroDocs('Primeiro vem o parecer do revisor; depois, as aprovações.', 'proibido');
+    if (!minha) throw new ErroDocs(`Nenhuma aprovação pendente de ${eu.nome} na ${o.codigo}.`, 'proibido');
+    if (o.estado === 'em-preparacao') throw new ErroDocs(`${o.codigo} em Draft: aprovação somente após a submissão.`, 'proibido');
+    if (minha.tipo === 'aprovacao' && o.estado === 'em-revisao') throw new ErroDocs('Workflow: parecer do Reviewer antes das aprovações.', 'proibido');
     this.conferirSenha(a.senha);
     const em = this.agora();
     minha.estado = minha.tipo === 'parecer' ? 'favoravel' : 'aprovou';
@@ -449,9 +511,9 @@ export class SimuladaApi implements DocsApi {
     minha.significado = SIGNIFICADOS[minha.funcao];
     if (a.comentario.trim()) minha.comentario = a.comentario.trim();
     if (o.estado === 'em-revisao' && o.aprovacoes.filter(x => x.tipo === 'parecer').every(x => x.estado === 'favoravel')) o.estado = 'em-aprovacao';
-    const texto = minha.tipo === 'parecer' ? 'deu parecer favorável' : `aprovou ${rotuloFuncao(minha.funcao)}`;
+    const texto = minha.tipo === 'parecer' ? `emitiu parecer favorável (${FUNCAO[minha.funcao].rotulo})` : `aprovou (${FUNCAO[minha.funcao].rotulo})`;
     o.eventos.unshift({ em, pessoa: eu.id, texto });
-    for (const it of o.itens) this.registrar(it.codigo, { em, pessoa: eu.id, texto: `${texto} na ${o.codigo}`, ref: o.codigo });
+    for (const it of o.itens) this.registrar(it.codigo, { em, pessoa: eu.id, texto: `${texto.replace(/ \(/, ` na ${o.codigo} (`)}`, ref: o.codigo });
     this.salvar();
     return o;
   }
@@ -461,8 +523,9 @@ export class SimuladaApi implements DocsApi {
     const o = this.ordemDe(codigo);
     const eu = this.eu();
     const pode = o.aprovacoes.some(x => x.pessoa === eu.id && x.estado === 'pendente') || eu.funcoes.includes('qualidade');
-    if (!pode) throw new ErroDocs('Só quem ainda vai aprovar, ou a Qualidade, pode devolver a ordem.', 'proibido');
-    if (motivo.trim().length < 10) throw new ErroDocs('Escreva o motivo: quem preparou precisa saber o que ajustar.');
+    if (!pode) throw new ErroDocs('Devolução somente por aprovador com pendência na CO ou pela Qualidade.', 'proibido');
+    if (o.estado === 'em-preparacao' || !aberta(o)) throw new ErroDocs(`${o.codigo} em ${ESTADOS_ORDEM[o.estado].rotulo}: devolução somente em In Review ou In Approval.`, 'proibido');
+    if (motivo.trim().length < 10) throw new ErroDocs('Motivo da devolução: mínimo de 10 caracteres.');
     const em = this.agora();
     o.estado = 'em-preparacao';
     o.devolucao = { em, pessoa: eu.id, motivo: motivo.trim() };
@@ -472,8 +535,12 @@ export class SimuladaApi implements DocsApi {
       delete x.comentario;
       delete x.significado;
     }
-    o.eventos.unshift({ em, pessoa: eu.id, texto: `devolveu para ajustes: ${motivo.trim()}` });
-    for (const it of o.itens) this.registrar(it.codigo, { em, pessoa: eu.id, texto: `devolveu a ${o.codigo} para ajustes`, ref: o.codigo });
+    // a devolução reabre o branch: unlock do lock de submissão
+    const tinhaLock = o.lock?.motivo === 'submissao';
+    if (tinhaLock) delete o.lock;
+    for (const p of this.propostasDa(o)) if (p.proposta) p.proposta.estado = 'rascunho';
+    o.eventos.unshift({ em, pessoa: eu.id, texto: `devolveu para Draft${tinhaLock ? ' (unlock do branch)' : ''}: ${motivo.trim()}` });
+    for (const it of o.itens) this.registrar(it.codigo, { em, pessoa: eu.id, texto: `devolveu a ${o.codigo} para Draft`, ref: o.codigo });
     this.salvar();
     return o;
   }
@@ -482,8 +549,8 @@ export class SimuladaApi implements DocsApi {
     await this.pausa();
     const o = this.ordemDe(codigo);
     const eu = this.eu();
-    if (!eu.funcoes.includes('qualidade')) throw new ErroDocs('Quem libera é a Qualidade.', 'proibido');
-    if (!this.prontaParaLiberar(o)) throw new ErroDocs('Ainda faltam aprovações. A ordem só é liberada com todas.', 'proibido');
+    if (!eu.funcoes.includes('qualidade')) throw new ErroDocs('Release somente pela Qualidade.', 'proibido');
+    if (!prontaParaLiberar(o)) throw new ErroDocs('Aprovações pendentes: release bloqueado.', 'proibido');
     this.conferirSenha(senha);
     const em = this.agora();
     const hoje = this.hoje();
@@ -492,14 +559,18 @@ export class SimuladaApi implements DocsApi {
       const item = this.achar(afetado.codigo);
       const revs = (this.mundo.revisoes[item.codigo] ??= []);
       for (const r of revs) if (r.estado === 'vigente') r.estado = 'substituido';
-      const proposta = revs.find(r => r.proposta && r.ordem === o.codigo);
+      const proposta = propostaNaOrdem(revs, o.codigo);
       if (proposta) {
         proposta.estado = 'vigente';
         proposta.data = hoje;
+        proposta.letra = afetado.para;
         delete proposta.proposta;
+        delete proposta.checkout;
       } else {
         revs.unshift({ letra: afetado.para, estado: 'vigente', ordem: o.codigo, data: hoje, resumo: afetado.resumo });
       }
+      // a mais nova primeiro: as propostas abertas, depois as liberadas
+      revs.sort((a, b) => Number(!!b.proposta) - Number(!!a.proposta) || (b.data ?? '9').localeCompare(a.data ?? '9'));
       const anterior = item.revisao;
       item.revisao = afetado.para;
       item.estado = 'vigente';
@@ -512,18 +583,21 @@ export class SimuladaApi implements DocsApi {
         if (c.item === item.codigo && c.revisao === anterior && !c.recolhidaEm) c.recolherDesde = hoje;
       }
 
-      // outras ordens abertas sobre o mesmo item passam a partir da revisão nova
+      // as outras CO abertas sobre o mesmo item passam a partir da revisão nova
       for (const outra of this.mundo.ordens) {
-        if (outra === o || outra.estado === 'liberada' || outra.estado === 'cancelada') continue;
+        if (outra === o || !aberta(outra)) continue;
         const mesmo = outra.itens.find(x => x.codigo === item.codigo);
         if (!mesmo) continue;
         mesmo.de = afetado.para;
         mesmo.para = proximaLetra(afetado.para);
+        const dela = propostaNaOrdem(revs, outra.codigo);
+        if (dela) dela.letra = mesmo.para;
         outra.conflito = {
           ordem: o.codigo,
           item: item.codigo,
-          texto: `A ${o.codigo} liberou a Rev. ${afetado.para} em ${data(hoje)}. Esta proposta agora parte dela: confira o que mudou antes de seguir.`,
+          texto: `${o.codigo}: release da Rev. ${afetado.para} em ${data(hoje)}. Proposta desta CO a partir da Rev. ${afetado.para}; verificação do merge antes da submissão.`,
         };
+        outra.eventos.unshift({ em, pessoa: eu.id, texto: `release da ${o.codigo}: ${item.codigo} passa a partir da Rev. ${afetado.para}` });
         item.emOrdem = outra.codigo;
         item.revisaoProposta = mesmo.para;
       }
@@ -531,113 +605,266 @@ export class SimuladaApi implements DocsApi {
       const antes = this.cienciaDe({ ...item, revisao: anterior });
       const projeto = this.mundo.projetos.find(p => p.espaco === item.espaco);
       const gente = new Set<string>([...(antes?.lista.map(c => c.pessoa) ?? []), ...(projeto?.equipe.map(e => e.pessoa) ?? []), item.dono]);
-      const aviso: Aviso = {
-        id: proximoNumero('AV', this.mundo.avisos.map(a => a.id)),
-        ordem: o.codigo,
-        item: item.codigo,
-        revisao: afetado.para,
-        anterior: anterior ?? '',
-        publicadoEm: em,
-        exige: 'ciencia',
-        ...(o.origem[0] ? { origem: o.origem[0] } : {}),
-        mudancas: [{ secao: `Rev. ${afetado.para}`, texto: afetado.resumo }],
-        ciencia: [...gente].map(p => (p === eu.id ? { pessoa: p, em } : { pessoa: p })),
-      };
-      this.mundo.avisos.unshift(aviso);
-      this.registrar(item.codigo, { em, pessoa: eu.id, texto: `liberou a Rev. ${afetado.para} pela ${o.codigo}`, ref: o.codigo });
+      if (o.rito !== 'editorial') {
+        const aviso: Aviso = {
+          id: proximoNumero('AV', this.mundo.avisos.map(a => a.id)),
+          ordem: o.codigo,
+          item: item.codigo,
+          revisao: afetado.para,
+          anterior: anterior ?? '',
+          publicadoEm: em,
+          exige: 'ciencia',
+          ...(o.origem[0] ? { origem: o.origem[0] } : {}),
+          mudancas: [{ secao: `Rev. ${afetado.para}`, texto: afetado.resumo }],
+          ciencia: [...gente].map(p => (p === eu.id ? { pessoa: p, em } : { pessoa: p })),
+        };
+        this.mundo.avisos.unshift(aviso);
+      }
+      this.registrar(item.codigo, { em, pessoa: eu.id, texto: `fez o release da Rev. ${afetado.para} pela ${o.codigo}`, ref: o.codigo });
     }
 
     o.estado = 'liberada';
     o.liberadaEm = em;
     delete o.conflito;
-    o.eventos.unshift({ em, pessoa: eu.id, texto: 'liberou a ordem: as revisões novas valem a partir de agora' });
+    delete o.lock;
+    o.eventos.unshift({ em, pessoa: eu.id, texto: 'fez o release: revisões novas em Released, anteriores em Superseded' });
     for (const p of this.mundo.pedidos) if (p.ordem === o.codigo) p.estado = 'aceito';
+    this.salvar();
+    return o;
+  }
+
+  // ---------- check-out, check-in e lock ----------
+
+  private ramo(codigoItem: string, codigoOrdem: string) {
+    const item = this.achar(codigoItem);
+    const o = this.ordemDe(codigoOrdem);
+    if (!o.itens.some(x => x.codigo === item.codigo)) throw new ErroDocs(`${item.codigo} não é item afetado da ${o.codigo}.`, 'invalido');
+    const proposta = propostaNaOrdem(this.mundo.revisoes[item.codigo] ?? [], o.codigo);
+    return { item, o, proposta };
+  }
+
+  async checkout(codigoItem: string, codigoOrdem: string) {
+    await this.pausa();
+    const { item, o, proposta } = this.ramo(codigoItem, codigoOrdem);
+    const eu = this.eu();
+    const motivo = semCheckout(proposta, o, eu, this.nomeDe);
+    if (motivo) throw new ErroDocs(motivo, 'proibido');
+    const em = this.agora();
+    proposta!.checkout = { pessoa: eu.id, em };
+    o.eventos.unshift({ em, pessoa: eu.id, texto: `fez check-out da ${item.codigo} (Rev. ${proposta!.letra} proposta)` });
+    this.registrar(item.codigo, { em, pessoa: eu.id, texto: `fez check-out da Rev. ${proposta!.letra} proposta`, ref: o.codigo });
+    this.salvar();
+  }
+
+  async checkin(codigoItem: string, codigoOrdem: string, c: { nota: string; arquivo?: string }) {
+    await this.pausa();
+    const { item, o, proposta } = this.ramo(codigoItem, codigoOrdem);
+    const eu = this.eu();
+    const motivo = semCheckin(proposta, eu);
+    if (motivo) throw new ErroDocs(motivo, 'proibido');
+    if (c.nota.trim().length < 6) throw new ErroDocs('Nota do check-in: mínimo de seis caracteres.');
+    const em = this.agora();
+    const iteracoes = (proposta!.iteracoes ??= []);
+    const n = (iteracoes.at(-1)?.n ?? 0) + 1;
+    iteracoes.push({ n, pessoa: eu.id, em, nota: c.nota.trim(), ...(c.arquivo ? { arquivo: c.arquivo } : {}) });
+    delete proposta!.checkout;
+    item.atualizadoEm = em;
+    o.eventos.unshift({ em, pessoa: eu.id, texto: `fez check-in da ${item.codigo}: iteração ${proposta!.letra}.${n}` });
+    this.registrar(item.codigo, { em, pessoa: eu.id, texto: `fez check-in da iteração ${proposta!.letra}.${n}`, ref: o.codigo });
+    this.salvar();
+  }
+
+  async desfazerCheckout(codigoItem: string, codigoOrdem: string) {
+    await this.pausa();
+    const { item, o, proposta } = this.ramo(codigoItem, codigoOrdem);
+    const eu = this.eu();
+    const motivo = semCheckin(proposta, eu, true);
+    if (motivo) throw new ErroDocs(motivo, 'proibido');
+    const de = proposta!.checkout!.pessoa;
+    const em = this.agora();
+    delete proposta!.checkout;
+    const texto = de === eu.id ? `desfez o check-out da ${item.codigo}` : `desfez o check-out de ${this.nomeDe(de)} na ${item.codigo} (force undo)`;
+    o.eventos.unshift({ em, pessoa: eu.id, texto });
+    this.registrar(item.codigo, { em, pessoa: eu.id, texto: texto.replace(` da ${item.codigo}`, '').replace(` na ${item.codigo}`, ''), ref: o.codigo });
+    this.salvar();
+  }
+
+  async submeterOrdem(codigo: string) {
+    await this.pausa();
+    const o = this.ordemDe(codigo);
+    const eu = this.eu();
+    const motivo = semSubmissao(o, this.propostasDa(o), eu, this.nomeDe);
+    if (motivo) throw new ErroDocs(motivo, 'proibido');
+    const em = this.agora();
+    const temParecer = o.aprovacoes.some(a => a.tipo === 'parecer');
+    o.estado = temParecer ? 'em-revisao' : 'em-aprovacao';
+    o.lock = { motivo: 'submissao', pessoa: eu.id, em };
+    delete o.devolucao;
+    for (const p of this.propostasDa(o)) if (p.proposta) p.proposta.estado = 'em-revisao';
+    const estado = ESTADOS_ORDEM[o.estado].rotulo;
+    o.eventos.unshift({ em, pessoa: eu.id, texto: `submeteu a CO: ${estado}; branch em lock` });
+    for (const it of o.itens) this.registrar(it.codigo, { em, pessoa: eu.id, texto: `submeteu a ${o.codigo}: ${estado}, item em lock`, ref: o.codigo });
+    this.salvar();
+    return o;
+  }
+
+  async lockOrdem(codigo: string, nota: string) {
+    await this.pausa();
+    const o = this.ordemDe(codigo);
+    const eu = this.eu();
+    if (!eu.funcoes.includes('qualidade')) throw new ErroDocs('Lock manual somente pela Qualidade.', 'proibido');
+    if (!aberta(o)) throw new ErroDocs(`${o.codigo} em ${ESTADOS_ORDEM[o.estado].rotulo}: lock não aplicável.`, 'invalido');
+    if (o.lock) throw new ErroDocs(`Branch da ${o.codigo} já em lock.`, 'invalido');
+    if (nota.trim().length < 6) throw new ErroDocs('Motivo do lock: mínimo de seis caracteres.');
+    const aberto = this.propostasDa(o).find(p => p.proposta?.checkout);
+    if (aberto) throw new ErroDocs(`${aberto.codigo} checked out (${this.nomeDe(aberto.proposta!.checkout!.pessoa)}): check-in ou undo check-out antes do lock.`, 'proibido');
+    const em = this.agora();
+    o.lock = { motivo: 'qualidade', pessoa: eu.id, em, nota: nota.trim() };
+    o.eventos.unshift({ em, pessoa: eu.id, texto: `aplicou lock no branch: ${nota.trim()}` });
+    for (const it of o.itens) this.registrar(it.codigo, { em, pessoa: eu.id, texto: `aplicou lock no branch da ${o.codigo}`, ref: o.codigo });
+    this.salvar();
+    return o;
+  }
+
+  async unlockOrdem(codigo: string) {
+    await this.pausa();
+    const o = this.ordemDe(codigo);
+    const eu = this.eu();
+    if (!eu.funcoes.includes('qualidade')) throw new ErroDocs('Unlock manual somente pela Qualidade.', 'proibido');
+    if (!o.lock) throw new ErroDocs(`Branch da ${o.codigo} sem lock.`, 'invalido');
+    if (o.lock.motivo === 'submissao') throw new ErroDocs(`Lock de submissão: unlock pela devolução da ${o.codigo} para Draft.`, 'proibido');
+    const em = this.agora();
+    delete o.lock;
+    o.eventos.unshift({ em, pessoa: eu.id, texto: 'removeu o lock do branch (unlock)' });
+    for (const it of o.itens) this.registrar(it.codigo, { em, pessoa: eu.id, texto: `removeu o lock do branch da ${o.codigo}`, ref: o.codigo });
     this.salvar();
     return o;
   }
 
   // ---------- exportação ----------
 
-  async emitir(p: PedidoEmissao): Promise<{ emissao: Emissao; pdf: Uint8Array }> {
-    await this.pausa();
+  /* O pedido de carimbo de uma emissão: o mesmo na prévia e na emissão. */
+  private pedidoDeCarimbo(p: PedidoEmissao, verificador: string, em: string) {
     const item = this.achar(p.item);
     const eu = this.eu();
     const revs = this.mundo.revisoes[item.codigo] ?? [];
-    const revisao = item.natureza === 'controlado' ? revs.find(r => r.letra === p.revisao) ?? null : null;
-    if (item.natureza === 'controlado' && !revisao && revs.length) throw new ErroDocs(`A Rev. ${p.revisao} não existe neste documento.`, 'invalido');
+    const revisao = item.natureza === 'controlado' ? revs.find(r => r.letra === p.revisao && !r.proposta) ?? revs.find(r => r.letra === p.revisao) ?? null : null;
+    if (item.natureza === 'controlado' && !revisao && revs.length) throw new ErroDocs(`Rev. ${p.revisao}: revisão inexistente neste documento.`, 'invalido');
     const numeroCopia = p.finalidade === 'controlada' ? Math.max(0, ...this.mundo.copias.filter(c => c.item === item.codigo).map(c => c.numero)) + 1 : undefined;
-    const verificador = gerarVerificador();
-    const em = this.agora();
-    const carimbo = montarCarimbo({
+    const destino = p.destino?.trim() ?? '';
+    return {
       item,
       revisao,
-      substituta: this.substitutaDe(item.codigo, revisao),
-      finalidade: p.finalidade,
-      ...(p.destino ? { destino: p.destino } : {}),
-      ...(numeroCopia ? { numeroCopia } : {}),
-      pessoa: eu,
-      em,
+      eu,
+      pedido: {
+        item,
+        revisao,
+        substituta: this.substitutaDe(item.codigo, revisao),
+        finalidade: p.finalidade,
+        ...(destino ? { destino } : {}),
+        ...(numeroCopia ? { numeroCopia } : {}),
+        pessoa: eu,
+        em,
+        verificador,
+      },
+    };
+  }
+
+  /* O que o servidor faz: pega o arquivo no cofre e carimba antes de entregar. */
+  private async arquivoCarimbado(item: Item, revisao: Revisao | null, carimbo: Carimbo, verificador: string, controle: string, folha: boolean): Promise<Uint8Array> {
+    const [{ gerarPdfDoCofre }, { carimbarPdf }] = await Promise.all([import('./cofre'), import('../../exportacao/carimbarPdf')]);
+    const letra = revisao?.letra ?? item.revisao ?? '';
+    const base = await gerarPdfDoCofre(this.detalhe(item), letra, D.PESSOAS);
+    return carimbarPdf(base, {
+      carimbo,
+      item,
+      ...(item.natureza === 'controlado' && letra ? { revisao: letra } : {}),
       verificador,
+      controle,
+      folha: folha && revisao ? this.folhaDeControle(item, revisao) : null,
     });
+  }
+
+  async previaEmissao(p: PedidoEmissao): Promise<Uint8Array> {
+    await this.pausa();
+    const verificador = 'XXXX-XXXX-XXXX';
+    const controle = 'XXXXXXXX';
+    const { item, revisao, pedido } = this.pedidoDeCarimbo(p, verificador, this.agora());
+    const carimbo = montarCarimbo({ ...pedido, controle });
+    return this.arquivoCarimbado(item, revisao, carimbo, verificador, controle, p.folhaDeControle);
+  }
+
+  async visualizar(codigo: string, revisao?: string): Promise<Uint8Array> {
+    await this.pausa();
+    const item = this.achar(codigo);
+    const { gerarPdfDoCofre } = await import('./cofre');
+    const letra = item.natureza === 'controlado' ? revisao ?? item.revisao ?? '' : '';
+    return gerarPdfDoCofre(this.detalhe(item), letra, D.PESSOAS);
+  }
+
+  async emitir(p: PedidoEmissao): Promise<{ emissao: Emissao; pdf: Uint8Array }> {
+    await this.pausa();
+    const verificador = gerarVerificador();
+    const em = this.agora();
+    const { item, revisao, eu, pedido } = this.pedidoDeCarimbo(p, verificador, em);
+    const sha256 = item.sha256 ?? '';
+    const controle = await calcularControle(conteudoDoControle({ ...pedido, sha256 }));
+    const carimbo = montarCarimbo({ ...pedido, controle });
     if (carimbo.bloqueio) throw new ErroDocs(carimbo.bloqueio, 'proibido');
     if (carimbo.falta) throw new ErroDocs(carimbo.falta, 'invalido');
+    const destino = pedido.destino ?? '';
+    const numeroCopia = pedido.numeroCopia;
 
     const emissao: Emissao = {
       verificador,
+      controle,
       item: item.codigo,
       titulo: item.titulo,
       revisao: revisao?.letra ?? item.revisao ?? '',
       estadoRevisao: revisao?.estado ?? (item.natureza === 'controlado' ? 'rascunho' : 'vigente'),
       finalidade: p.finalidade,
-      ...(p.destino?.trim() ? { destino: p.destino.trim() } : {}),
+      ...(destino ? { destino } : {}),
       ...(numeroCopia ? { numeroCopia } : {}),
       pessoa: eu.id,
       em,
       folhaDeControle: p.folhaDeControle,
-      sha256: item.sha256 ?? '',
+      sha256,
     };
     this.mundo.emissoes.unshift(emissao);
     if (numeroCopia && revisao) {
-      this.mundo.copias.push({ item: item.codigo, revisao: revisao.letra, numero: numeroCopia, local: p.destino!.trim(), emitidaEm: em, emitidaPor: eu.id });
+      this.mundo.copias.push({ item: item.codigo, revisao: revisao.letra, numero: numeroCopia, local: destino, emitidaEm: em, emitidaPor: eu.id });
     }
-    const qual = { consulta: 'para consulta', controlada: `controlada nº ${numeroCopia}`, externa: `para ${p.destino}` }[p.finalidade];
-    this.registrar(item.codigo, { em, pessoa: eu.id, texto: `baixou uma cópia ${qual}${revisao ? ` da Rev. ${revisao.letra}` : ''}` });
+    const qual = { consulta: 'cópia de consulta', controlada: `a cópia controlada nº ${numeroCopia}`, externa: `cópia para envio externo (${destino})` }[p.finalidade];
+    this.registrar(item.codigo, { em, pessoa: eu.id, texto: `emitiu ${qual}${revisao ? ` da Rev. ${revisao.letra}` : ''}` });
     this.salvar();
 
-    // o que o servidor faz: pega o arquivo no cofre e carimba antes de entregar
-    const [{ gerarPdfDoCofre }, { carimbarPdf }] = await Promise.all([import('./cofre'), import('../../exportacao/carimbarPdf')]);
-    const detalhe = await this.item(item.codigo);
-    const base = await gerarPdfDoCofre(detalhe, emissao.revisao, D.PESSOAS);
-    const pdf = await carimbarPdf(base, carimbo, {
-      rotulo: item.natureza === 'controlado' ? `${item.codigo} Rev. ${emissao.revisao}` : item.codigo,
-      titulo: item.titulo,
-      verificador,
-      folha: p.folhaDeControle && revisao ? this.folhaDeControle(item, revisao) : null,
-    });
+    const pdf = await this.arquivoCarimbado(item, revisao, carimbo, verificador, controle, p.folhaDeControle);
     return { emissao, pdf };
   }
 
   private folhaDeControle(item: Item, revisao: Revisao) {
-    const revs = this.mundo.revisoes[item.codigo] ?? [];
+    const revs = (this.mundo.revisoes[item.codigo] ?? []).filter(r => !r.proposta || r === revisao);
     const om = this.mundo.ordens.find(o => o.codigo === revisao.ordem);
-    const funcaoRotulo = { dona: 'Dona do documento', revisor: 'Revisor técnico', qualidade: 'Qualidade', comite: 'Comitê de mudanças' } as const;
     const aprovacoes = om
       ? om.aprovacoes
           .filter(a => a.em)
-          .map(a => ({ nome: this.pessoa(a.pessoa).nome, funcao: funcaoRotulo[a.funcao], em: dataHora(a.em), significado: a.significado ?? SIGNIFICADOS[a.funcao] }))
+          .map(a => ({ nome: this.nomeDe(a.pessoa), funcao: FUNCAO[a.funcao].rotulo, em: dataHora(a.em), significado: a.significado ?? SIGNIFICADOS[a.funcao] }))
       : revisao.data
         ? [
-            { nome: this.pessoa(item.dono).nome, funcao: funcaoRotulo.dona, em: `${data(revisao.data)}, 10:00`, significado: SIGNIFICADOS.dona },
-            { nome: this.pessoa('ana').nome, funcao: funcaoRotulo.qualidade, em: `${data(revisao.data)}, 17:00`, significado: SIGNIFICADOS.qualidade },
+            { nome: this.nomeDe(item.dono), funcao: FUNCAO.dona.rotulo, em: `${data(revisao.data)}, 10:00`, significado: SIGNIFICADOS.dona },
+            { nome: this.nomeDe('ana'), funcao: FUNCAO.qualidade.rotulo, em: `${data(revisao.data)}, 17:00`, significado: SIGNIFICADOS.qualidade },
           ]
         : [];
     return {
       codigo: item.codigo,
       titulo: item.titulo,
+      revisao: revisao.letra,
+      estado: revisao.proposta ? 'Proposta' : ESTADOS[revisao.estado].rotulo,
       ...(revisao.ordem ? { ordem: revisao.ordem } : {}),
+      ...(revisao.data ? { data: data(revisao.data) } : {}),
       revisoes: revs.map(r => ({
         letra: r.letra,
-        estado: r.proposta ? 'Proposta' : ESTADOS[r.estado].rotulo,
+        estado: r.proposta ? `Proposta (${ESTADOS[r.estado].rotulo})` : ESTADOS[r.estado].rotulo,
         ...(r.data ? { data: data(r.data) } : {}),
         ...(r.ordem ? { ordem: r.ordem } : {}),
         resumo: r.resumo,
@@ -650,19 +877,69 @@ export class SimuladaApi implements DocsApi {
     return substitutaDe(this.mundo.revisoes[codigo] ?? [], revisao);
   }
 
-  async validar(verificador: string) {
+  async validar(verificador: string, controle?: string): Promise<Validacao | null> {
     await this.pausa();
-    const emissao = this.mundo.emissoes.find(e => e.verificador === verificador.trim().toUpperCase());
-    if (!emissao) return null;
-    const item = this.achar(emissao.item);
-    const rev = (this.mundo.revisoes[item.codigo] ?? []).find(r => r.letra === emissao.revisao) ?? null;
-    let estadoHoje = 'Vigente';
-    if (rev?.estado === 'substituido') {
-      const nova = this.substitutaDe(item.codigo, rev);
-      estadoHoje = nova ? `Substituída pela Rev. ${nova.letra} em ${data(nova.data)}` : 'Substituída';
-    } else if (rev) estadoHoje = ESTADOS[rev.estado].rotulo;
-    else estadoHoje = ESTADOS[item.estado].rotulo;
-    return { emissao, estadoHoje };
+    const v = normalizarVerificador(verificador);
+    if (!v) return null;
+    const ctl = controle?.trim().toUpperCase().replace(/[^0-9A-F]/g, '') || null;
+
+    const emissao = this.mundo.emissoes.find(e => e.verificador === v);
+    if (emissao) {
+      const item = this.achar(emissao.item);
+      const rev = (this.mundo.revisoes[item.codigo] ?? []).find(r => r.letra === emissao.revisao && !r.proposta) ?? null;
+      let situacao: string;
+      let vale: boolean;
+      if (item.natureza === 'controlado' && rev) {
+        if (rev.estado === 'substituido') {
+          const nova = this.substitutaDe(item.codigo, rev);
+          situacao = nova ? `Superseded pela Rev. ${nova.letra} em ${data(nova.data)}` : 'Superseded';
+        } else situacao = ESTADOS[rev.estado].rotulo;
+        vale = rev.estado === 'vigente';
+      } else if (item.natureza === 'controlado') {
+        situacao = emissao.estadoRevisao === 'em-revisao' ? 'Proposta, sem release' : ESTADOS[emissao.estadoRevisao].rotulo;
+        vale = false;
+      } else {
+        situacao = ESTADOS[item.estado].rotulo;
+        vale = ['aprovado', 'ativo', 'ativa', 'em-uso'].includes(item.estado);
+      }
+      const copia = emissao.numeroCopia ? this.mundo.copias.find(c => c.item === emissao.item && c.numero === emissao.numeroCopia) : undefined;
+      const recolhimento = copia?.recolhidaEm
+        ? `Recolhida em ${dataHora(copia.recolhidaEm)}`
+        : copia?.recolherDesde
+          ? `Recolhimento pendente desde ${data(copia.recolherDesde)}`
+          : undefined;
+      return {
+        verificador: v,
+        controle: ctl ? ctl === emissao.controle : null,
+        situacao,
+        vale,
+        copia: { emissao, ...(recolhimento ? { recolhimento } : {}) },
+      };
+    }
+
+    const pasta = this.mundo.pastas.find(p => p.direitos.termo?.verificador === v);
+    if (pasta?.direitos.termo) {
+      const t = pasta.direitos.termo;
+      const s = pasta.direitos.situacao;
+      return {
+        verificador: v,
+        controle: ctl ? ctl === t.controle : null,
+        situacao: SITUACAO_DIREITOS[s].rotulo,
+        vale: true,
+        termo: {
+          codigo: t.codigo,
+          pasta: pasta.id,
+          evento: pasta.nome,
+          data: pasta.data,
+          emitidoEm: t.emitidoEm,
+          emitidoPor: t.emitidoPor,
+          pessoas: pessoasDoTermo(t),
+          assinados: pasta.direitos.assinados,
+          situacao: s,
+        },
+      };
+    }
+    return null;
   }
 
   // ---------- qualidade ----------
@@ -670,16 +947,14 @@ export class SimuladaApi implements DocsApi {
   async qualidade(): Promise<PainelQualidade> {
     await this.pausa();
     const hoje = this.hoje();
-    const abertas = this.mundo.ordens.filter(o => o.estado !== 'liberada' && o.estado !== 'cancelada');
+    const abertas = this.mundo.ordens.filter(aberta);
     const etapas = [
-      { etapa: 'Preparar', n: abertas.filter(o => o.estado === 'em-preparacao').length },
-      { etapa: 'Revisar', n: abertas.filter(o => o.estado === 'em-revisao').length },
-      { etapa: 'Aprovar', n: abertas.filter(o => o.estado === 'em-aprovacao' && !this.prontaParaLiberar(o)).length },
-      { etapa: 'Liberar', n: abertas.filter(o => this.prontaParaLiberar(o)).length },
+      { etapa: 'Draft', n: abertas.filter(o => o.estado === 'em-preparacao').length },
+      { etapa: 'In Review', n: abertas.filter(o => o.estado === 'em-revisao').length },
+      { etapa: 'In Approval', n: abertas.filter(o => o.estado === 'em-aprovacao' && !prontaParaLiberar(o)).length },
+      { etapa: 'Release', n: abertas.filter(o => prontaParaLiberar(o)).length },
     ];
-    const recolher = this.mundo.copias
-      .filter(c => c.recolherDesde && !c.recolhidaEm)
-      .map(c => ({ ...c, titulo: this.achar(c.item).titulo }));
+    const recolher = this.mundo.copias.filter(c => c.recolherDesde && !c.recolhidaEm).map(c => ({ ...c, titulo: this.achar(c.item).titulo }));
     const todasCiencias = this.mundo.avisos.filter(a => diasEntre(a.publicadoEm, hoje) <= 30).flatMap(a => a.ciencia);
     const emDia = todasCiencias.length ? Math.round((100 * todasCiencias.filter(c => c.em).length) / todasCiencias.length) : 100;
     const periodicas = this.mundo.itens
@@ -689,11 +964,11 @@ export class SimuladaApi implements DocsApi {
     const vencidas = periodicas.filter(p => diasEntre(hoje, p.vence) < 0).length;
     return {
       metricas: [
-        { rotulo: 'Ordens abertas', valor: String(abertas.length), variacao: `${abertas.filter(o => o.rito === 'critico').length} de rito crítico`, tom: 'neutro' },
-        { rotulo: 'Até liberar', valor: '12 dias', variacao: '3 dias a menos no trimestre', tom: 'bom' },
+        { rotulo: 'Change Orders abertas', valor: String(abertas.length), variacao: `${abertas.filter(o => o.rito === 'critico').length} no workflow Critical`, tom: 'neutro' },
+        { rotulo: 'Lead time até o release', valor: '12 dias', variacao: '3 dias a menos no trimestre', tom: 'bom' },
         { rotulo: 'Ciência em dia', valor: `${emDia}%`, variacao: 'avisos dos últimos 30 dias', tom: emDia >= 90 ? 'bom' : 'neutro' },
-        { rotulo: 'Cópias a recolher', valor: String(recolher.length), variacao: recolher.length ? 'desde a última liberação' : 'nenhuma pendente', tom: recolher.length ? 'ruim' : 'bom' },
-        { rotulo: 'Revisões vencidas', valor: String(vencidas), variacao: `${periodicas.length - vencidas} vencem em 45 dias`, tom: vencidas ? 'ruim' : 'neutro' },
+        { rotulo: 'Cópias a recolher', valor: String(recolher.length), variacao: recolher.length ? 'desde o último release' : 'nenhuma pendente', tom: recolher.length ? 'ruim' : 'bom' },
+        { rotulo: 'Revisões periódicas vencidas', valor: String(vencidas), variacao: `${periodicas.length - vencidas} a vencer em 45 dias`, tom: vencidas ? 'ruim' : 'neutro' },
       ],
       ordensPorEtapa: etapas,
       copiasARecolher: recolher,
@@ -708,17 +983,17 @@ export class SimuladaApi implements DocsApi {
   async recolherCopia(item: string, revisao: string, numero: number) {
     await this.pausa();
     const c = this.mundo.copias.find(x => x.item === item && x.revisao === revisao && x.numero === numero);
-    if (!c) throw new ErroDocs('Não achamos essa cópia controlada.', 'nao-encontrado');
-    if (!this.eu().funcoes.includes('qualidade')) throw new ErroDocs('Quem registra o recolhimento é a Qualidade.', 'proibido');
+    if (!c) throw new ErroDocs('Cópia controlada não encontrada.', 'nao-encontrado');
+    if (!this.eu().funcoes.includes('qualidade')) throw new ErroDocs('Recolhimento registrado somente pela Qualidade.', 'proibido');
     c.recolhidaEm = this.agora();
-    this.registrar(item, { em: c.recolhidaEm, pessoa: this.mundo.pessoaAtual, texto: `recolheu a cópia controlada nº ${numero} da Rev. ${revisao} (${c.local})` });
+    this.registrar(item, { em: c.recolhidaEm, pessoa: this.mundo.pessoaAtual, texto: `registrou o recolhimento da cópia controlada nº ${numero} da Rev. ${revisao} (${c.local})` });
     this.salvar();
   }
 
   async projeto(id: string) {
     await this.pausa();
     const p = this.mundo.projetos.find(x => x.id === id);
-    if (!p) throw new ErroDocs(`O projeto ${id} ainda não tem arquivo de projeto no Docs.`, 'nao-encontrado');
+    if (!p) throw new ErroDocs(`Projeto ${id} sem arquivo de projeto no Docs.`, 'nao-encontrado');
     return p;
   }
 
@@ -736,14 +1011,176 @@ export class SimuladaApi implements DocsApi {
   async tomarCiencia(avisoId: string): Promise<Aviso> {
     await this.pausa();
     const a = this.mundo.avisos.find(x => x.id === avisoId);
-    if (!a) throw new ErroDocs('Aviso não encontrado.', 'nao-encontrado');
+    if (!a) throw new ErroDocs('Aviso de revisão não encontrado.', 'nao-encontrado');
     const minha: Ciencia | undefined = a.ciencia.find(c => c.pessoa === this.mundo.pessoaAtual);
-    if (!minha) throw new ErroDocs('Este aviso não pede a sua ciência.', 'proibido');
+    if (!minha) throw new ErroDocs(`Aviso sem ciência pendente de ${this.eu().nome}.`, 'proibido');
     if (!minha.em) {
       minha.em = this.agora();
       this.registrar(a.item, { em: minha.em, pessoa: minha.pessoa, texto: `tomou ciência da Rev. ${a.revisao}` });
       this.salvar();
     }
     return a;
+  }
+
+  // ---------- mídia: pastas de evento ----------
+
+  private pastaDe(id: string): PastaEvento {
+    const p = this.mundo.pastas.find(x => x.id === id.toUpperCase());
+    if (!p) throw new ErroDocs(`${id}: pasta de mídia não encontrada.`, 'nao-encontrado');
+    return p;
+  }
+
+  async pastas(): Promise<PastaEvento[]> {
+    await this.pausa();
+    return [...this.mundo.pastas].sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id));
+  }
+
+  async pasta(id: string): Promise<PastaEvento> {
+    await this.pausa();
+    return this.pastaDe(id);
+  }
+
+  async criarPasta(n: NovaPasta): Promise<PastaEvento> {
+    await this.pausa();
+    const eu = this.eu();
+    const nome = nomeSeguro(n.nome);
+    if (nome.length < 4) throw new ErroDocs('Evento: mínimo de quatro caracteres.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(n.data)) throw new ErroDocs('Data do evento obrigatória.');
+    if (diasEntre(this.hoje(), n.data) > ANTECEDENCIA_MAXIMA) throw new ErroDocs(`Data do evento: no máximo ${ANTECEDENCIA_MAXIMA} dias após a data atual.`);
+    if (!n.local.trim()) throw new ErroDocs('Local do evento obrigatório.');
+    if (!n.declaracao) throw new ErroDocs('Declaração de direitos de imagem obrigatória para abrir a pasta.', 'proibido');
+    const onedrive = caminhoOneDrive(nome, n.data);
+    if (this.mundo.pastas.some(p => p.onedrive === onedrive)) throw new ErroDocs(`Pasta já existente no OneDrive: ${onedrive}.`, 'invalido');
+    const ano = n.data.slice(0, 4);
+    const em = this.agora();
+    const pasta: PastaEvento = {
+      id: proximoNumero(`EVT-${ano}`, this.mundo.pastas.map(p => p.id).concat(EVT_DE_OUTROS_ESPACOS)),
+      nome,
+      data: n.data,
+      local: n.local.trim(),
+      espaco: n.espaco,
+      criadaPor: eu.id,
+      criadaEm: em,
+      onedrive,
+      direitos: {
+        pessoas: n.pessoas,
+        situacao: n.pessoas ? 'pendente' : 'sem-pessoas',
+        declaracao: { pessoa: eu.id, em, texto: n.pessoas ? DECLARACAO_COM_PESSOAS : DECLARACAO_SEM_PESSOAS },
+        assinados: 0,
+      },
+      arquivos: [],
+    };
+    this.mundo.pastas.unshift(pasta);
+    this.salvar();
+    return pasta;
+  }
+
+  async enviarArquivos(id: string, arquivos: ArquivoEnviado[]): Promise<PastaEvento> {
+    await this.pausa();
+    const p = this.pastaDe(id);
+    const eu = this.eu();
+    if (!arquivos.length) throw new ErroDocs('Nenhum arquivo de foto ou vídeo selecionado.');
+    const em = this.agora();
+    let n = ultimaSequencia(p.arquivos);
+    for (const a of arquivos) {
+      n++;
+      p.arquivos.push({
+        id: `${p.id}-${String(n).padStart(3, '0')}`,
+        original: a.original,
+        nome: nomeDoArquivo(p.nome, p.data, n, a.original),
+        tipo: a.tipo,
+        bytes: a.bytes,
+        tags: [],
+        enviadoPor: eu.id,
+        enviadoEm: em,
+        ...(a.miniatura ? { miniatura: a.miniatura } : {}),
+      });
+    }
+    this.salvar();
+    return p;
+  }
+
+  async etiquetar(id: string, arquivos: string[], m: { incluir?: string[]; remover?: string[] }): Promise<PastaEvento> {
+    await this.pausa();
+    const p = this.pastaDe(id);
+    const incluir = (m.incluir ?? []).map(t => t.trim().replace(/\s+/g, ' ')).filter(Boolean);
+    const remover = new Set((m.remover ?? []).map(t => t.trim()));
+    if (incluir.some(t => t.length > 40)) throw new ErroDocs('Tag: máximo de 40 caracteres.');
+    const alvo = new Set(arquivos);
+    if (!alvo.size) throw new ErroDocs('Nenhum arquivo selecionado.');
+    for (const a of p.arquivos) {
+      if (!alvo.has(a.id)) continue;
+      const tags = a.tags.filter(t => !remover.has(t));
+      for (const t of incluir) if (!tags.some(x => x.toLowerCase() === t.toLowerCase())) tags.push(t);
+      a.tags = tags;
+    }
+    this.salvar();
+    return p;
+  }
+
+  private dadosDoTermo(p: PastaEvento) {
+    const t = p.direitos.termo!;
+    return {
+      codigo: t.codigo,
+      revisao: TERMO_IMAGEM.revisao,
+      verificador: t.verificador,
+      controle: t.controle,
+      emitidoEm: t.emitidoEm,
+      emitidoPor: this.nomeDe(t.emitidoPor),
+      evento: p.nome,
+      data: p.data,
+      local: p.local,
+      pasta: p.id,
+      participantes: t.participantes,
+      vias: t.vias,
+    };
+  }
+
+  async emitirTermo(id: string, t: { participantes: string[]; vias: number }): Promise<{ pasta: PastaEvento; pdf: Uint8Array }> {
+    await this.pausa();
+    const p = this.pastaDe(id);
+    const eu = this.eu();
+    if (!p.direitos.pessoas) throw new ErroDocs('Pasta sem pessoas identificáveis: termo não aplicável.', 'invalido');
+    const participantes = t.participantes.map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+    const vias = Math.max(0, Math.floor(t.vias || 0));
+    if (!participantes.length && !vias) throw new ErroDocs('Termo: participantes ou vias em branco obrigatórios.');
+    if (participantes.length + vias > 200) throw new ErroDocs('Termo: máximo de 200 folhas por emissão.');
+    const existentes = this.mundo.pastas.flatMap(x => (x.direitos.termo ? [x.direitos.termo.codigo] : []));
+    const n = existentes.reduce((m, c) => Math.max(m, Number(c.split('-').pop())), 4) + 1;
+    const codigo = `${TERMO_IMAGEM.serie}-${n}`;
+    const verificador = gerarVerificador();
+    const emitidoEm = this.agora();
+    const controle = await calcularControle(
+      conteudoDoTermo({ codigo, pasta: p.id, evento: p.nome, data: p.data, participantes, vias, emitidoPor: eu.nome, emitidoEm, verificador }),
+    );
+    p.direitos.termo = { codigo, verificador, controle, emitidoEm, emitidoPor: eu.id, participantes, vias };
+    p.direitos.assinados = 0;
+    p.direitos.situacao = situacaoDireitos(p.direitos);
+    this.salvar();
+    const { gerarTermoImagem } = await import('../../exportacao/termoImagem');
+    const pdf = await gerarTermoImagem(this.dadosDoTermo(p));
+    return { pasta: p, pdf };
+  }
+
+  async pdfDoTermo(id: string): Promise<Uint8Array> {
+    await this.pausa();
+    const p = this.pastaDe(id);
+    if (!p.direitos.termo) throw new ErroDocs(`${p.id}: termo de autorização não emitido.`, 'nao-encontrado');
+    const { gerarTermoImagem } = await import('../../exportacao/termoImagem');
+    return gerarTermoImagem(this.dadosDoTermo(p));
+  }
+
+  async registrarAssinados(id: string, n: number): Promise<PastaEvento> {
+    await this.pausa();
+    const p = this.pastaDe(id);
+    const t = p.direitos.termo;
+    if (!t) throw new ErroDocs('Registro de termos assinados após a emissão do termo.', 'invalido');
+    const total = pessoasDoTermo(t);
+    const novo = Math.floor(n);
+    if (novo < 0 || novo > total) throw new ErroDocs(`Termos assinados: de 0 a ${total}.`);
+    p.direitos.assinados = novo;
+    p.direitos.situacao = situacaoDireitos(p.direitos);
+    this.salvar();
+    return p;
   }
 }

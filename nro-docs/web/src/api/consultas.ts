@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useApi } from './contexto';
-import type { FiltroAcervo, NovoPedido, PedidoEmissao } from './DocsApi';
+import type { ArquivoEnviado, FiltroAcervo, NovaPasta, NovoPedido, PedidoEmissao } from './DocsApi';
 import type { Pessoa } from '../dominio/tipos';
 
 /* As consultas que as telas usam. Uma chave por recurso; as mutações
@@ -20,6 +20,10 @@ export const chaves = {
   qualidade: ['qualidade'] as const,
   projeto: (id: string) => ['projeto', id] as const,
   avisos: ['avisos'] as const,
+  pastas: ['pastas'] as const,
+  pasta: (id: string) => ['pasta', id] as const,
+  visualizar: (item: string, revisao: string) => ['visualizar', item, revisao] as const,
+  previa: (p: PedidoEmissao) => ['previa', p] as const,
 };
 
 export function useSessao() {
@@ -68,6 +72,12 @@ export function useItem(codigo: string, ativo = true) {
   return useQuery({ queryKey: chaves.item(codigo), queryFn: () => api.item(codigo), retry: false, enabled: ativo && !!codigo });
 }
 
+/** Os detalhes de vários itens, na mesma chave de useItem: os itens afetados de uma CO. */
+export function useItens(codigos: string[]) {
+  const api = useApi();
+  return useQueries({ queries: codigos.map(c => ({ queryKey: chaves.item(c), queryFn: () => api.item(c), retry: false })) });
+}
+
 /** O acervo inteiro como consulta por código, para mostrar títulos ao lado dos códigos. */
 export function useItensPorCodigo() {
   const { data } = useAcervo({});
@@ -105,6 +115,34 @@ export function useProjeto(id: string) {
 export function useAvisos() {
   const api = useApi();
   return useQuery({ queryKey: chaves.avisos, queryFn: () => api.avisos() });
+}
+
+/** O arquivo da revisão, para o visualizador. */
+export function useVisualizar(item: string, revisao: string, ativo = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: chaves.visualizar(item, revisao),
+    queryFn: () => api.visualizar(item, revisao || undefined),
+    enabled: ativo && !!item,
+    placeholderData: prev => prev,
+    staleTime: 60_000,
+  });
+}
+
+/** A prévia da emissão: o arquivo carimbado, com os códigos em X. */
+export function usePreviaEmissao(p: PedidoEmissao, ativo = true) {
+  const api = useApi();
+  return useQuery({ queryKey: chaves.previa(p), queryFn: () => api.previaEmissao(p), enabled: ativo && !!p.item, placeholderData: prev => prev, staleTime: 60_000, retry: false });
+}
+
+export function usePastas() {
+  const api = useApi();
+  return useQuery({ queryKey: chaves.pastas, queryFn: () => api.pastas() });
+}
+
+export function usePasta(id: string) {
+  const api = useApi();
+  return useQuery({ queryKey: chaves.pasta(id), queryFn: () => api.pasta(id), retry: false });
 }
 
 /** Depois de qualquer mudança no acervo, tudo o que pode ter mudado. */
@@ -156,6 +194,84 @@ export function useRecolher() {
     mutationFn: (c: { item: string; revisao: string; numero: number }) => api.recolherCopia(c.item, c.revisao, c.numero),
     onSuccess: recarregar,
   });
+}
+
+/* check-out, check-in e lock: o branch da Change Order */
+
+export function useCheckout() {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: (c: { item: string; ordem: string }) => api.checkout(c.item, c.ordem), onSuccess: recarregar });
+}
+
+export function useCheckin() {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: (c: { item: string; ordem: string; nota: string; arquivo?: string }) => api.checkin(c.item, c.ordem, { nota: c.nota, ...(c.arquivo ? { arquivo: c.arquivo } : {}) }), onSuccess: recarregar });
+}
+
+export function useDesfazerCheckout() {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: (c: { item: string; ordem: string }) => api.desfazerCheckout(c.item, c.ordem), onSuccess: recarregar });
+}
+
+export function useSubmeter(codigo: string) {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: () => api.submeterOrdem(codigo), onSuccess: recarregar });
+}
+
+export function useLockOrdem(codigo: string) {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: (nota: string) => api.lockOrdem(codigo, nota), onSuccess: recarregar });
+}
+
+export function useUnlockOrdem(codigo: string) {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: () => api.unlockOrdem(codigo), onSuccess: recarregar });
+}
+
+/* pastas de mídia */
+
+export function useCriarPasta() {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: (p: NovaPasta) => api.criarPasta(p), onSuccess: recarregar });
+}
+
+export function useEnviarArquivos(pasta: string) {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: (arquivos: ArquivoEnviado[]) => api.enviarArquivos(pasta, arquivos), onSuccess: recarregar });
+}
+
+export function useEtiquetar(pasta: string) {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({
+    mutationFn: (e: { arquivos: string[]; incluir?: string[]; remover?: string[] }) => api.etiquetar(pasta, e.arquivos, { ...(e.incluir ? { incluir: e.incluir } : {}), ...(e.remover ? { remover: e.remover } : {}) }),
+    onSuccess: recarregar,
+  });
+}
+
+export function useEmitirTermo() {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: (t: { pasta: string; participantes: string[]; vias: number }) => api.emitirTermo(t.pasta, { participantes: t.participantes, vias: t.vias }), onSuccess: recarregar });
+}
+
+export function usePdfDoTermo() {
+  const api = useApi();
+  return useMutation({ mutationFn: (pasta: string) => api.pdfDoTermo(pasta) });
+}
+
+export function useRegistrarAssinados(pasta: string) {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: (n: number) => api.registrarAssinados(pasta, n), onSuccess: recarregar });
 }
 
 export function useTrocarPessoa() {

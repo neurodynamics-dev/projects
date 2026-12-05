@@ -3,19 +3,39 @@ import { useState } from 'react';
 import { useNomes, useQualidade, useRecolher, useSessao } from '../api/consultas';
 import type { PainelQualidade } from '../api/DocsApi';
 import type { AbaQualidade } from '../rotas';
-import { ESTADOS_CAPA, ESTADOS_PEDIDO, ESTADOS_RNC } from '../dominio/estados';
+import { DEFINE_ESTADO_CAPA, DEFINE_ESTADO_PEDIDO, DEFINE_ESTADO_RNC, ESTADOS_CAPA, ESTADOS_PEDIDO, ESTADOS_RNC } from '../dominio/estados';
 import { data, dataHora, diasEntre, prazo, quando } from '../dominio/datas';
 import { resumoDaOrdem } from '../dominio/ordem';
-import { Barras, Botao, Cabecalho, Cartao, cx, ErroTela, Metrica, Pill, SectionNav, Vazio } from '../ui/base';
+import { Barras, Botao, Cabecalho, Cartao, cx, ErroTela, Metrica, Pill, PillDef, SectionNav, Vazio } from '../ui/base';
 import { Dialogo, useToast } from '../ui/sobreposicoes';
 import { Carregando, ComCodigos, LinkCodigo, useAgora } from './comum';
 
-/* O painel da Qualidade: o sistema de documentação em números e as
-   listas que pedem ação (cópias a recolher, revisões vencendo, RNC e
-   CAPA). Quem não é da Qualidade vê o mesmo, sem os botões. */
+/* O painel da Qualidade: indicadores do sistema de documentação e as
+   listas com ação pendente (cópias a recolher, revisões periódicas,
+   NCR e CAPA). Fora da Qualidade, a mesma leitura, sem as ações. */
 
 const rota = getRouteApi('/qualidade');
 type Copia = PainelQualidade['copiasARecolher'][number];
+
+const DEFINE_COPIA = 'Cópia controlada: cópia física numerada, num local definido. Recolhimento obrigatório no release da revisão seguinte.';
+const DEFINE_PERIODICA = 'Revisão periódica: confirmação anual do conteúdo pelo Owner, ou Change Request. Lista: vencidas e a vencer em 45 dias.';
+
+const SECOES: Record<AbaQualidade, { titulo: string; define: string }> = {
+  painel: {
+    titulo: 'Qualidade',
+    define: 'Painel da Qualidade: indicadores do sistema de documentação, Change Orders abertas, Change Requests em triagem, cópias a recolher e revisões periódicas.',
+  },
+  rnc: {
+    titulo: 'Nonconformances',
+    define: 'Nonconformance (NCR): registro de resultado, produto ou processo fora do especificado. Análise de causa; CAPA quando a causa exige.',
+  },
+  capa: {
+    titulo: 'Corrective actions',
+    define: 'Corrective and Preventive Action (CAPA): ação sobre a causa de uma NCR. Encerramento após a verificação de eficácia.',
+  },
+  copias: { titulo: 'Cópias a recolher', define: DEFINE_COPIA },
+  revisoes: { titulo: 'Revisões periódicas', define: DEFINE_PERIODICA },
+};
 
 export function Qualidade() {
   const { aba = 'painel' } = rota.useSearch();
@@ -33,15 +53,15 @@ export function Qualidade() {
 
   return (
     <>
-      <Cabecalho eyebrow="Qualidade" titulo="Qualidade" lead="O sistema de documentação em números: o que está mudando, o que pede ação e o que está para vencer." />
+      <Cabecalho eyebrow="Qualidade" titulo={SECOES[aba].titulo} dica={SECOES[aba].define} />
       <SectionNav<AbaQualidade>
         rotulo="Qualidade"
         atual={aba}
         aoEscolher={k => void navegar({ search: { aba: k === 'painel' ? undefined : k }, replace: true })}
         itens={[
           { chave: 'painel', rotulo: 'Painel' },
-          { chave: 'rnc', rotulo: 'Não conformidades', n: p.rncs.filter(r => r.estado !== 'fechada').length },
-          { chave: 'capa', rotulo: 'Ações corretivas', n: p.capas.filter(c => c.estado !== 'eficaz').length },
+          { chave: 'rnc', rotulo: 'Nonconformances', n: p.rncs.filter(r => r.estado !== 'fechada').length },
+          { chave: 'capa', rotulo: 'Corrective actions', n: p.capas.filter(c => c.estado !== 'eficaz').length },
           { chave: 'copias', rotulo: 'Cópias a recolher', n: p.copiasARecolher.length, sua: ehQualidade && p.copiasARecolher.length > 0 },
           { chave: 'revisoes', rotulo: 'Revisões periódicas', n: p.revisoesPeriodicas.length, sua: ehQualidade && vencidas > 0 },
         ]}
@@ -66,8 +86,8 @@ function Painel({ p, agora }: { p: PainelQualidade; agora: string }) {
         ))}
       </div>
       <div className="qual-grade">
-        <Cartao titulo="Ordens abertas, por etapa">
-          <Barras rotulo="Ordens abertas por etapa" itens={p.ordensPorEtapa.map(e => ({ k: e.etapa, n: e.n }))} />
+        <Cartao titulo="Change Orders abertas por etapa">
+          <Barras rotulo="Change Orders abertas por etapa" itens={p.ordensPorEtapa.map(e => ({ k: e.etapa, n: e.n }))} />
           <div className="lista-linhas compacta topo-espaco">
             {p.ordens.map(o => (
               <div key={o.codigo}>
@@ -80,33 +100,36 @@ function Painel({ p, agora }: { p: PainelQualidade; agora: string }) {
             ))}
           </div>
         </Cartao>
-        <Cartao titulo="Pedidos em triagem">
+        <Cartao titulo="Change Requests em Triage">
           {p.pedidos.length ? (
             <div className="lista-linhas">
               {p.pedidos.map(x => (
                 <div key={x.codigo}>
                   <div className="linha-topo">
                     <LinkCodigo codigo={x.codigo} className="cod link" />
-                    <Pill tom={ESTADOS_PEDIDO[x.estado].tom}>{ESTADOS_PEDIDO[x.estado].rotulo}</Pill>
+                    <PillDef tom={ESTADOS_PEDIDO[x.estado].tom} define={DEFINE_ESTADO_PEDIDO[x.estado]}>
+                      {ESTADOS_PEDIDO[x.estado].rotulo}
+                    </PillDef>
                   </div>
                   <LinkCodigo codigo={x.codigo} className="linha-tit">
                     {x.titulo}
                   </LinkCodigo>
                   <span className="linha-txt">
-                    {nome(x.abertoPor)}, {quando(x.abertoEm, agora)}. Sobre a <span className="mono">{x.item}</span>.
+                    {nome(x.abertoPor)}, {quando(x.abertoEm, agora)}. Item: <span className="mono">{x.item}</span>.
                   </span>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="peq mudo">Nenhum pedido esperando triagem.</p>
+            <p className="peq mudo">Nenhum Change Request em Triage.</p>
           )}
         </Cartao>
         <Cartao
           titulo="Cópias a recolher"
+          dica={DEFINE_COPIA}
           acao={
             <Link className="link peq" to="/qualidade" search={{ aba: 'copias' }}>
-              Ver todas
+              Lista completa
             </Link>
           }
         >
@@ -121,20 +144,21 @@ function Painel({ p, agora }: { p: PainelQualidade; agora: string }) {
                     </span>
                   </span>
                   <span className="peq quieto">
-                    {c.local}. A recolher {c.recolherDesde ? `desde ${data(c.recolherDesde)}` : ''}.
+                    {c.local}. Recolhimento pendente{c.recolherDesde ? ` desde ${data(c.recolherDesde)}` : ''}.
                   </span>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="peq mudo">Nenhuma cópia controlada fora da revisão vigente.</p>
+            <p className="peq mudo">Nenhuma cópia controlada de revisão Superseded.</p>
           )}
         </Cartao>
         <Cartao
           titulo="Revisões periódicas"
+          dica={DEFINE_PERIODICA}
           acao={
             <Link className="link peq" to="/qualidade" search={{ aba: 'revisoes' }}>
-              Ver todas
+              Lista completa
             </Link>
           }
         >
@@ -147,7 +171,7 @@ function Painel({ p, agora }: { p: PainelQualidade; agora: string }) {
                     <span className={cx('linha-txt', diasEntre(hoje, r.vence) < 0 && 'ruim-tx')}>{prazo(r.vence, hoje)}</span>
                   </span>
                   <span className="peq quieto">
-                    {r.item.titulo}, dona {nome(r.item.dono)}
+                    {r.item.titulo}. Owner: {nome(r.item.dono)}
                   </span>
                 </div>
               ))}
@@ -165,13 +189,12 @@ function Rncs({ p }: { p: PainelQualidade }) {
   const { nome } = useNomes();
   return (
     <>
-      <p className="explica">Não conformidade é o registro de algo que saiu diferente do previsto. Ela é analisada e, quando a causa pede, gera uma ação corretiva.</p>
       <div className="wrap borda">
         <table className="tabela trabalho fixa qualidade">
           <thead>
             <tr>
               <th scope="col">Código</th>
-              <th scope="col">O que aconteceu</th>
+              <th scope="col">Descrição</th>
               <th scope="col">Responsável</th>
               <th scope="col">Aberta em</th>
               <th scope="col">Estado</th>
@@ -187,7 +210,9 @@ function Rncs({ p }: { p: PainelQualidade }) {
                 <td>{nome(r.responsavel)}</td>
                 <td>{data(r.abertaEm)}</td>
                 <td>
-                  <Pill tom={ESTADOS_RNC[r.estado].tom}>{ESTADOS_RNC[r.estado].rotulo}</Pill>
+                  <PillDef tom={ESTADOS_RNC[r.estado].tom} define={DEFINE_ESTADO_RNC[r.estado]}>
+                    {ESTADOS_RNC[r.estado].rotulo}
+                  </PillDef>
                 </td>
               </tr>
             ))}
@@ -202,7 +227,6 @@ function Capas({ p, hoje }: { p: PainelQualidade; hoje: string }) {
   const { nome } = useNomes();
   return (
     <>
-      <p className="explica">A ação corretiva ataca a causa de uma não conformidade. Ela só fecha depois de verificada a eficácia: o problema não voltou.</p>
       <div className="wrap borda">
         <table className="tabela trabalho fixa qualidade">
           <thead>
@@ -221,7 +245,7 @@ function Capas({ p, hoje }: { p: PainelQualidade; hoje: string }) {
                 <td>
                   <span className="t-tit">{c.titulo}</span>
                   <span className="t-meta">
-                    Vem da <ComCodigos texto={c.origem} />
+                    Origem: <ComCodigos texto={c.origem} />
                   </span>
                 </td>
                 <td>{nome(c.responsavel)}</td>
@@ -230,7 +254,9 @@ function Capas({ p, hoje }: { p: PainelQualidade; hoje: string }) {
                   {c.estado !== 'eficaz' && <span className="t-meta">{prazo(c.prazo, hoje)}</span>}
                 </td>
                 <td>
-                  <Pill tom={ESTADOS_CAPA[c.estado].tom}>{ESTADOS_CAPA[c.estado].rotulo}</Pill>
+                  <PillDef tom={ESTADOS_CAPA[c.estado].tom} define={DEFINE_ESTADO_CAPA[c.estado]}>
+                    {ESTADOS_CAPA[c.estado].rotulo}
+                  </PillDef>
                 </td>
               </tr>
             ))}
@@ -247,41 +273,29 @@ function Copias({ copias, podeRegistrar, hoje }: { copias: Copia[]; podeRegistra
   const toast = useToast();
   const [confirmar, setConfirmar] = useState<Copia | null>(null);
 
-  if (!copias.length && !confirmar)
-    return (
-      <Vazio
-        titulo="Nenhuma cópia a recolher"
-        texto="Quando uma revisão nova é liberada, as cópias controladas da anterior aparecem aqui até alguém recolher."
-        acao={
-          <Link className="btn ghost" to="/qualidade">
-            Voltar ao painel
-          </Link>
-        }
-      />
-    );
+  if (!copias.length && !confirmar) return <Vazio titulo="Nenhuma cópia a recolher." />;
 
   return (
     <>
-      <p className="explica">Cópia controlada é a cópia em papel que fica num lugar, numerada. Quando sai revisão nova, a antiga precisa sair de lá: a Qualidade recolhe e registra aqui.</p>
       <div className="lista-cartoes">
         {copias.map(c => (
           <Cartao key={`${c.item}-${c.revisao}-${c.numero}`}>
             <div className="copia-linha">
               <div className="linha-topo">
                 <LinkCodigo codigo={c.item} className="cod link" />
-                <Pill tom="caution">A recolher</Pill>
+                <Pill tom="caution">Recolhimento pendente</Pill>
               </div>
               <span className="linha-tit">
                 Cópia nº {c.numero} da Rev. {c.revisao}, {c.local}
               </span>
               <span className="linha-txt">
                 {c.titulo}. Emitida por {nome(c.emitidaPor)} em {dataHora(c.emitidaEm)}.{' '}
-                {c.recolherDesde ? `A recolher desde ${data(c.recolherDesde)}, ${diasEntre(c.recolherDesde, hoje) === 0 ? 'hoje' : `há ${diasEntre(c.recolherDesde, hoje)} ${diasEntre(c.recolherDesde, hoje) === 1 ? 'dia' : 'dias'}`}.` : ''}
+                {c.recolherDesde ? `Recolhimento pendente desde ${data(c.recolherDesde)} (${diasEntre(c.recolherDesde, hoje)} ${diasEntre(c.recolherDesde, hoje) === 1 ? 'dia' : 'dias'}).` : ''}
               </span>
               {podeRegistrar && (
                 <div className="linha-acao">
                   <Botao mini onClick={() => setConfirmar(c)}>
-                    Registrar o recolhimento
+                    Registrar recolhimento
                   </Botao>
                 </div>
               )}
@@ -289,11 +303,11 @@ function Copias({ copias, podeRegistrar, hoje }: { copias: Copia[]; podeRegistra
           </Cartao>
         ))}
       </div>
-      {!podeRegistrar && <p className="peq quieto topo-espaco">Quem registra o recolhimento é a Qualidade.</p>}
+      {!podeRegistrar && <p className="peq quieto topo-espaco">Registro do recolhimento: Qualidade.</p>}
       <Dialogo
         aberto={!!confirmar}
         aoFechar={() => setConfirmar(null)}
-        titulo="Registrar o recolhimento"
+        titulo={confirmar ? `Recolhimento: cópia nº ${confirmar.numero}, Rev. ${confirmar.revisao}` : 'Recolhimento'}
         acoes={
           <>
             <Botao onClick={() => setConfirmar(null)}>
@@ -306,10 +320,10 @@ function Copias({ copias, podeRegistrar, hoje }: { copias: Copia[]; podeRegistra
                 if (!confirmar) return;
                 try {
                   await recolher.mutateAsync({ item: confirmar.item, revisao: confirmar.revisao, numero: confirmar.numero });
-                  toast(`Cópia nº ${confirmar.numero} da Rev. ${confirmar.revisao} recolhida.`, 'ok');
+                  toast(`Recolhimento registrado: cópia nº ${confirmar.numero}, Rev. ${confirmar.revisao}.`, 'ok');
                   setConfirmar(null);
                 } catch (e) {
-                  toast(e instanceof Error ? e.message : 'Não deu para registrar. Tente de novo.', 'erro');
+                  toast(e instanceof Error ? e.message : 'Falha no registro do recolhimento.', 'erro');
                 }
               }}
             >
@@ -319,8 +333,8 @@ function Copias({ copias, podeRegistrar, hoje }: { copias: Copia[]; podeRegistra
         }
       >
         {confirmar && (
-          <p>
-            Confirme que a cópia nº {confirmar.numero} da Rev. {confirmar.revisao} da <span className="mono">{confirmar.item}</span> saiu de {confirmar.local} e foi destruída ou marcada como obsoleta.
+          <p className="dlg-txt">
+            Declaração: cópia nº {confirmar.numero} da Rev. {confirmar.revisao} da <span className="mono">{confirmar.item}</span> retirada de {confirmar.local}, destruída ou marcada como OBSOLETE.
           </p>
         )}
       </Dialogo>
@@ -332,7 +346,6 @@ function Periodicas({ p, hoje }: { p: PainelQualidade; hoje: string }) {
   const { nome } = useNomes();
   return (
     <>
-      <p className="explica">Uma vez por ano, a dona de cada documento controlado confirma que ele continua certo, ou pede uma mudança. Aqui estão as que vencem nos próximos 45 dias e as vencidas.</p>
       {p.revisoesPeriodicas.length ? (
         <div className="wrap borda">
           <table className="tabela trabalho fixa qualidade">
@@ -340,8 +353,8 @@ function Periodicas({ p, hoje }: { p: PainelQualidade; hoje: string }) {
               <tr>
                 <th scope="col">Código</th>
                 <th scope="col">Documento</th>
-                <th scope="col">Dona</th>
-                <th scope="col">Vence</th>
+                <th scope="col">Owner</th>
+                <th scope="col">Vencimento</th>
                 <th scope="col">Situação</th>
               </tr>
             </thead>
@@ -369,15 +382,7 @@ function Periodicas({ p, hoje }: { p: PainelQualidade; hoje: string }) {
           </table>
         </div>
       ) : (
-        <Vazio
-          titulo="Nada vencendo"
-          texto="Nenhuma revisão periódica nos próximos 45 dias."
-          acao={
-            <Link className="btn ghost" to="/qualidade">
-              Voltar ao painel
-            </Link>
-          }
-        />
+        <Vazio titulo="Nenhuma revisão periódica nos próximos 45 dias." />
       )}
     </>
   );

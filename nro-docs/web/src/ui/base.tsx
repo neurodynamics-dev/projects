@@ -1,6 +1,7 @@
 import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { Estado, Tom } from '../dominio/tipos';
-import { ESTADOS } from '../dominio/estados';
+import { DEFINE_ESTADO, ESTADOS } from '../dominio/estados';
+import { Dica } from './dica';
 
 /* Componentes finos sobre o neuro.css (design system de produção).
    Não estilizam nada por conta própria: escrevem a marcação que a
@@ -19,9 +20,24 @@ export function Pill({ tom, children, titulo }: { tom: Tom; children: ReactNode;
   );
 }
 
-export function PillEstado({ estado }: { estado: Estado }) {
+/** A pill e, quando pedida, a definição no ícone ao lado. */
+export function PillDef({ tom, children, define }: { tom: Tom; children: ReactNode; define?: string }) {
+  if (!define) return <Pill tom={tom}>{children}</Pill>;
+  return (
+    <span className="pill-def">
+      <Pill tom={tom}>{children}</Pill>
+      <Dica texto={define} rotulo={`Definição: ${typeof children === 'string' ? children : 'estado'}`} />
+    </span>
+  );
+}
+
+export function PillEstado({ estado, definir }: { estado: Estado; definir?: boolean }) {
   const e = ESTADOS[estado];
-  return <Pill tom={e.tom}>{e.rotulo}</Pill>;
+  return (
+    <PillDef tom={e.tom} define={definir ? DEFINE_ESTADO[estado] : undefined}>
+      {e.rotulo}
+    </PillDef>
+  );
 }
 
 const ICONE_ALERTA: Record<Tom, string> = { nominal: '✓', caution: '!', critical: '×', signal: 'i', idle: 'i' };
@@ -59,6 +75,8 @@ export function Rotulo({ children, as: Tag = 'span' }: { children: ReactNode; as
   return <Tag className="rotulo">{children}</Tag>;
 }
 
+/* O cabeçalho da tela: sem texto de apresentação. A definição do que
+   a tela mostra, quando precisa existir, fica no ícone ao lado do título. */
 export function Cabecalho({
   voltar,
   trilha,
@@ -66,7 +84,7 @@ export function Cabecalho({
   titulo,
   acoes,
   meta,
-  lead,
+  dica,
 }: {
   voltar?: ReactNode;
   trilha?: ReactNode[];
@@ -74,7 +92,7 @@ export function Cabecalho({
   titulo: ReactNode;
   acoes?: ReactNode;
   meta?: ReactNode;
-  lead?: ReactNode;
+  dica?: string;
 }) {
   return (
     <header className="cab">
@@ -88,11 +106,13 @@ export function Cabecalho({
       )}
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
       <div className="cab-linha">
-        <h1>{titulo}</h1>
+        <h1>
+          {titulo}
+          {dica && <Dica texto={dica} rotulo="Definição" />}
+        </h1>
         {acoes && <div className="cab-acoes">{acoes}</div>}
       </div>
       {meta && <div className="cab-meta">{meta}</div>}
-      {lead && <p className="cab-lead">{lead}</p>}
     </header>
   );
 }
@@ -158,19 +178,25 @@ export function Chip({ on, children, onClick }: { on?: boolean; children: ReactN
   );
 }
 
-export function Campo({ rotulo, dica, erro, children, id }: { rotulo: ReactNode; dica?: ReactNode; erro?: ReactNode; children: (id: string) => ReactNode; id?: string }) {
+/** Um campo de formulário. `dica`: a regra do campo, no ícone ao lado
+    do rótulo. `nota`: um dado curto sob o campo (o número que a cópia
+    vai receber, o nome que o arquivo vai ter). */
+export function Campo({ rotulo, dica, nota, erro, children, id }: { rotulo: ReactNode; dica?: string; nota?: ReactNode; erro?: ReactNode; children: (id: string) => ReactNode; id?: string }) {
   const gerado = useId();
   const i = id ?? gerado;
   return (
     <div className={cx('fld', !!erro && 'erro')}>
-      <label htmlFor={i}>{rotulo}</label>
+      <div className="fld-rot">
+        <label htmlFor={i}>{rotulo}</label>
+        {dica && <Dica texto={dica} rotulo={`Regra: ${typeof rotulo === 'string' ? rotulo : 'campo'}`} />}
+      </div>
       {children(i)}
       {erro ? (
         <div className="mini erro-msg" role="alert">
           {erro}
         </div>
       ) : (
-        dica && <div className="mini">{dica}</div>
+        nota && <div className="mini">{nota}</div>
       )}
     </div>
   );
@@ -220,7 +246,8 @@ export function Etapas({ etapas, atual, aoEscolher, rotulo }: { etapas: string[]
   );
 }
 
-export function Vazio({ glyph, titulo, texto, acao }: { glyph?: ReactNode; titulo: ReactNode; texto: ReactNode; acao: ReactNode }) {
+/** O estado vazio: uma linha, e a ação quando houver. */
+export function Vazio({ glyph, titulo, texto, acao }: { glyph?: ReactNode; titulo: ReactNode; texto?: ReactNode; acao?: ReactNode }) {
   return (
     <div className="vazio">
       {glyph && (
@@ -229,7 +256,7 @@ export function Vazio({ glyph, titulo, texto, acao }: { glyph?: ReactNode; titul
         </div>
       )}
       <h3>{titulo}</h3>
-      <p>{texto}</p>
+      {texto && <p>{texto}</p>}
       {acao}
     </div>
   );
@@ -286,12 +313,17 @@ export function Esqueleto({ linhas = 3, altura = 44 }: { linhas?: number; altura
   );
 }
 
-export function Cartao({ titulo, acao, children, className, rotulo }: { titulo?: ReactNode; acao?: ReactNode; children: ReactNode; className?: string; rotulo?: string }) {
+export function Cartao({ titulo, dica, acao, children, className, rotulo }: { titulo?: ReactNode; dica?: string; acao?: ReactNode; children: ReactNode; className?: string; rotulo?: string }) {
   return (
     <section className={cx('card', className)} aria-label={rotulo}>
       {(titulo || acao) && (
         <div className="card-topo">
-          {titulo && <h2 className="card-tit">{titulo}</h2>}
+          {titulo && (
+            <h2 className="card-tit">
+              {titulo}
+              {dica && <Dica texto={dica} rotulo="Definição" />}
+            </h2>
+          )}
           {acao}
         </div>
       )}
@@ -300,11 +332,12 @@ export function Cartao({ titulo, acao, children, className, rotulo }: { titulo?:
   );
 }
 
+/** O estado de erro: o que falhou e a condição para seguir. */
 export function ErroTela({ erro, acao }: { erro: unknown; acao?: ReactNode }) {
-  const msg = erro instanceof Error ? erro.message : 'Algo deu errado. Tente de novo.';
+  const msg = erro instanceof Error ? erro.message : 'Falha de comunicação com o servidor. Recarregue a página.';
   return (
     <div className="estado-erro">
-      <Alerta tom="critical" titulo="Não deu para abrir">
+      <Alerta tom="critical" titulo="Falha ao carregar">
         {msg}
       </Alerta>
       {acao}

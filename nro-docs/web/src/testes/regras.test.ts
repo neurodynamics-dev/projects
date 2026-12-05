@@ -1,18 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { montarCarimbo, substitutaDe, type PedidoCarimbo } from '../dominio/carimbo';
 import { etapaDaOrdem, prontaParaLiberar, resumoDaOrdem, vezDe } from '../dominio/ordem';
+import { estadoEdicao, rotuloIteracao, semCheckin, semCheckout, semSubmissao } from '../dominio/edicao';
+import {
+  caminhoOneDrive,
+  nomeDoArquivo,
+  nomeSeguro,
+  situacaoDireitos,
+  tagsDa,
+  tamanhoArquivo,
+  tipoDoArquivo,
+  ultimaSequencia,
+} from '../dominio/midia';
+import { nomeDoTermo } from '../exportacao/texto';
 import { compararLetras } from '../dominio/codigos';
 import { porExtenso } from '../dominio/datas';
-import type { Aprovacao, MidiaInfo, OrdemMudanca, Revisao } from '../dominio/tipos';
+import type { Aprovacao, ArquivoEvento, MidiaInfo, OrdemMudanca, Pessoa, Revisao } from '../dominio/tipos';
 
 /* As regras que a tela e a API simulada dividem: o carimbo de cada
-   natureza e a leitura da ordem de mudança (etapa, vez, resumo). */
+   natureza, a leitura da Change Order, o check-out e o lock do branch,
+   e o padrão de nomes da mídia. */
 
 const pedido: Omit<PedidoCarimbo, 'item' | 'revisao'> = {
   finalidade: 'consulta',
   pessoa: { nome: 'Ana Ribeiro' },
   em: '2026-12-04T09:10',
-  verificador: '7KQ2-M9XD',
+  verificador: 'Q3MV-2HCT-6KZD',
+  controle: 'C7A7F30D',
 };
 
 const midia = (consentimento: MidiaInfo['consentimento']): MidiaInfo => ({
@@ -27,43 +41,42 @@ const midia = (consentimento: MidiaInfo['consentimento']): MidiaInfo => ({
 });
 
 describe('carimbo por natureza', () => {
-  it('mídia com gente e sem termo não sai, nem para consulta', () => {
-    const item = { codigo: 'MID-2026-0230', titulo: 'Sessão 14', natureza: 'midia' as const, estado: 'ativa' as const };
+  it('mídia com pessoas sem autorização: emissão bloqueada, inclusive para consulta', () => {
+    const item = { codigo: 'MID-2026-0230', titulo: 'Sessão 14', natureza: 'midia' as const, classe: 'controlado' as const, estado: 'ativa' as const };
     const sem = montarCarimbo({ ...pedido, item: { ...item, midia: midia('sem-termo') }, revisao: null });
-    expect(sem.bloqueio).toMatch(/não tem termo de consentimento/);
+    expect(sem.bloqueio).toBe('Mídia com pessoas identificáveis sem autorização de uso de imagem: emissão bloqueada.');
     const com = montarCarimbo({ ...pedido, item: { ...item, midia: midia('valido') }, revisao: null });
     expect(com.bloqueio).toBeNull();
   });
 
-  it('documento controlado sem revisão liberada sai como rascunho', () => {
-    const c = montarCarimbo({ ...pedido, item: { codigo: 'NRO-PUB-001-1', titulo: 'Guia do Docs', natureza: 'controlado', estado: 'rascunho' }, revisao: null });
-    expect(c.diagonal).toBe('RASCUNHO');
-    expect(c.linhas[0]).toBe('NRO-PUB-001-1, rascunho sem revisão liberada. Não vigente. Não usar para execução.');
-    expect(montarCarimbo({ ...pedido, finalidade: 'controlada', item: { codigo: 'NRO-PUB-001-1', titulo: 'Guia do Docs', natureza: 'controlado', estado: 'rascunho' }, revisao: null }).bloqueio).toMatch(
-      /só da revisão vigente/,
-    );
+  it('documento controlado sem revisão Released: marca DRAFT; cópia controlada bloqueada', () => {
+    const item = { codigo: 'NRO-PUB-004', titulo: 'Guia do Docs', natureza: 'controlado' as const, classe: 'controlado' as const, estado: 'rascunho' as const };
+    const c = montarCarimbo({ ...pedido, item, revisao: null });
+    expect(c.diagonal).toBe('DRAFT');
+    expect(c.situacao).toBe('Rascunho sem revisão liberada: sem validade para execução.');
+    expect(montarCarimbo({ ...pedido, finalidade: 'controlada', item, revisao: null }).bloqueio).toBe('Cópia controlada somente da revisão em vigor (Released).');
   });
 
-  it('registro só vale como prova depois de aprovado', () => {
+  it('registro: valor de prova somente aprovado', () => {
     const reg = (estado: 'em-preenchimento' | 'aprovado' | 'anulado') =>
-      montarCarimbo({ ...pedido, item: { codigo: 'NRO-PRO-003-15', titulo: 'Teste de bancada', natureza: 'registro', estado }, revisao: null });
+      montarCarimbo({ ...pedido, item: { codigo: 'NRO-PRO-003-15', titulo: 'Teste de bancada', natureza: 'registro', classe: 'controlado', estado }, revisao: null });
     expect(reg('aprovado').diagonal).toBeNull();
-    expect(reg('aprovado').linhas[0]).toBe('NRO-PRO-003-15, registro aprovado. Não se altera.');
-    expect(reg('em-preenchimento').diagonal).toBe('NÃO APROVADO');
-    expect(reg('anulado').diagonal).toBe('ANULADO');
-    expect(reg('anulado').linhas[0]).toMatch(/Não vale como prova\.$/);
+    expect(reg('aprovado').situacao).toBe('Registro aprovado (Approved).');
+    expect(reg('em-preenchimento').diagonal).toBe('NOT APPROVED');
+    expect(reg('anulado').diagonal).toBe('VOID');
+    expect(reg('anulado').situacao).toBe('Registro anulado (Void): sem valor de prova.');
   });
 
-  it('norma externa substituída ou retirada leva a marca', () => {
+  it('documento externo Superseded ou Withdrawn leva a marca', () => {
     const ext = (estado: 'em-uso' | 'substituida' | 'retirada') =>
-      montarCarimbo({ ...pedido, item: { codigo: 'REF-0011', titulo: 'ISO 14971', natureza: 'externo', estado }, revisao: null });
+      montarCarimbo({ ...pedido, item: { codigo: 'REF-0011', titulo: 'ISO 14971', natureza: 'externo', classe: 'controlado', estado }, revisao: null });
     expect(ext('em-uso').diagonal).toBeNull();
-    expect(ext('substituida').diagonal).toBe('EDIÇÃO SUBSTITUÍDA');
-    expect(ext('retirada').diagonal).toBe('RETIRADA');
+    expect(ext('substituida').diagonal).toBe('SUPERSEDED');
+    expect(ext('retirada').diagonal).toBe('WITHDRAWN');
   });
 });
 
-describe('qual revisão substituiu qual', () => {
+describe('revisão substituta', () => {
   const rev = (letra: string, estado: Revisao['estado'], proposta = false): Revisao => ({ letra, estado, resumo: '', proposta, data: '2026-11-12' });
   // da mais nova para a mais antiga, como a API entrega
   const E = rev('E', 'em-revisao', true);
@@ -72,43 +85,44 @@ describe('qual revisão substituiu qual', () => {
   const B = rev('B', 'substituido');
   const revisoes = [E, D, C, B];
 
-  it('a substituta é a mais próxima já liberada, nunca a proposta', () => {
+  it('a substituta é a mais próxima já Released, nunca a proposta', () => {
     expect(substitutaDe(revisoes, C)).toBe(D);
     expect(substitutaDe(revisoes, B)).toBe(C);
   });
 
-  it('revisão que vale, ou nenhuma, não tem substituta', () => {
+  it('revisão Released, ou nenhuma, sem substituta', () => {
     expect(substitutaDe(revisoes, D)).toBeNull();
     expect(substitutaDe(revisoes, null)).toBeNull();
     const soProposta = [rev('D', 'em-revisao', true), rev('C', 'substituido')];
     expect(substitutaDe(soProposta, soProposta[1]!)).toBeNull();
   });
 
-  it('letras: depois de Z vem AA', () => {
+  it('ordem das letras: depois de Z, AA', () => {
     expect(['AA', 'C', 'Z', 'B'].sort(compararLetras)).toEqual(['B', 'C', 'Z', 'AA']);
   });
 });
 
-describe('leitura da ordem de mudança', () => {
-  const ap = (funcao: Aprovacao['funcao'], pessoa: string, estado: Aprovacao['estado'], tipo: Aprovacao['tipo'] = 'aprovacao'): Aprovacao => ({ funcao, pessoa, tipo, estado });
-  const ordem = (estado: OrdemMudanca['estado'], aprovacoes: Aprovacao[], extra: Partial<OrdemMudanca> = {}): OrdemMudanca => ({
-    codigo: 'OM-0042',
-    titulo: 'Exigir confirmação em duas janelas',
-    rito: 'critico',
-    estado,
-    dona: 'carla',
-    abertaEm: '2026-11-20',
-    origem: [],
-    itens: [],
-    impacto: [],
-    aprovacoes,
-    depois: [],
-    eventos: [],
-    ...extra,
-  });
+const ap = (funcao: Aprovacao['funcao'], pessoa: string, estado: Aprovacao['estado'], tipo: Aprovacao['tipo'] = 'aprovacao'): Aprovacao => ({ funcao, pessoa, tipo, estado });
+const ordem = (estado: OrdemMudanca['estado'], aprovacoes: Aprovacao[], extra: Partial<OrdemMudanca> = {}): OrdemMudanca => ({
+  codigo: 'CO-0042',
+  titulo: 'Confirmação da intenção em duas janelas',
+  rito: 'critico',
+  estado,
+  dona: 'carla',
+  abertaEm: '2026-11-20',
+  origem: [],
+  itens: [],
+  impacto: [],
+  aprovacoes,
+  depois: [],
+  eventos: [],
+  ...extra,
+});
+
+describe('leitura da Change Order', () => {
   const parecer = ap('revisor', 'diego', 'favoravel', 'parecer');
 
-  it('etapas: preparar, revisar, aprovar, liberar', () => {
+  it('etapas: Draft, In Review, In Approval, Release', () => {
     expect(etapaDaOrdem(ordem('em-preparacao', []))).toBe(0);
     expect(etapaDaOrdem(ordem('em-revisao', [ap('revisor', 'diego', 'pendente', 'parecer')]))).toBe(1);
     expect(etapaDaOrdem(ordem('em-aprovacao', [parecer, ap('qualidade', 'ana', 'pendente')]))).toBe(2);
@@ -116,13 +130,13 @@ describe('leitura da ordem de mudança', () => {
     expect(etapaDaOrdem(ordem('liberada', [parecer]))).toBe(4);
   });
 
-  it('pronta para liberar só com todas as assinaturas', () => {
+  it('release somente com todas as assinaturas', () => {
     expect(prontaParaLiberar(ordem('em-aprovacao', [parecer, ap('dona', 'carla', 'aprovou'), ap('comite', 'elisa', 'pendente')]))).toBe(false);
     expect(prontaParaLiberar(ordem('em-aprovacao', [parecer, ap('dona', 'carla', 'aprovou'), ap('comite', 'elisa', 'aprovou')]))).toBe(true);
     expect(prontaParaLiberar(ordem('em-revisao', [parecer]))).toBe(false);
   });
 
-  it('a vez: parecer na revisão, aprovação depois', () => {
+  it('assinatura pendente: parecer em In Review, aprovação em In Approval', () => {
     const naRevisao = ordem('em-revisao', [ap('revisor', 'diego', 'pendente', 'parecer'), ap('dona', 'carla', 'pendente')]);
     expect(vezDe(naRevisao, 'diego')?.funcao).toBe('revisor');
     expect(vezDe(naRevisao, 'carla')).toBeNull();
@@ -132,14 +146,144 @@ describe('leitura da ordem de mudança', () => {
     expect(vezDe(naAprovacao, undefined)).toBeNull();
   });
 
-  it('resumo em uma frase, com quem falta', () => {
+  it('situação em uma frase, com as funções pendentes', () => {
     expect(resumoDaOrdem(ordem('em-aprovacao', [parecer, ap('dona', 'carla', 'aprovou'), ap('qualidade', 'ana', 'pendente'), ap('comite', 'elisa', 'pendente')]))).toBe(
-      'Etapa 3 de 4. Faltam duas aprovações: Qualidade e comitê.',
+      'In Approval. Aprovações pendentes: Qualidade e CCB.',
     );
-    expect(resumoDaOrdem(ordem('em-aprovacao', [parecer, ap('comite', 'elisa', 'pendente')]))).toBe('Etapa 3 de 4. Falta uma aprovação: comitê.');
-    expect(resumoDaOrdem(ordem('em-aprovacao', [parecer, ap('comite', 'elisa', 'aprovou')]))).toBe('Etapa 4 de 4. Aprovada: falta a Qualidade liberar.');
-    expect(resumoDaOrdem(ordem('em-preparacao', []))).toBe('Etapa 1 de 4. A proposta está sendo preparada.');
-    expect(resumoDaOrdem(ordem('liberada', [], { liberadaEm: '2026-12-04T09:10' }))).toBe('Liberada em 04/12/2026, 09:10.');
+    expect(resumoDaOrdem(ordem('em-aprovacao', [parecer, ap('comite', 'elisa', 'pendente')]))).toBe('In Approval. Aprovação pendente: CCB.');
+    expect(resumoDaOrdem(ordem('em-aprovacao', [parecer, ap('comite', 'elisa', 'aprovou')]))).toBe('In Approval. Aprovações concluídas; release pendente.');
+    expect(resumoDaOrdem(ordem('em-revisao', [ap('revisor', 'diego', 'pendente', 'parecer')]))).toBe('In Review. Parecer do Reviewer pendente.');
+    expect(resumoDaOrdem(ordem('em-preparacao', []))).toBe('Draft. Cópias de trabalho em edição.');
+    expect(resumoDaOrdem(ordem('em-preparacao', [], { lock: { motivo: 'qualidade', pessoa: 'ana', em: '2026-12-01T14:00' } }))).toBe('Draft. Branch em lock pela Qualidade.');
+    expect(resumoDaOrdem(ordem('em-preparacao', [], { devolucao: { em: '2026-12-04T09:10', pessoa: 'ana', motivo: 'Caso de teste ausente.' } }))).toBe(
+      'Draft. Devolvida em 04/12/2026, 09:10.',
+    );
+    expect(resumoDaOrdem(ordem('liberada', [], { liberadaEm: '2026-12-04T09:10' }))).toBe('Released em 04/12/2026, 09:10.');
+  });
+});
+
+describe('check-out, check-in e lock do branch', () => {
+  const nome = (id: string) => ({ carla: 'Carla Mendes', diego: 'Diego Santos', ana: 'Ana Ribeiro' })[id] ?? id;
+  const autora: Pick<Pessoa, 'id' | 'funcoes'> = { id: 'carla', funcoes: ['escrita'] };
+  const qualidade: Pick<Pessoa, 'id' | 'funcoes'> = { id: 'ana', funcoes: ['qualidade'] };
+  const leitora: Pick<Pessoa, 'id' | 'funcoes'> = { id: 'elisa', funcoes: ['comite'] };
+  const copia = (extra: Partial<Revisao> = {}): Revisao => ({
+    letra: 'D',
+    estado: 'rascunho',
+    ordem: 'CO-0044',
+    proposta: true,
+    resumo: '',
+    iteracoes: [{ n: 1, pessoa: 'diego', em: '2026-12-02T09:00', nota: 'Cópia de trabalho criada a partir da Rev. C.' }],
+    ...extra,
+  });
+  const draft = ordem('em-preparacao', [], { codigo: 'CO-0044', dona: 'diego' });
+
+  it('estado de edição da cópia de trabalho', () => {
+    expect(estadoEdicao(undefined, draft)).toBe('somente-leitura');
+    expect(estadoEdicao(copia(), draft)).toBe('disponivel');
+    expect(estadoEdicao(copia({ checkout: { pessoa: 'diego', em: '2026-12-03T11:20' } }), draft)).toBe('checkout');
+    expect(estadoEdicao(copia(), { ...draft, lock: { motivo: 'qualidade', pessoa: 'ana', em: '2026-12-03T12:00' } })).toBe('lock');
+    expect(estadoEdicao(copia(), { ...draft, estado: 'em-revisao' })).toBe('lock');
+    expect(estadoEdicao(copia(), { ...draft, estado: 'liberada' })).toBe('somente-leitura');
+  });
+
+  it('check-out: exclusivo, somente em Draft sem lock, por autor ou Owner', () => {
+    expect(semCheckout(copia(), draft, autora, nome)).toBeNull();
+    expect(semCheckout(copia(), draft, { id: 'diego', funcoes: ['revisao'] }, nome)).toBeNull();
+    expect(semCheckout(copia(), draft, leitora, nome)).toBe('Check-out somente por autores (função de escrita) e pelo owner da CO.');
+    expect(semCheckout(copia({ checkout: { pessoa: 'diego', em: '2026-12-03T11:20' } }), draft, autora, nome)).toBe('Checked out: Diego Santos.');
+    expect(semCheckout(copia(), { ...draft, lock: { motivo: 'qualidade', pessoa: 'ana', em: '2026-12-03T12:00', nota: 'Auditoria interna.' } }, autora, nome)).toBe(
+      'Branch em lock pela Qualidade: Auditoria interna.',
+    );
+    expect(semCheckout(copia(), { ...draft, estado: 'em-revisao', lock: { motivo: 'submissao', pessoa: 'diego', em: '2026-12-03T12:00' } }, autora, nome)).toBe(
+      'Branch em lock: CO-0044 em In Review.',
+    );
+    expect(semCheckout(copia(), { ...draft, estado: 'liberada' }, autora, nome)).toBe('CO-0044 em Released: revisão somente leitura.');
+    expect(semCheckout(undefined, draft, autora, nome)).toBe('Check-out somente de item afetado de Change Order.');
+  });
+
+  it('check-in pela pessoa do check-out; undo check-out também pela Qualidade (force undo)', () => {
+    const aberta = copia({ checkout: { pessoa: 'carla', em: '2026-12-04T09:00' } });
+    expect(semCheckin(aberta, autora)).toBeNull();
+    expect(semCheckin(aberta, qualidade)).toBe('Check-in somente pela pessoa do check-out.');
+    expect(semCheckin(aberta, qualidade, true)).toBeNull();
+    expect(semCheckin(aberta, leitora, true)).toBe('Undo check-out pela pessoa do check-out ou pela Qualidade.');
+    expect(semCheckin(copia(), autora)).toBe('Cópia de trabalho sem check-out.');
+  });
+
+  it('submissão: Owner, Draft sem lock, cópias com check-in e nenhuma em check-out', () => {
+    const dona: Pick<Pessoa, 'id' | 'funcoes'> = { id: 'diego', funcoes: ['revisao', 'escrita'] };
+    const comCheckin = copia({ iteracoes: [...copia().iteracoes!, { n: 2, pessoa: 'diego', em: '2026-12-03T10:00', nota: 'Seção 4 revista.' }] });
+    const itens = (p: Revisao | undefined) => [{ codigo: 'NRO-PRO-016', proposta: p }];
+    expect(semSubmissao(draft, itens(comCheckin), dona, nome)).toBeNull();
+    expect(semSubmissao(draft, itens(comCheckin), autora, nome)).toBe('Submissão pelo owner da CO.');
+    expect(semSubmissao({ ...draft, estado: 'em-revisao' }, itens(comCheckin), dona, nome)).toBe('Submissão somente de Change Order em Draft.');
+    expect(semSubmissao({ ...draft, lock: { motivo: 'qualidade', pessoa: 'ana', em: '2026-12-03T12:00' } }, itens(comCheckin), dona, nome)).toBe(
+      'Branch em lock pela Qualidade: submissão após o unlock.',
+    );
+    expect(semSubmissao(draft, itens(undefined), dona, nome)).toBe('NRO-PRO-016 sem cópia de trabalho no branch.');
+    expect(semSubmissao(draft, itens({ ...comCheckin, checkout: { pessoa: 'carla', em: '2026-12-04T09:00' } }), dona, nome)).toBe(
+      'NRO-PRO-016 checked out (Carla Mendes): check-in ou undo check-out antes da submissão.',
+    );
+    expect(semSubmissao(draft, itens(copia()), dona, nome)).toBe('NRO-PRO-016 sem check-in desde a criação da cópia de trabalho.');
+  });
+
+  it('iteração: letra proposta e número do último check-in', () => {
+    expect(rotuloIteracao({ letra: 'D', iteracoes: [{ n: 1, pessoa: 'a', em: '', nota: '' }, { n: 2, pessoa: 'a', em: '', nota: '' }, { n: 3, pessoa: 'a', em: '', nota: '' }] })).toBe('D.3');
+    expect(rotuloIteracao({ letra: 'C' })).toBe('C.1');
+  });
+});
+
+describe('mídia: nomes, pasta no OneDrive e direitos de imagem', () => {
+  it('nome do evento sem os caracteres que o OneDrive recusa', () => {
+    expect(nomeSeguro('Semana de ciência: LABBIO aberto')).toBe('Semana de ciência LABBIO aberto');
+    expect(nomeSeguro('  Feira  "2026" / estande.  ')).toBe('Feira 2026 estande');
+  });
+
+  it('arquivo renomeado: evento, data e sequência de três dígitos', () => {
+    expect(nomeDoArquivo('Oficina de neurociência na escola', '2026-09-24', 3, 'IMG_7716.JPEG')).toBe('Oficina de neurociência na escola 2026-09-24 003.jpg');
+    expect(nomeDoArquivo('Oficina de neurociência na escola', '2026-09-24', 12, 'VID_20260924.MOV')).toBe('Oficina de neurociência na escola 2026-09-24 012.mov');
+    expect(caminhoOneDrive('Oficina de neurociência na escola', '2026-09-24')).toBe('Mídia/2026/2026-09-24 Oficina de neurociência na escola');
+  });
+
+  it('upload novo continua a sequência da pasta', () => {
+    const arq = (nome: string) => ({ nome }) as Pick<ArquivoEvento, 'nome'>;
+    expect(ultimaSequencia([])).toBe(0);
+    expect(ultimaSequencia([arq('Feira 2026-08-15 001.jpg'), arq('Feira 2026-08-15 014.mp4'), arq('Feira 2026-08-15 003.jpg')])).toBe(14);
+    expect(ultimaSequencia([arq('IMG_0001.jpg')])).toBe(0);
+  });
+
+  it('somente foto e vídeo entram na pasta', () => {
+    expect(tipoDoArquivo('IMG_0001.HEIC')).toBe('foto');
+    expect(tipoDoArquivo('DSC_0001.NEF')).toBe('foto');
+    expect(tipoDoArquivo('00012.MTS')).toBe('video');
+    expect(tipoDoArquivo('qualquer', 'image/png')).toBe('foto');
+    expect(tipoDoArquivo('notas.txt', 'text/plain')).toBeNull();
+  });
+
+  it('direitos de imagem: autorizado somente com todas as folhas do termo assinadas', () => {
+    const termo = { codigo: 'NRO-MKT-006-5', verificador: 'Q3MV-2HCT-6KZD', controle: 'C7A7F30D', emitidoEm: '2026-12-04T09:10', emitidoPor: 'carla', participantes: ['Ana Souza', 'Bruno Lima'], vias: 3 };
+    expect(situacaoDireitos({ pessoas: false, assinados: 0 })).toBe('sem-pessoas');
+    expect(situacaoDireitos({ pessoas: true, assinados: 0 })).toBe('pendente');
+    expect(situacaoDireitos({ pessoas: true, termo, assinados: 4 })).toBe('pendente');
+    expect(situacaoDireitos({ pessoas: true, termo, assinados: 5 })).toBe('autorizado');
+  });
+
+  it('tags da pasta, da mais usada para a menos usada', () => {
+    const a = (tags: string[]) => ({ tags }) as ArquivoEvento;
+    expect(tagsDa({ arquivos: [a(['Equipe', 'Abertura']), a(['Abertura']), a([])] })).toEqual([
+      { tag: 'Abertura', n: 2 },
+      { tag: 'Equipe', n: 1 },
+    ]);
+  });
+
+  it('arquivo do termo no padrão do gerador; tamanho em unidades brasileiras', () => {
+    expect(nomeDoTermo({ codigo: 'NRO-MKT-006-5', evento: 'Semana de ciência LABBIO aberto' })).toBe(
+      'NRO-MKT-006-5 TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM - Semana de ciência LABBIO aberto.pdf',
+    );
+    expect(tamanhoArquivo(900)).toBe('900 B');
+    expect(tamanhoArquivo(15_000)).toBe('15 KB');
+    expect(tamanhoArquivo(5_452_595)).toBe('5,2 MB');
   });
 });
 

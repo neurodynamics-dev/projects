@@ -5,14 +5,17 @@ import { ErroDocs } from '../api/DocsApi';
 import { rotuloRevisao } from '../dominio/codigos';
 import { data } from '../dominio/datas';
 import { Avatar, Cabecalho, Cartao, cx, ErroTela, PillEstado, Vazio } from '../ui/base';
+import { Dica } from '../ui/dica';
 import { Carregando, LinkCodigo } from './comum';
 
 /* O arquivo de projeto: as fases do desenvolvimento com as entregas
-   de cada uma, as linhas de base (a foto do projeto num momento) e a
-   equipe. As entregas são itens do acervo, com o estado de hoje. */
+   de cada uma, as baselines (as revisões em vigor numa data) e a
+   equipe. As entregas são itens do acervo, com o estado atual. */
 
 const rota = getRouteApi('/projetos/$id');
-const ESTADO_FASE = { feita: 'Feita', atual: 'Em andamento', futura: 'Próxima' } as const;
+const ESTADO_FASE = { feita: 'Concluída', atual: 'Em andamento', futura: 'Planejada' } as const;
+const DEFINE_FASE = 'Fase: etapa do desenvolvimento, encerrada pelas entregas no acervo. Entrega concluída: item Released ou Approved.';
+const DEFINE_BASELINE = 'Baseline: registro das revisões em vigor numa data, para comparação e investigação.';
 
 export function Projeto() {
   const { id } = rota.useParams();
@@ -30,11 +33,10 @@ export function Projeto() {
           <Cabecalho eyebrow="Projeto" titulo={nomeEspaco(id)} />
           <Vazio
             glyph={<FolderOpen className="ic" strokeWidth={1.4} />}
-            titulo="Ainda sem arquivo de projeto"
-            texto={`As fases e as linhas de base de ${nomeEspaco(id)} ainda não foram montadas no Docs. Os documentos do projeto já estão no acervo.`}
+            titulo="Arquivo de projeto inexistente."
             acao={
               <Link className="btn ghost" to="/acervo" search={{ espaco: [id] }}>
-                Ver os documentos de {nomeEspaco(id)}
+                Documentos de {nomeEspaco(id)}
               </Link>
             }
           />
@@ -50,7 +52,7 @@ export function Projeto() {
       <Cabecalho
         eyebrow="Projeto"
         titulo={p.nome}
-        lead={p.descricao}
+        dica={`${p.nome}: ${p.descricao}`}
         acoes={
           <Link className="btn ghost" to="/acervo" search={{ espaco: [p.espaco] }}>
             Documentos do projeto
@@ -59,8 +61,9 @@ export function Projeto() {
       />
 
       <section className="bloco" aria-label="Fases">
-        <h2 className="secao-tit">Fases e entregas</h2>
-        <p className="explica">Cada fase termina com entregas no acervo. Uma entrega só conta quando está vigente ou aprovada.</p>
+        <h2 className="secao-tit">
+          Fases e entregas <Dica texto={DEFINE_FASE} rotulo="Definição: fase" />
+        </h2>
         <ol className="fases">
           {p.fases.map(f => (
             <li key={f.id} className={cx('fase', f.estado)}>
@@ -108,16 +111,15 @@ export function Projeto() {
             {itens.length > 8 && (
               <p className="rodape-card">
                 <Link className="link peq" to="/acervo" search={{ espaco: [p.espaco] }}>
-                  Ver os {itens.length} itens no acervo
+                  Acervo do projeto: {itens.length} itens
                 </Link>
               </p>
             )}
           </Cartao>
         </div>
         <div className="coluna">
-          <Cartao titulo="Linhas de base">
-            <p className="peq mudo">A foto do projeto num momento: quais revisões valiam. Serve para comparar e para investigar.</p>
-            <div className="lista-linhas topo-espaco">
+          <Cartao titulo="Baselines" dica={DEFINE_BASELINE}>
+            <div className="lista-linhas">
               {p.linhasDeBase.map(l => (
                 <div key={l.nome}>
                   <span className="linha-topo">

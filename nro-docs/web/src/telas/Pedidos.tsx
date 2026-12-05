@@ -2,15 +2,17 @@ import { getRouteApi, Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useItensPorCodigo, useNomes, usePedidos } from '../api/consultas';
 import type { PedidoMudanca } from '../dominio/tipos';
-import { ESTADOS_PEDIDO, RITOS_ROTULO } from '../dominio/estados';
-import { PERGUNTAS_IMPACTO, RESPOSTAS, RITOS, sugerirRito } from '../dominio/rito';
+import { DEFINE_ESTADO_PEDIDO, ESTADOS_PEDIDO } from '../dominio/estados';
+import { CRITERIOS_IMPACTO, DEFINE_CR, RESPOSTAS, RITOS, sugerirRito } from '../dominio/rito';
 import { dataHora, numero, quando } from '../dominio/datas';
-import { Cabecalho, Cartao, cx, ErroTela, Pill, SectionNav, Spec, Vazio } from '../ui/base';
+import { Cabecalho, Cartao, cx, ErroTela, PillDef, SectionNav, Spec, Vazio } from '../ui/base';
+import { Dica } from '../ui/dica';
+import { FluxoPedido } from '../ui/grafos';
 import { Carregando, ComCodigos, LinkCodigo, useAgora } from './comum';
 
-/* Pedidos de mudança: a porta de entrada. Qualquer pessoa pede; a
-   triagem decide se vira ordem, se junta a uma ordem aberta ou se é
-   recusada, sempre com o motivo. */
+/* Change Requests: a entrada das mudanças. Qualquer pessoa abre um CR;
+   a triagem (Qualidade e Owner do item) aceita, junta a uma CO aberta
+   ou recusa, sempre com o motivo registrado. */
 
 const rota = getRouteApi('/mudancas/pedidos');
 type Grupo = 'triagem' | 'decididos' | 'todos';
@@ -41,45 +43,37 @@ export function Pedidos() {
     <>
       <Cabecalho
         eyebrow="Mudanças"
-        titulo="Pedidos de mudança"
-        lead="Qualquer pessoa pode pedir. Na triagem, a Qualidade e a dona do documento confirmam o rito e decidem: aceito, o pedido vira ordem de mudança."
+        titulo="Change Requests"
+        dica={DEFINE_CR}
         acoes={
           <Link className="btn solid" to="/mudancas/pedidos/novo">
-            Pedir mudança
+            Novo Change Request
           </Link>
         }
       />
       <SectionNav<Grupo>
-        rotulo="Pedidos"
+        rotulo="Change Requests"
         atual={grupo}
         aoEscolher={setGrupo}
         itens={[
           { chave: 'todos', rotulo: 'Todos', n: todos.length },
-          { chave: 'triagem', rotulo: 'Em triagem', n: triagem.length, sua: triagem.length > 0 },
+          { chave: 'triagem', rotulo: 'Triage', n: triagem.length, sua: triagem.length > 0 },
           { chave: 'decididos', rotulo: 'Decididos', n: todos.length - triagem.length },
         ]}
       />
       <div className="acervo-grade">
         <div>
           {lista.length === 0 ? (
-            <Vazio
-              titulo="Nenhum pedido aqui"
-              texto="Quando alguém pedir uma mudança, o pedido aparece nesta lista até a triagem decidir."
-              acao={
-                <Link className="btn ghost" to="/mudancas/pedidos/novo">
-                  Fazer o primeiro pedido
-                </Link>
-              }
-            />
+            <Vazio titulo="Nenhum Change Request." />
           ) : (
             <div className="wrap">
               <table className="tabela trabalho fixa pedidos">
-                <caption className="sr">Pedidos de mudança, {lista.length}. Clique num pedido para ver os detalhes.</caption>
+                <caption className="sr">Change Requests, {lista.length}. Seleção de linha: detalhe do CR.</caption>
                 <thead>
                   <tr>
                     <th scope="col">Código</th>
-                    <th scope="col">Pedido</th>
-                    <th scope="col">Rito sugerido</th>
+                    <th scope="col">Change Request</th>
+                    <th scope="col">Workflow</th>
                     <th scope="col">Estado</th>
                   </tr>
                 </thead>
@@ -94,11 +88,11 @@ export function Pedidos() {
                       <td>
                         <span className="t-tit">{p.titulo}</span>
                         <span className="t-meta">
-                          {nome(p.abertoPor)}, {quando(p.abertoEm, agora)}. Sobre a {p.item}
-                          {p.itensJunto.length ? ` e mais ${numero(p.itensJunto.length)}` : ''}.
+                          {nome(p.abertoPor)}, {quando(p.abertoEm, agora)}. {p.item}
+                          {p.itensJunto.length ? ` e mais ${numero(p.itensJunto.length)}` : ''}
                         </span>
                       </td>
-                      <td>{RITOS_ROTULO[p.rito]}</td>
+                      <td>{RITOS[p.rito].nome}</td>
                       <td>
                         <PillPedido p={p} />
                       </td>
@@ -109,8 +103,8 @@ export function Pedidos() {
             </div>
           )}
         </div>
-        <aside className="resumo" id="pedido-detalhe" aria-label="Detalhe do pedido">
-          {escolhido ? <Detalhe p={escolhido} /> : <ComoFunciona />}
+        <aside className="resumo" id="pedido-detalhe" aria-label="Detalhe do Change Request">
+          {escolhido ? <Detalhe p={escolhido} /> : <Estados />}
         </aside>
       </div>
     </>
@@ -119,7 +113,11 @@ export function Pedidos() {
 
 function PillPedido({ p }: { p: PedidoMudanca }) {
   const e = ESTADOS_PEDIDO[p.estado];
-  return <Pill tom={e.tom}>{e.rotulo}</Pill>;
+  return (
+    <PillDef tom={e.tom} define={DEFINE_ESTADO_PEDIDO[p.estado]}>
+      {e.rotulo}
+    </PillDef>
+  );
 }
 
 function Detalhe({ p }: { p: PedidoMudanca }) {
@@ -135,22 +133,23 @@ function Detalhe({ p }: { p: PedidoMudanca }) {
           <PillPedido p={p} />
           {p.ordem && (
             <span className="peq mudo">
-              virou a <LinkCodigo codigo={p.ordem} />
+              Change Order: <LinkCodigo codigo={p.ordem} />
             </span>
           )}
         </div>
       </div>
+      <FluxoPedido estado={p.estado} />
       <Spec
         pares={[
           [
-            'Documento',
+            'Item',
             <>
               <LinkCodigo codigo={p.item} />
               <span className="peq mudo"> {itemDe(p.item)?.titulo}</span>
             </>,
           ],
           p.itensJunto.length > 0 && [
-            'Muda junto',
+            'Itens relacionados',
             <span className="lista-codigos">
               {p.itensJunto.map(c => (
                 <LinkCodigo key={c} codigo={c} />
@@ -159,28 +158,35 @@ function Detalhe({ p }: { p: PedidoMudanca }) {
           ],
           ['Origem', <ComCodigos texto={p.origem} />],
           !!p.evidencia && ['Evidência', <ComCodigos texto={p.evidencia} />],
-          ['Pedido por', `${nome(p.abertoPor)}, ${dataHora(p.abertoEm)}`],
+          ['Solicitante', `${nome(p.abertoPor)}, ${dataHora(p.abertoEm)}`],
+          [
+            'Workflow',
+            <>
+              {RITOS[p.rito].nome} <Dica texto={RITOS[p.rito].define} rotulo={`Definição: workflow ${RITOS[p.rito].nome}`} />
+            </>,
+          ],
+          ['Critério', sugestao.rito === p.rito ? sugestao.motivo : 'Workflow alterado na triagem.'],
         ]}
       />
-      <h3 className="sub-tit">O problema</h3>
+      <h3 className="sub-tit">Problema</h3>
       <p className="peq">{p.problema}</p>
-      <h3 className="sub-tit">Impacto, nas respostas de quem pediu</h3>
+      <h3 className="sub-tit">
+        Análise de impacto <Dica texto="Análise de impacto: respostas do solicitante, por critério. Confirmação na triagem." rotulo="Definição: análise de impacto" />
+      </h3>
       <dl className="respostas">
-        {PERGUNTAS_IMPACTO.map((pergunta, i) => (
-          <div key={pergunta}>
-            <dt>{pergunta}</dt>
+        {CRITERIOS_IMPACTO.map((c, i) => (
+          <div key={c.rotulo}>
+            <dt>
+              {c.rotulo} <Dica texto={c.define} rotulo={`Definição: ${c.rotulo}`} />
+            </dt>
             <dd>{RESPOSTAS.find(r => r.valor === p.respostas[i])?.rotulo ?? 'Sem resposta'}</dd>
           </div>
         ))}
       </dl>
-      <p className="faz">
-        <b>Rito {RITOS[p.rito].nome.toLowerCase()}.</b> {sugestao.rito === p.rito ? sugestao.motivo : 'A triagem mudou o rito sugerido.'} {RITOS[p.rito].quem}
-      </p>
-      {p.estado === 'em-triagem' && <p className="faz">Na triagem, a Qualidade confirma o rito e decide com a dona do documento. Quem pediu recebe a decisão com o motivo.</p>}
       {p.ordem && (
         <div className="resumo-acoes">
           <LinkCodigo codigo={p.ordem} className="btn ghost">
-            Abrir a {p.ordem}
+            Abrir {p.ordem}
           </LinkCodigo>
         </div>
       )}
@@ -188,16 +194,20 @@ function Detalhe({ p }: { p: PedidoMudanca }) {
   );
 }
 
-function ComoFunciona() {
+function Estados() {
   return (
-    <Cartao titulo="Do pedido à revisão nova">
-      <ol className="depois">
-        <li data-n="01">Alguém vê um problema e pede a mudança, contando o porquê.</li>
-        <li data-n="02">Na triagem, a Qualidade e a dona do documento confirmam o rito e decidem.</li>
-        <li data-n="03">Aceito, o pedido vira ordem de mudança, ou se junta a uma ordem aberta sobre o mesmo documento.</li>
-        <li data-n="04">A ordem leva a proposta pelas aprovações. Liberada, a letra nova vale e quem usa recebe aviso.</li>
-      </ol>
-      <p className="faz">Clique num pedido para ver o problema, as respostas de impacto e o que a triagem decidiu.</p>
+    <Cartao titulo="Workflow do Change Request" dica="Seleção de uma linha: detalhe do CR neste painel, com o estado no workflow.">
+      <FluxoPedido />
+      <div className="leitura-estados">
+        {(Object.keys(ESTADOS_PEDIDO) as PedidoMudanca['estado'][]).map(e => (
+          <div key={e}>
+            <span>
+              <PillDef tom={ESTADOS_PEDIDO[e].tom}>{ESTADOS_PEDIDO[e].rotulo}</PillDef>
+            </span>
+            <span>{DEFINE_ESTADO_PEDIDO[e].replace(/^[^:]+:\s*/, '').replace(/^./, c => c.toUpperCase())}</span>
+          </div>
+        ))}
+      </div>
     </Cartao>
   );
 }

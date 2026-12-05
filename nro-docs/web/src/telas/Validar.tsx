@@ -1,117 +1,199 @@
-import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApi } from '../api/contexto';
 import { useNomes } from '../api/consultas';
+import type { Validacao } from '../api/DocsApi';
 import { ESTADOS } from '../dominio/estados';
 import { FINALIDADES } from '../dominio/carimbo';
-import { URL_VALIDACAO, validarVerificador } from '../dominio/codigos';
-import { dataHora } from '../dominio/datas';
-import { Alerta, Botao, Cabecalho, Campo, Cartao, Esqueleto, Spec } from '../ui/base';
+import { HOST_VALIDACAO, normalizarVerificador } from '../dominio/codigos';
+import { data, dataHora } from '../dominio/datas';
+import { SITUACAO_DIREITOS } from '../dominio/midia';
+import { Alerta, Botao, Cabecalho, Campo, Cartao, Esqueleto, PillDef, Spec } from '../ui/base';
 
-/* A página que o QR do rodapé abre. No Docs de verdade ela mora em
-   auth.neurodynamics.dev e não pede login: quem recebeu a cópia, de
-   dentro ou de fora, confere se ela saiu do Docs e se ainda vale. */
+/* A validação pública, como o authenticator do SOMA (auth.neurodynamics.dev):
+   o código verificador localiza a emissão; o código de controle, quando
+   informado, confirma que o conteúdo é o registrado. Sem login. A
+   situação é a de hoje, não a da emissão. */
 
-const rota = getRouteApi('/validar/$verificador');
-const VALE = ['Vigente', 'Aprovado', 'Ativo', 'Ativa', 'Em uso'];
+const DICA_VERIFICADOR = 'O código verificador tem 12 caracteres, em três grupos de quatro. As letras I, L, O e U não são usadas.';
+const DICA_CONTROLE =
+  'Código de controle: os oito primeiros caracteres (hexadecimais) do SHA-256 do conteúdo emitido. Confirma que o conteúdo impresso é o registrado na emissão.';
+const DEFINE_VALIDACAO =
+  'Validação: confirmação da origem de uma cópia ou de um termo emitido pelo NRO Docs, pelo código verificador e pelo código de controle impressos na legenda de autenticação. A situação informada é a da data da consulta.';
 
-function normalizar(v: string): string {
-  const s = v.toUpperCase().replace(/[^0-9A-Z]/g, '');
-  return s.length > 4 ? `${s.slice(0, 4)}-${s.slice(4, 8)}` : s;
-}
+const limparControle = (k: string) => k.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 8);
 
 export function Validar() {
-  const { verificador } = rota.useParams();
+  const params = useParams({ strict: false }) as { verificador?: string };
+  const busca = useSearch({ strict: false }) as { k?: string };
   const api = useApi();
   const navegar = useNavigate();
   const { nome } = useNomes();
-  const codigo = normalizar(verificador);
-  const q = useQuery({ queryKey: ['validar', codigo], queryFn: () => api.validar(codigo), enabled: validarVerificador(codigo) });
-  const [outro, setOutro] = useState('');
+  const codigo = params.verificador ? normalizarVerificador(params.verificador) : null;
+  const controle = busca.k ? limparControle(busca.k) : '';
+  const q = useQuery({
+    queryKey: ['validar', codigo, controle],
+    queryFn: () => api.validar(codigo!, controle || undefined),
+    enabled: !!codigo,
+  });
+
+  const [ver, setVer] = useState(params.verificador ?? '');
+  const [ctl, setCtl] = useState(controle);
   const [erro, setErro] = useState('');
+  useEffect(() => {
+    setVer(params.verificador ?? '');
+    setCtl(controle);
+  }, [params.verificador, controle]);
 
   const conferir = (e: React.FormEvent) => {
     e.preventDefault();
-    const v = normalizar(outro);
-    if (!validarVerificador(v)) return setErro('São oito letras e números, como 7KQ2-M9XD. Sem 0, 1, I, L ou O.');
+    const v = normalizarVerificador(ver);
+    if (!v) return setErro('Código verificador inválido.');
+    const k = limparControle(ctl);
+    if (k && k.length !== 8) return setErro('Código de controle: oito caracteres, de 0 a 9 e de A a F.');
     setErro('');
-    setOutro('');
-    void navegar({ to: '/validar/$verificador', params: { verificador: v } });
+    void navegar({ to: '/validar/$verificador', params: { verificador: v }, search: k ? { k } : {} });
   };
-
-  const r = q.data;
-  const vale = r ? VALE.includes(r.estadoHoje) : false;
-  const controlado = !!r && /^[A-Z]+$/.test(r.emissao.revisao);
 
   return (
     <div className="validacao">
-      <Cabecalho eyebrow={URL_VALIDACAO.replace(/\/v\/$/, '')} titulo="Validação de cópia" lead="Confere uma cópia que saiu do Docs: qual revisão é, se ainda vale e quem baixou." />
+      <Cabecalho eyebrow={HOST_VALIDACAO} titulo="Validação de documento" dica={DEFINE_VALIDACAO} />
 
-      {!validarVerificador(codigo) ? (
-        <Alerta tom="critical" titulo={`"${verificador}" não é um verificador`}>
-          O verificador tem oito letras e números, como 7KQ2-M9XD. Ele está no rodapé de toda folha da cópia.
-        </Alerta>
-      ) : q.isPending ? (
-        <Esqueleto linhas={4} />
-      ) : !r ? (
-        <Alerta tom="critical" titulo={`O verificador ${codigo} não existe`}>
-          Esta cópia não saiu do Docs, ou o código foi copiado errado. Confira as oito letras no rodapé. Na dúvida, não use a cópia e fale com a Qualidade.
-        </Alerta>
-      ) : (
-        <>
-          {vale ? (
-            <Alerta tom="nominal" titulo="Cópia autêntica, e a revisão continua valendo">
-              Esta cópia saiu do Docs e o conteúdo dela é o que vale hoje.
-            </Alerta>
-          ) : (
-            <Alerta tom="caution" titulo="Cópia autêntica, mas a revisão não vale mais">
-              {r.estadoHoje}. Para trabalhar, use a revisão vigente: peça a quem enviou ou baixe no Docs.
-            </Alerta>
-          )}
-          <Cartao>
-            <Spec
-              pares={[
-                ['Documento', <span className="mono">{r.emissao.item}</span>],
-                ['Título', r.emissao.titulo],
-                !!r.emissao.revisao && ['Revisão', controlado ? `Rev. ${r.emissao.revisao}` : r.emissao.revisao],
-                controlado && ['Na emissão', ESTADOS[r.emissao.estadoRevisao].rotulo],
-                ['Hoje', r.estadoHoje],
-                ['Finalidade', FINALIDADES[r.emissao.finalidade].rotulo],
-                !!r.emissao.destino && [r.emissao.finalidade === 'controlada' ? 'Local' : 'Destino', r.emissao.destino],
-                !!r.emissao.numeroCopia && ['Cópia', `nº ${r.emissao.numeroCopia}`],
-                ['Baixada por', nome(r.emissao.pessoa)],
-                ['Em', dataHora(r.emissao.em)],
-                ['Folha de controle', r.emissao.folhaDeControle ? 'Sim' : 'Não'],
-                !!r.emissao.sha256 && [
-                  'SHA-256 do arquivo',
-                  <span className="sha" title={r.emissao.sha256}>
-                    <code>{r.emissao.sha256}</code>
-                  </span>,
-                ],
-              ]}
-            />
-          </Cartao>
-          <p className="peq quieto">
-            Quem é da NeuroDynamics abre o documento no acervo:{' '}
-            <Link className="link mono" to="/acervo/$codigo" params={{ codigo: r.emissao.item }}>
-              {r.emissao.item}
-            </Link>
-            .
-          </p>
-        </>
-      )}
-
-      <Cartao titulo="Conferir outra cópia">
-        <form onSubmit={conferir} className="form-linha">
-          <Campo rotulo="Verificador" dica="Está no rodapé, ao lado do QR." erro={erro || undefined}>
-            {id => <input id={id} className="mono" value={outro} onChange={e => setOutro(e.target.value)} placeholder="7KQ2-M9XD" autoComplete="off" spellCheck={false} />}
+      <Cartao>
+        <form onSubmit={conferir} className="form-validar" noValidate>
+          <Campo rotulo="Código verificador" dica={DICA_VERIFICADOR} erro={erro && !erro.startsWith('Código de controle') ? erro : undefined}>
+            {id => (
+              <input id={id} className="mono" value={ver} onChange={e => setVer(e.target.value)} placeholder="XXXX-XXXX-XXXX" autoComplete="off" spellCheck={false} maxLength={18} />
+            )}
+          </Campo>
+          <Campo rotulo="Código de controle (opcional)" dica={DICA_CONTROLE} erro={erro.startsWith('Código de controle') ? erro : undefined}>
+            {id => <input id={id} className="mono" value={ctl} onChange={e => setCtl(e.target.value)} placeholder="XXXXXXXX" autoComplete="off" spellCheck={false} maxLength={10} />}
           </Campo>
           <Botao variante="solid" type="submit">
-            Conferir
+            Validar
           </Botao>
         </form>
       </Cartao>
+
+      {params.verificador && !codigo ? (
+        <Alerta tom="critical" titulo="Código verificador inválido">
+          {params.verificador}: fora do formato XXXX-XXXX-XXXX.
+        </Alerta>
+      ) : !codigo ? null : q.isPending ? (
+        <Esqueleto linhas={4} />
+      ) : q.error ? (
+        <Alerta tom="critical" titulo="Falha na validação">
+          {q.error instanceof Error ? q.error.message : 'Falha de comunicação com o servidor.'}
+        </Alerta>
+      ) : !q.data ? (
+        <Alerta tom="critical" titulo="Código não encontrado">
+          Nenhuma emissão registrada com o código verificador {codigo}. Documento sem origem comprovada no NRO Docs.
+        </Alerta>
+      ) : (
+        <Resultado r={q.data} nome={nome} />
+      )}
     </div>
+  );
+}
+
+function Resultado({ r, nome }: { r: Validacao; nome: (id?: string) => string }) {
+  const controle =
+    r.controle === null ? 'Não informado' : r.controle ? 'Confere com o registro da emissão' : 'Não confere com o registro da emissão';
+
+  if (r.controle === false)
+    return (
+      <Alerta tom="critical" titulo="Código de controle divergente">
+        O código verificador {r.verificador} existe, mas o código de controle informado não corresponde ao conteúdo registrado na emissão. Conteúdo sem autenticidade comprovada.
+      </Alerta>
+    );
+
+  if (r.termo) {
+    const t = r.termo;
+    const s = SITUACAO_DIREITOS[t.situacao];
+    return (
+      <>
+        <Alerta tom={s.uso ? 'nominal' : 'caution'} titulo={`Termo autêntico: ${t.codigo}`}>
+          Termo de autorização de uso de imagem emitido pelo NRO Docs. Situação da pasta: {s.rotulo}.
+        </Alerta>
+        <Cartao titulo="Registro da emissão">
+          <Spec
+            pares={[
+              ['Termo', <span className="mono">{t.codigo}</span>],
+              ['Evento', t.evento],
+              ['Data do evento', data(t.data)],
+              ['Pasta', <span className="mono">{t.pasta}</span>],
+              ['Emitido por', nome(t.emitidoPor)],
+              ['Emitido em', dataHora(t.emitidoEm)],
+              ['Termos assinados', `${t.assinados} de ${t.pessoas}`],
+              [
+                'Situação',
+                <PillDef tom={s.tom} define={s.define}>
+                  {s.rotulo}
+                </PillDef>,
+              ],
+              ['Código verificador', <span className="mono">{r.verificador}</span>],
+              ['Código de controle', controle],
+            ]}
+          />
+        </Cartao>
+      </>
+    );
+  }
+
+  const e = r.copia!.emissao;
+  const controlado = /^[A-Z]+$/.test(e.revisao);
+  return (
+    <>
+      {r.vale ? (
+        <Alerta tom="nominal" titulo="Cópia autêntica, revisão em vigor">
+          {e.item}
+          {controlado ? ` Rev. ${e.revisao}` : ''}: {r.situacao}.
+        </Alerta>
+      ) : (
+        <Alerta tom="caution" titulo="Cópia autêntica, sem validade para execução">
+          {e.item}
+          {controlado ? ` Rev. ${e.revisao}` : ''}: {r.situacao}. Revisão em vigor somente pelo NRO Docs.
+        </Alerta>
+      )}
+      <Cartao titulo="Registro da emissão">
+        <Spec
+          pares={[
+            ['Documento', <span className="mono">{e.item}</span>],
+            ['Título', e.titulo],
+            !!e.revisao && ['Revisão', controlado ? `Rev. ${e.revisao}` : e.revisao],
+            controlado && ['Situação na emissão', ESTADOS[e.estadoRevisao].rotulo],
+            ['Situação atual', r.situacao],
+            [
+              'Finalidade',
+              <PillDef tom="idle" define={FINALIDADES[e.finalidade].define}>
+                {FINALIDADES[e.finalidade].rotulo}
+              </PillDef>,
+            ],
+            !!e.numeroCopia && ['Cópia controlada', `nº ${e.numeroCopia}`],
+            !!e.destino && [e.finalidade === 'controlada' ? 'Local' : 'Destinatário', e.destino],
+            !!r.copia?.recolhimento && ['Recolhimento', r.copia.recolhimento],
+            ['Emitida para', nome(e.pessoa)],
+            ['Emitida em', dataHora(e.em)],
+            ['Folha de controle', e.folhaDeControle ? 'Incluída' : 'Não incluída'],
+            ['Código verificador', <span className="mono">{r.verificador}</span>],
+            ['Código de controle', controle],
+            !!e.sha256 && [
+              'SHA-256 do arquivo',
+              <span className="sha" title={e.sha256}>
+                <code>{e.sha256}</code>
+              </span>,
+            ],
+          ]}
+        />
+      </Cartao>
+      <p className="peq quieto">
+        Acervo:{' '}
+        <Link className="link mono" to="/acervo/$codigo" params={{ codigo: e.item }}>
+          {e.item}
+        </Link>{' '}
+        (acesso com login).
+      </p>
+    </>
   );
 }

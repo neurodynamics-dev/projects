@@ -1,179 +1,148 @@
-import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } from '@cantoo/pdf-lib';
-import QRCode from 'qrcode';
 import type { Carimbo } from '../dominio/carimbo';
+import type { Classe, Natureza } from '../dominio/tipos';
+import { departamentoDe } from '../dominio/codigos';
+import { BASE_DOCS, FUNDO, MM, TINTA, Escritor, Pdf, notaDaClasse, rodapeAutenticado } from './docnro';
 
-/* Carimba um PDF: marca diagonal quando a revisão não vale, mosaico
-   com o nome de quem baixou nos confidenciais, faixa de rodapé em
-   todas as folhas com o estado, a finalidade, quem baixou e o QR da
-   validação. Roda igual no navegador (demonstração) e no Node (o
-   módulo cascadia-nro, no servidor, onde deve rodar de verdade).
-
-   O carimbo segue o registro formal da marca: cinza neutro (Sulco),
-   nada das cores funcionais da interface. */
+/* Carimba um PDF do cofre no modelo do gerador do SOMA (DocNRO): em
+   toda folha, a legenda de autenticação no lugar do rodapé (o QR, a
+   certidão da emissão, o código verificador e o código de controle),
+   a nota da classe acima dela e a paginação; a marca diagonal quando a
+   revisão não está em vigor; o mosaico com o nome de quem baixou nos
+   confidenciais; e, se pedida, a folha de controle antes do documento,
+   escrita no mesmo modelo. Roda igual no navegador (demonstração) e no
+   Node (o módulo cascadia-nro, no servidor). */
 
 export interface FolhaDeControle {
   codigo: string;
   titulo: string;
+  revisao: string;
+  estado: string;
+  ordem?: string;
+  data?: string;
   revisoes: Array<{ letra: string; estado: string; data?: string; ordem?: string; resumo: string }>;
   aprovacoes: Array<{ nome: string; funcao: string; em: string; significado: string }>;
-  ordem?: string;
 }
 
 export interface OpcoesCarimbo {
-  /** o código com a revisão, à direita da faixa: "NRO-PRO-004-2 Rev. C" */
-  rotulo: string;
-  titulo: string;
+  carimbo: Carimbo;
+  item: { codigo: string; titulo: string; natureza: Natureza; classe: Classe };
+  revisao?: string;
   verificador: string;
+  controle: string;
   folha?: FolhaDeControle | null;
 }
 
-const SULCO = rgb(29 / 255, 29 / 255, 31 / 255);
-const TINTA = rgb(0.28, 0.28, 0.3);
-const LINHA = rgb(0.78, 0.78, 0.8);
-const MARGEM = 28;
-const QR = 40;
+export async function carimbarPdf(original: Uint8Array, op: OpcoesCarimbo): Promise<Uint8Array> {
+  const { carimbo, item } = op;
+  const p = await Pdf.abrir(original);
+  const departamento = departamentoDe(item.codigo);
 
-/* As fontes padrão do PDF só escrevem WinAnsi: o que não couber vira espaço. */
-const EXTRAS = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
-export function seguro(texto: string): string {
-  return [...texto]
-    .map(c => {
-      const n = c.codePointAt(0)!;
-      return (n >= 0x20 && n <= 0x7e) || (n >= 0xa0 && n <= 0xff) || EXTRAS.has(c) ? c : ' ';
-    })
-    .join('');
-}
+  if (op.folha) await p.inserir(await folhaDeControle(op.folha, departamento), 0);
 
-export async function carimbarPdf(original: Uint8Array, carimbo: Carimbo, op: OpcoesCarimbo): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(original);
-  const normal = await doc.embedFont(StandardFonts.Helvetica);
-  const negrito = await doc.embedFont(StandardFonts.HelveticaBold);
+  for (let i = 1; i <= p.paginas(); i++) {
+    p.irPara(i);
+    // a faixa da base fica livre para a legenda (no arquivo do cofre, ali estão a nota e a página)
+    p.preenche(FUNDO);
+    p.ret(0, p.altura - BASE_DOCS + 0.6, p.largura, BASE_DOCS - 0.6, 'F');
+    if (carimbo.mosaico) mosaico(p, carimbo.mosaico);
+    if (carimbo.diagonal) diagonal(p, carimbo.diagonal);
+  }
 
-  // a folha de controle vem antes do documento, como a tela promete
-  if (op.folha) desenharFolhaDeControle(doc.insertPage(0, [595.28, 841.89]), op.folha, normal, negrito);
-
-  const qrUrl = await QRCode.toDataURL(`https://${carimbo.validacao}`, {
-    margin: 0,
-    width: 240,
-    errorCorrectionLevel: 'M',
-    color: { dark: '#1D1D1F', light: '#FFFFFF' },
-  });
-  const qr = await doc.embedPng(qrUrl);
-
-  const paginas = doc.getPages();
-  paginas.forEach((pagina, i) => {
-    if (carimbo.mosaico) desenharMosaico(pagina, carimbo.mosaico, normal);
-    if (carimbo.diagonal) desenharDiagonal(pagina, carimbo.diagonal, negrito);
-    desenharFaixa(pagina, carimbo, op, normal, negrito, qr, `Folha ${i + 1} de ${paginas.length}`);
+  const natureza = item.natureza === 'registro' ? 'registro' : 'documento';
+  const nota = notaDaClasse(item.classe, departamento, natureza);
+  rodapeAutenticado(p, {
+    titulo: carimbo.legenda.titulo,
+    corpo: carimbo.legenda.corpo,
+    codigo: op.verificador,
+    controle: op.controle,
+    documento: item.codigo,
+    ...(op.revisao ? { revisao: op.revisao } : {}),
+    ...(nota ? { nota } : {}),
   });
 
-  doc.setTitle(seguro(`${op.rotulo}, ${op.titulo}`));
-  doc.setSubject(seguro(`Cópia emitida pelo NRO Docs. Verificador ${op.verificador}.`));
-  doc.setKeywords([op.verificador, carimbo.validacao]);
-  doc.setProducer('NRO Docs');
-  doc.setCreator('NRO Docs');
-  doc.setModificationDate(new Date());
-  return doc.save();
+  const ref = op.revisao ? `${item.codigo} Rev. ${op.revisao}` : item.codigo;
+  p.doc.setTitle(`${ref} ${item.titulo}`);
+  p.doc.setSubject(`Código verificador ${op.verificador}, código de controle ${op.controle}`);
+  p.doc.setKeywords([op.verificador, op.controle, 'auth.neurodynamics.dev']);
+  p.doc.setAuthor('NeuroDynamics PD&I');
+  p.doc.setProducer('NRO Docs');
+  p.doc.setCreator('NRO Docs, NeuroDynamics');
+  p.doc.setModificationDate(new Date());
+  return p.salvar();
 }
 
-function desenharDiagonal(pagina: PDFPage, texto: string, fonte: PDFFont) {
-  const { width: w, height: h } = pagina.getSize();
-  const t = seguro(texto);
-  const ang = (35 * Math.PI) / 180;
-  // o texto girado tem que caber inteiro na folha, com folga nas bordas
-  const cabe = (s: number) => {
-    const l = fonte.widthOfTextAtSize(t, s);
-    const a = fonte.heightAtSize(s, { descender: false });
-    return l * Math.cos(ang) + a * Math.sin(ang) <= w * 0.84 && l * Math.sin(ang) + a * Math.cos(ang) <= h * 0.84;
-  };
-  let tamanho = Math.min(w, h) / 7.5;
-  while (!cabe(tamanho) && tamanho > 18) tamanho -= 2;
-  const largura = fonte.widthOfTextAtSize(t, tamanho);
-  const altura = fonte.heightAtSize(tamanho, { descender: false });
-  // o centro do texto girado fica no centro da folha
-  const cx = Math.cos(ang) * (largura / 2) - Math.sin(ang) * (altura / 2);
-  const cy = Math.sin(ang) * (largura / 2) + Math.cos(ang) * (altura / 2);
-  pagina.drawText(t, { x: w / 2 - cx, y: h / 2 - cy, size: tamanho, font: fonte, color: SULCO, opacity: 0.14, rotate: degrees(35) });
+/* A marca diagonal: o estado da revisão, em cinza, a 35 graus, centrada
+   e inteira dentro da folha. */
+function diagonal(p: Pdf, texto: string) {
+  const W = p.largura;
+  const H = p.altura;
+  const a = (35 * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const medidas = (tam: number) => ({ L: p.mede(texto, 'bold', tam), A: (tam * 0.72) / MM });
+  let tam = 96;
+  for (; tam > 20; tam -= 2) {
+    const { L, A } = medidas(tam);
+    if (L * cos + A * sin <= W * 0.84 && L * sin + A * cos <= H * 0.7) break;
+  }
+  const { L, A } = medidas(tam);
+  const cx = cos * (L / 2) - sin * (A / 2);
+  const cy = sin * (L / 2) + cos * (A / 2);
+  p.fonte('bold', tam);
+  p.tinta(TINTA);
+  p.textoGirado(texto, W / 2 - cx, (H - BASE_DOCS) / 2 + 8 + cy, 35, 0.11);
 }
 
-function desenharMosaico(pagina: PDFPage, nome: string, fonte: PDFFont) {
-  const { width: w, height: h } = pagina.getSize();
-  const t = seguro(nome);
-  for (let y = 40; y < h + 200; y += 120) {
-    for (let x = -120; x < w; x += 200) {
-      pagina.drawText(t, { x: x + ((y / 120) % 2) * 100, y, size: 13, font: fonte, color: SULCO, opacity: 0.05, rotate: degrees(35) });
-    }
+/* O nome de quem baixou, em mosaico leve: cópia de documento confidencial. */
+function mosaico(p: Pdf, nome: string) {
+  const W = p.largura;
+  const H = p.altura - BASE_DOCS;
+  p.fonte('normal', 12);
+  p.tinta(TINTA);
+  for (let y = 40, k = 0; y < H + 20; y += 42, k++) {
+    for (let x = -30 + (k % 2) * 36; x < W; x += 72) p.textoGirado(nome, x, y, 35, 0.06);
   }
 }
 
-function desenharFaixa(pagina: PDFPage, c: Carimbo, op: OpcoesCarimbo, normal: PDFFont, negrito: PDFFont, qr: Awaited<ReturnType<PDFDocument['embedPng']>>, folha: string) {
-  const { width: w } = pagina.getSize();
-  const base = 16;
-  pagina.drawRectangle({ x: 0, y: 0, width: w, height: base + QR + 10, color: rgb(1, 1, 1), opacity: 0.92 });
-  pagina.drawLine({ start: { x: MARGEM, y: base + QR + 6 }, end: { x: w - MARGEM, y: base + QR + 6 }, thickness: 0.6, color: LINHA });
-
-  pagina.drawImage(qr, { x: w - MARGEM - QR, y: base, width: QR, height: QR });
-
-  const rotulo = seguro(op.rotulo);
-  const larguraRotulo = negrito.widthOfTextAtSize(rotulo, 8.5);
-  const xRotulo = w - MARGEM - QR - 10 - larguraRotulo;
-  pagina.drawText(rotulo, { x: xRotulo, y: base + QR - 10, size: 8.5, font: negrito, color: SULCO });
-  const f = seguro(folha);
-  pagina.drawText(f, { x: w - MARGEM - QR - 10 - normal.widthOfTextAtSize(f, 7), y: base + QR - 21, size: 7, font: normal, color: TINTA });
-  const v = seguro(c.validacao);
-  pagina.drawText(v, { x: w - MARGEM - QR - 10 - normal.widthOfTextAtSize(v, 6.5), y: base + 1, size: 6.5, font: normal, color: TINTA });
-
-  const largura = xRotulo - MARGEM - 18;
-  c.linhas.forEach((linha, i) => {
-    pagina.drawText(seguro(linha), {
-      x: MARGEM,
-      y: base + QR - 10 - i * 12,
-      size: i === 0 ? 7.5 : 7,
-      font: i === 0 ? negrito : normal,
-      color: i === 0 ? SULCO : TINTA,
-      maxWidth: largura,
-    });
-  });
-}
-
-function desenharFolhaDeControle(p: PDFPage, f: FolhaDeControle, normal: PDFFont, negrito: PDFFont) {
-  const { width: w, height: h } = p.getSize();
-  let y = h - 64;
-  const texto = (t: string, x: number, size: number, fonte = normal, cor = SULCO, max?: number) =>
-    p.drawText(seguro(t), { x, y, size, font: fonte, color: cor, ...(max ? { maxWidth: max, lineHeight: size * 1.35 } : {}) });
-
-  texto('FOLHA DE CONTROLE', MARGEM + 20, 9, negrito, TINTA);
-  y -= 22;
-  texto(`${f.codigo}, ${f.titulo}`, MARGEM + 20, 16, negrito);
-  y -= 30;
-  texto('Histórico de revisões', MARGEM + 20, 10.5, negrito);
-  y -= 8;
-  p.drawLine({ start: { x: MARGEM + 20, y }, end: { x: w - MARGEM - 20, y }, thickness: 0.6, color: LINHA });
-  y -= 16;
-  for (const r of f.revisoes) {
-    texto(`Rev. ${r.letra}`, MARGEM + 20, 9, negrito);
-    texto(r.estado, MARGEM + 76, 9, normal, TINTA);
-    texto([r.data, r.ordem].filter(Boolean).join(', '), MARGEM + 170, 9, normal, TINTA);
-    texto(r.resumo, MARGEM + 290, 8.5, normal, TINTA, w - MARGEM - 20 - (MARGEM + 290));
-    y -= r.resumo.length > 60 ? 30 : 18;
-  }
-  y -= 18;
-  texto(`Aprovações${f.ordem ? `, ${f.ordem}` : ''}`, MARGEM + 20, 10.5, negrito);
-  y -= 8;
-  p.drawLine({ start: { x: MARGEM + 20, y }, end: { x: w - MARGEM - 20, y }, thickness: 0.6, color: LINHA });
-  y -= 16;
-  if (!f.aprovacoes.length) {
-    texto('Nenhuma aprovação registrada para esta revisão.', MARGEM + 20, 9, normal, TINTA);
-    y -= 18;
-  }
-  for (const a of f.aprovacoes) {
-    texto(a.nome, MARGEM + 20, 9, negrito);
-    texto(a.funcao, MARGEM + 160, 9, normal, TINTA);
-    texto(a.em, MARGEM + 300, 9, normal, TINTA);
-    y -= 13;
-    texto(`Significado: ${a.significado}`, MARGEM + 20, 8, normal, TINTA, w - 2 * (MARGEM + 20));
-    y -= 22;
-  }
-  y -= 10;
-  texto('Assinaturas eletrônicas feitas no Docs com a senha pessoal do SOMA. Cada uma guarda quem, quando e o que significou.', MARGEM + 20, 8, normal, TINTA, w - 2 * (MARGEM + 20));
+/* A folha de controle, no modelo: o histórico de revisões e as
+   assinaturas eletrônicas da Change Order que liberou a revisão. */
+async function folhaDeControle(f: FolhaDeControle, departamento: string): Promise<Pdf> {
+  const p = await Pdf.novo();
+  const w = new Escritor(p, { departamento, titulo: f.titulo, codigo: f.codigo, rev: f.revisao }, { rodape: BASE_DOCS });
+  w.titulo('Folha de controle', { antes: 0 });
+  w.ficha([
+    [
+      { rotulo: 'Documento', valor: `${f.codigo} Rev. ${f.revisao}` },
+      { rotulo: 'Estado', valor: f.estado },
+    ],
+    [
+      { rotulo: 'Change Order', valor: f.ordem ?? 'Não aplicável' },
+      { rotulo: 'Release', valor: f.data ?? 'Sem release' },
+    ],
+  ]);
+  w.subtitulo('Histórico de revisões');
+  w.tabela(
+    [
+      { rotulo: 'Rev.', largura: 0.6, alinhar: 'center' },
+      { rotulo: 'Estado', largura: 1.5 },
+      { rotulo: 'Data', largura: 1 },
+      { rotulo: 'Change Order', largura: 1.15 },
+      { rotulo: 'Descrição', largura: 3.6 },
+    ],
+    f.revisoes.map(r => [r.letra, r.estado, r.data ?? '', r.ordem ?? '', r.resumo]),
+  );
+  w.subtitulo(`Assinaturas${f.ordem ? `, ${f.ordem}` : ''}`);
+  if (f.aprovacoes.length)
+    w.tabela(
+      [
+        { rotulo: 'Nome', largura: 1.5 },
+        { rotulo: 'Função', largura: 1 },
+        { rotulo: 'Data e hora', largura: 1.2 },
+        { rotulo: 'Significado', largura: 3.2 },
+      ],
+      f.aprovacoes.map(a => [a.nome, a.funcao, a.em, a.significado]),
+    );
+  else w.nota('Nenhuma assinatura registrada para esta revisão.');
+  w.nota('Assinaturas eletrônicas no NRO Docs com a senha pessoal do SOMA: autoria, data e hora e significado gravados em cada assinatura.');
+  return p;
 }

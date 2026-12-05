@@ -3,8 +3,8 @@ import { useNomes, useRestaurar, useSessao, useTrocarPessoa } from '../api/consu
 import { Avatar, Botao, cx } from '../ui/base';
 import { Dialogo, useToast } from '../ui/sobreposicoes';
 
-/* Só na demonstração: ver as mesmas telas pelos olhos de outra pessoa,
-   e recomeçar a história do zero. */
+/* Só na demonstração: a sessão de outra pessoa (cada uma com as
+   pendências e as permissões dela) e a restauração dos dados. */
 export function TrocarPessoa({ aberto, aoFechar }: { aberto: boolean; aoFechar: () => void }) {
   const { data: sessao } = useSessao();
   const { pessoa } = useNomes();
@@ -16,21 +16,21 @@ export function TrocarPessoa({ aberto, aoFechar }: { aberto: boolean; aoFechar: 
     <Dialogo
       aberto={aberto}
       aoFechar={aoFechar}
-      titulo="Ver o Docs pelos olhos de"
+      titulo="Pessoa da sessão"
       acoes={
         <>
           <Botao
             onClick={async () => {
               try {
                 await restaurar.mutateAsync();
-                toast('A história voltou ao começo: 04/12/2026, 09:10.', 'info');
+                toast('Dados restaurados: 04/12/2026, 09:10.', 'info');
                 aoFechar();
               } catch {
-                toast('Não deu para recomeçar a história.', 'erro');
+                toast('Falha ao restaurar os dados.', 'erro');
               }
             }}
           >
-            Recomeçar a história
+            Restaurar dados
           </Botao>
           <Botao onClick={aoFechar}>
             Fechar
@@ -38,7 +38,6 @@ export function TrocarPessoa({ aberto, aoFechar }: { aberto: boolean; aoFechar: 
         </>
       }
     >
-      <p>Cada pessoa vê a mesa, as aprovações e os avisos que são dela. O que uma faz, a outra vê.</p>
       <div className="personas">
         {PERSONAS.map(p => {
           const pe = pessoa(p.id);
@@ -52,10 +51,10 @@ export function TrocarPessoa({ aberto, aoFechar }: { aberto: boolean; aoFechar: 
               onClick={async () => {
                 try {
                   const s = await trocar.mutateAsync(p.id);
-                  toast(`Agora você está como ${s.pessoa.nome}.`, 'ok');
+                  toast(`Sessão: ${s.pessoa.nome}.`, 'ok');
                   aoFechar();
                 } catch {
-                  toast('Não deu para trocar de pessoa.', 'erro');
+                  toast('Falha ao trocar a pessoa da sessão.', 'erro');
                 }
               }}
             >

@@ -151,7 +151,7 @@ export function Selecao<V extends string>({ id, valor, opcoes, aoMudar, rotulo }
           }
         }}
       >
-        {atual?.rotulo ?? 'Escolha'}
+        {atual?.rotulo ?? 'Seleção'}
       </button>
       {aberto && (
         <div className="nro-select-list" role="listbox" style={{ top: pos.top, left: pos.left, minWidth: pos.width, maxHeight: 280 }}>

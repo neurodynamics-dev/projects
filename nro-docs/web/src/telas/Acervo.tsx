@@ -5,18 +5,27 @@ import { useAcervo, useEspacos, useNomes } from '../api/consultas';
 import type { FiltroAcervo } from '../api/DocsApi';
 import type { BuscaAcervo } from '../rotas';
 import type { Item, Natureza } from '../dominio/tipos';
-import { CONSENTIMENTO, ESTADOS, ESTADOS_POR_NATUREZA, EXPLICA_ESTADO, NATUREZAS, ORDEM_NATUREZAS } from '../dominio/estados';
+import { CLASSES, CONSENTIMENTO, DEFINE_ESTADO, ESTADOS, ESTADOS_POR_NATUREZA, NATUREZAS, ORDEM_NATUREZAS } from '../dominio/estados';
 import { rotuloProposta, rotuloRevisao } from '../dominio/codigos';
 import { data, dataHora, numero, prazo, quando } from '../dominio/datas';
-import { Cabecalho, Cartao, cx, ErroTela, Esqueleto, Pill, PillEstado, SectionNav, Spec, Vazio, type OpcaoNav } from '../ui/base';
+import { Cabecalho, Cartao, cx, ErroTela, Esqueleto, Pill, PillDef, PillEstado, SectionNav, Spec, Vazio, type OpcaoNav } from '../ui/base';
+import { Dica } from '../ui/dica';
 import { FilterBar, type GrupoFiltro } from '../ui/FilterBar';
 import { iconeMidia, TIPO_MIDIA, useAgora, useMidia } from './comum';
 
-/* O acervo: tudo o que a NeuroDynamics guarda, por natureza. A
-   natureza é o primeiro seletor; depois, busca e filtros. Clicar numa
-   linha mostra o resumo ao lado; o código abre o item. */
+/* O acervo: os itens da NeuroDynamics, por natureza. A natureza é o
+   primeiro seletor; depois, busca e filtros. A seleção de uma linha
+   mostra o resumo ao lado; o código abre o item. */
 
 const rota = getRouteApi('/acervo');
+const DEFINE_ACERVO =
+  'Acervo: itens da NeuroDynamics em cinco naturezas (documento controlado, registro, documento não controlado, mídia e documento externo). A natureza define o ciclo de vida, a aprovação e a emissão de cópias.';
+
+/** "Released" e a definição sem o rótulo, para a legenda dos estados. */
+const semRotulo = (t: string) => {
+  const r = t.replace(/^[^:]+:\s*/, '');
+  return r.charAt(0).toUpperCase() + r.slice(1);
+};
 const ESTREITO = '(max-width: 1180px)';
 const CELULAR = '(max-width: 640px)';
 
@@ -26,7 +35,7 @@ export function Acervo() {
   const agora = useAgora();
   const { nome } = useNomes();
   const { nomeEspaco } = useEspacos();
-  const filtro: FiltroAcervo = { natureza: busca.natureza, busca: busca.q, espacos: busca.espaco, estados: busca.estado, donos: busca.dono, classes: busca.classe };
+  const filtro: FiltroAcervo = { natureza: busca.natureza, busca: busca.q, espacos: busca.espaco, estados: busca.estado, donos: busca.dono, classes: busca.subtipo };
   const { data: res, isPending, error } = useAcervo(filtro);
   const [texto, setTexto] = useState(busca.q ?? '');
   const celular = useMidia(CELULAR);
@@ -61,20 +70,20 @@ export function Acervo() {
     { chave: 'estado', rotulo: 'Estado', opcoes: (op?.estados ?? []).map(v => ({ valor: v, rotulo: ESTADOS[v].rotulo })), marcados: busca.estado ?? [] },
     {
       chave: 'dono',
-      rotulo: 'Dono',
+      rotulo: 'Owner',
       opcoes: (op?.donos ?? []).map(v => ({ valor: v, rotulo: nome(v) })).sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
       marcados: busca.dono ?? [],
     },
-    { chave: 'classe', rotulo: 'Classe', opcoes: (op?.classes ?? []).map(v => ({ valor: v, rotulo: v })), marcados: busca.classe ?? [] },
+    { chave: 'subtipo', rotulo: 'Subtipo', opcoes: (op?.classes ?? []).map(v => ({ valor: v, rotulo: v })), marcados: busca.subtipo ?? [] },
   ];
-  const temFiltro = !!(busca.q || busca.espaco || busca.estado || busca.dono || busca.classe);
+  const temFiltro = !!(busca.q || busca.espaco || busca.estado || busca.dono || busca.subtipo);
 
   return (
     <>
       <Cabecalho
         eyebrow={n ? 'Acervo' : undefined}
         titulo={n ? NATUREZAS[n].plural : 'Acervo'}
-        lead={n ? NATUREZAS[n].explica : 'Tudo o que a NeuroDynamics guarda, em cinco naturezas. A natureza diz o que pode mudar, quem aprova e como a cópia sai.'}
+        dica={n ? NATUREZAS[n].define : DEFINE_ACERVO}
       />
       <SectionNav
         rotulo="Natureza"
@@ -84,8 +93,8 @@ export function Acervo() {
       />
       <div className="ferramentas">
         <div className="fld busca">
-          <label htmlFor="acervo-busca">Buscar nesta lista</label>
-          <input id="acervo-busca" type="search" autoComplete="off" placeholder="Código, título ou classe" value={texto} onChange={e => setTexto(e.target.value)} />
+          <label htmlFor="acervo-busca">Busca</label>
+          <input id="acervo-busca" type="search" autoComplete="off" placeholder="Código, título ou subtipo" value={texto} onChange={e => setTexto(e.target.value)} />
         </div>
       </div>
       <FilterBar
@@ -107,12 +116,13 @@ export function Acervo() {
           ) : itens.length === 0 ? (
             <Vazio
               glyph={<SearchX className="ic" strokeWidth={1.4} />}
-              titulo={temFiltro ? 'Nada com esses filtros' : 'Nada aqui ainda'}
-              texto={temFiltro ? 'Tire um filtro ou busque por outra palavra. Parte do código também serve, como PRO-004.' : 'Quando a equipe enviar arquivos desta natureza, eles aparecem aqui.'}
+              titulo={temFiltro ? 'Nenhum item com estes filtros.' : 'Nenhum item.'}
               acao={
-                <Link className="btn ghost" to="/acervo" search={{ natureza: n }}>
-                  Limpar a busca e os filtros
-                </Link>
+                temFiltro ? (
+                  <Link className="btn ghost" to="/acervo" search={{ natureza: n }}>
+                    Limpar busca e filtros
+                  </Link>
+                ) : undefined
               }
             />
           ) : n === 'midia' ? (
@@ -136,14 +146,14 @@ export function Acervo() {
           ) : (
             <div className="wrap">
               <table className="tabela trabalho acervo fixa">
-                <caption className="sr">{n ? NATUREZAS[n].plural : 'Acervo'}, {itens.length} itens. Clique numa linha para ver o resumo.</caption>
+                <caption className="sr">{n ? NATUREZAS[n].plural : 'Acervo'}, {itens.length} itens. Seleção de linha: resumo do item.</caption>
                 <thead>
                   <tr>
                     <th scope="col">Código</th>
                     <th scope="col">Título</th>
                     <th scope="col">Revisão</th>
                     <th scope="col">Estado</th>
-                    <th scope="col">Atualizado</th>
+                    <th scope="col">Última alteração</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -157,8 +167,8 @@ export function Acervo() {
                       <td>
                         <span className="t-tit">{i.titulo}</span>
                         <span className="t-meta">
-                          {nomeEspaco(i.espaco)}, {i.classe.toLowerCase()}
-                          {i.confidencial ? ', confidencial' : ''}
+                          {nomeEspaco(i.espaco)}, {i.subtipo.toLowerCase()}
+                          {i.classe === 'confidencial' ? ', confidencial' : ''}
                         </span>
                         {rotuloProposta(i) && <span className="t-om">{rotuloProposta(i)}</span>}
                       </td>
@@ -235,15 +245,26 @@ function Resumo({ item, agora }: { item: Item; agora: string }) {
           <PillEstado estado={item.estado} />
           <span className="mono peq mudo">{rotuloRevisao(item)}</span>
         </div>
-        {proposta && <span className="peq mudo">{proposta}. A revisão atual continua valendo.</span>}
+        {proposta && <span className="peq mudo">{proposta}. Revisão Released em vigor até o release.</span>}
       </div>
       <Spec
         pares={[
-          ['Natureza', NATUREZAS[item.natureza].rotulo],
+          [
+            'Natureza',
+            <>
+              {NATUREZAS[item.natureza].rotulo} <Dica texto={NATUREZAS[item.natureza].define} rotulo={`Definição: ${NATUREZAS[item.natureza].rotulo}`} />
+            </>,
+          ],
+          ['Subtipo', item.subtipo],
+          [
+            'Classe',
+            <PillDef tom={item.classe === 'confidencial' ? 'caution' : 'idle'} define={CLASSES[item.classe].define}>
+              {CLASSES[item.classe].rotulo}
+            </PillDef>,
+          ],
           ['Espaço', nomeEspaco(item.espaco)],
-          ['Classe', item.classe],
-          ['Dono', nome(item.dono)],
-          !!item.vigenteDesde && ['Vigente desde', data(item.vigenteDesde)],
+          ['Owner', nome(item.dono)],
+          !!item.vigenteDesde && [item.natureza === 'controlado' ? 'Released em' : 'Desde', data(item.vigenteDesde)],
           !!item.revisaoPeriodica && item.estado === 'vigente' && ['Revisão periódica', prazo(item.revisaoPeriodica, hoje)],
           !!item.modelo && ['Modelo', item.modelo],
           !!item.guarda && ['Guarda', item.guarda],
@@ -252,7 +273,7 @@ function Resumo({ item, agora }: { item: Item; agora: string }) {
           !!m && ['Tipo', TIPO_MIDIA[m.tipo]],
           !!m && ['Pessoas', m.pessoas ? `${m.pessoas}, ${CONSENTIMENTO[m.consentimento].rotulo.toLowerCase()}` : 'Nenhuma'],
           !!item.formato && ['Formato', `${item.formato}${item.paginas ? `, ${item.paginas} ${item.paginas === 1 ? 'página' : 'páginas'}` : ''}${item.tamanho ? `, ${item.tamanho}` : ''}`],
-          ['Atualizado', dataHora(item.atualizadoEm)],
+          ['Última alteração', dataHora(item.atualizadoEm)],
         ]}
       />
       <div className="resumo-acoes">
@@ -260,15 +281,14 @@ function Resumo({ item, agora }: { item: Item; agora: string }) {
           Abrir
         </Link>
         <Link className="btn ghost" to="/acervo/$codigo/copia" params={{ codigo: item.codigo }}>
-          Baixar cópia
+          Emitir cópia
         </Link>
         {item.natureza === 'controlado' && (
           <Link className="btn ghost" to="/mudancas/pedidos/novo" search={{ item: item.codigo }}>
-            Pedir mudança
+            Change Request
           </Link>
         )}
       </div>
-      <p className="faz">{NATUREZAS[item.natureza].explica}</p>
     </Cartao>
   );
 }
@@ -276,21 +296,20 @@ function Resumo({ item, agora }: { item: Item; agora: string }) {
 function LeituraEstados({ natureza }: { natureza?: Natureza }) {
   const n = natureza ?? 'controlado';
   return (
-    <Cartao titulo="Como ler os estados">
+    <Cartao
+      titulo={natureza ? 'Estados' : `Estados: ${NATUREZAS.controlado.rotulo.toLowerCase()}`}
+      dica="Seleção de uma linha: resumo do item neste painel. Código: abre o item. Cada natureza tem um ciclo de vida próprio."
+    >
       <div className="leitura-estados">
         {ESTADOS_POR_NATUREZA[n].map(e => (
           <div key={e}>
             <span>
               <PillEstado estado={e} />
             </span>
-            <span>{EXPLICA_ESTADO[e]}</span>
+            <span>{semRotulo(DEFINE_ESTADO[e])}</span>
           </div>
         ))}
       </div>
-      <p className="faz">
-        {natureza ? '' : 'Estes são os estados de documento controlado; cada natureza tem os seus. '}
-        Clique numa linha para ver o resumo aqui. O código abre o item.
-      </p>
     </Cartao>
   );
 }

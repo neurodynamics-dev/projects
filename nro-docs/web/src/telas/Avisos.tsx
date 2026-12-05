@@ -1,17 +1,20 @@
-import { getRouteApi, Link } from '@tanstack/react-router';
+import { getRouteApi } from '@tanstack/react-router';
 import { Bell } from 'lucide-react';
 import { useAvisos, useItensPorCodigo, useNomes, useSessao, useTomarCiencia } from '../api/consultas';
 import type { Aviso } from '../dominio/tipos';
 import { dataHora, quando } from '../dominio/datas';
 import { Alerta, Botao, Cabecalho, cx, ErroTela, Pill, Vazio } from '../ui/base';
+import { Dica } from '../ui/dica';
 import { useToast } from '../ui/sobreposicoes';
 import { Carregando, ComCodigos, LinkCodigo, useAgora } from './comum';
 
-/* Avisos de revisão. Quando uma revisão nova passa a valer, quem usa
-   o documento recebe o resumo do que mudou e registra que leu. Pensado
-   para o celular: muita gente toma ciência no corredor da bancada. */
+/* Avisos de revisão. No release de uma revisão nova, os usuários do
+   documento recebem o resumo das alterações e registram a ciência.
+   Leitura também no celular, na bancada. */
 
 const rota = getRouteApi('/avisos');
+const DEFINE_AVISO =
+  'Aviso de revisão: resumo das alterações de uma revisão Released, enviado aos usuários do documento no release. Ciência: registro de leitura, com nome, data e hora.';
 
 export function Avisos() {
   const { id } = rota.useSearch();
@@ -39,23 +42,11 @@ export function Avisos() {
       <Cabecalho
         eyebrow="Avisos"
         titulo="Avisos de revisão"
-        lead={
-          faltam
-            ? `${faltam === 1 ? 'Um aviso pede' : `${faltam} avisos pedem`} a sua ciência. Tomar ciência registra que você leu o que mudou no que se faz.`
-            : 'Quando uma revisão nova passa a valer, quem usa o documento recebe aqui o resumo do que mudou.'
-        }
+        dica={DEFINE_AVISO}
+        meta={<span>{faltam ? `${faltam} ${faltam === 1 ? 'aviso com ciência pendente' : 'avisos com ciência pendente'}` : 'Sem ciência pendente'}</span>}
       />
       {avisos.length === 0 ? (
-        <Vazio
-          glyph={<Bell className="ic" strokeWidth={1.4} />}
-          titulo="Nenhum aviso para você"
-          texto="Você recebe aviso quando muda um documento que você usa, ou de um projeto em que você está."
-          acao={
-            <Link className="btn ghost" to="/acervo">
-              Ver o acervo
-            </Link>
-          }
-        />
+        <Vazio glyph={<Bell className="ic" strokeWidth={1.4} />} titulo="Nenhum aviso de revisão." />
       ) : (
         <div className="avisos-grade">
           <ul className="lista-avisos" aria-label="Avisos">
@@ -81,10 +72,10 @@ function ItemAviso({ a, on, pendente, agora, eu, aoEscolher }: { a: Aviso; on: b
         <span className="cod">
           {a.item} Rev. {a.revisao}
         </span>
-        {pendente ? <Pill tom="caution">Pendente</Pill> : minha?.em ? <Pill tom="nominal">Ciente</Pill> : null}
+        {pendente ? <Pill tom="caution">Ciência pendente</Pill> : minha?.em ? <Pill tom="nominal">Ciência registrada</Pill> : null}
       </span>
       <span className="tt">{itemDe(a.item)?.titulo ?? a.item}</span>
-      <span className="peq quieto">Publicado {quando(a.publicadoEm, agora)}</span>
+      <span className="peq quieto">Release: {quando(a.publicadoEm, agora)}</span>
     </button>
   );
 }
@@ -101,23 +92,23 @@ function Detalhe({ a, pendente, eu }: { a: Aviso; pendente: boolean; eu?: string
   return (
     <article className="aviso-det" id="aviso-det" aria-label={`Aviso ${a.id}`}>
       <span className="eyebrow">
-        {a.id}, publicado em {dataHora(a.publicadoEm)}
+        {a.id}, release em {dataHora(a.publicadoEm)}
       </span>
       <h2>
-        {titulo} mudou para a Rev. {a.revisao}
+        {titulo}: Rev. {a.revisao}
       </h2>
       <p className="mudo">
-        <LinkCodigo codigo={a.item} /> passou da Rev. {a.anterior} para a Rev. {a.revisao} pela <LinkCodigo codigo={a.ordem} />
+        <LinkCodigo codigo={a.item} />: Rev. {a.revisao} Released pela <LinkCodigo codigo={a.ordem} />
         {a.origem ? (
           <>
-            , por causa da <ComCodigos texto={a.origem} />
+            {' '}(origem: <ComCodigos texto={a.origem} />)
           </>
         ) : null}
-        . A Rev. {a.anterior} não vale mais.
+        {a.anterior ? `. Rev. ${a.anterior} Superseded.` : '.'}
       </p>
 
-      <section aria-label="O que mudou">
-        <h3 className="sub-tit">O que mudou no que se faz</h3>
+      <section aria-label="Alterações">
+        <h3 className="sub-tit">Alterações</h3>
         <div className="mudou-lista">
           {a.mudancas.map(m => (
             <div key={m.secao + m.texto}>
@@ -137,36 +128,37 @@ function Detalhe({ a, pendente, eu }: { a: Aviso; pendente: boolean; eu?: string
             onClick={async () => {
               try {
                 await tomar.mutateAsync(a.id);
-                toast(`Ciência da Rev. ${a.revisao} registrada.`, 'ok');
+                toast(`Ciência registrada: Rev. ${a.revisao}.`, 'ok');
               } catch (e) {
-                toast(e instanceof Error ? e.message : 'Não deu para registrar a ciência.', 'erro');
+                toast(e instanceof Error ? e.message : 'Falha no registro da ciência.', 'erro');
               }
             }}
           >
-            {tomar.isPending ? 'Registrando...' : 'Li e tomei ciência'}
+            {tomar.isPending ? 'Registrando...' : 'Registrar ciência'}
           </Botao>
           <p className="peq quieto">
-            {a.exige === 'treinamento' ? 'Esta revisão também pede treinamento: a Qualidade marca a data com você.' : 'Registra o seu nome e a hora. Se algo não ficou claro, fale com a dona do documento antes.'}
+            {a.exige === 'treinamento' ? 'Treinamento obrigatório nesta revisão: agendamento pela Qualidade.' : 'Ciência: registro de nome, data e hora no histórico do documento.'}{' '}
+            <Dica texto="Ciência: declaração de leitura das alterações da revisão. Dúvidas: Owner do documento, antes do registro." rotulo="Definição: ciência" />
           </p>
         </>
       ) : minha?.em ? (
-        <Alerta tom="nominal" titulo={`Você tomou ciência em ${dataHora(minha.em)}`}>
-          Fica registrado no histórico do documento.
+        <Alerta tom="nominal" titulo={`Ciência registrada: ${dataHora(minha.em)}`}>
+          Registro no histórico do documento.
         </Alerta>
       ) : null}
 
       <div className="linha-acao">
         <LinkCodigo codigo={a.item} className="btn ghost">
-          Abrir o documento
+          Abrir item
         </LinkCodigo>
         <LinkCodigo codigo={a.ordem} className="btn ghost">
-          Ver a {a.ordem}
+          Abrir {a.ordem}
         </LinkCodigo>
       </div>
 
       <p className="peq quieto">
-        {feitos} de {a.ciencia.length} pessoas já tomaram ciência
-        {a.ciencia.some(c => !c.em) ? `. Faltam: ${a.ciencia.filter(c => !c.em).map(c => (c.pessoa === eu ? 'você' : nome(c.pessoa))).join(', ')}.` : '.'}
+        Ciência: {feitos} de {a.ciencia.length}
+        {a.ciencia.some(c => !c.em) ? `. Pendente: ${a.ciencia.filter(c => !c.em).map(c => (c.pessoa === eu ? `${nome(c.pessoa)} (sessão)` : nome(c.pessoa))).join(', ')}.` : '.'}
       </p>
     </article>
   );

@@ -1,6 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Bell, ChevronRight, FolderOpen, GitPullRequestArrow, House, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, Repeat2, Search, Settings2, ShieldCheck, Sun, Users } from 'lucide-react';
+import { Bell, ChevronRight, FolderOpen, GitPullRequestArrow, House, Images, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, Repeat2, Search, Settings2, ShieldCheck, Sun, Users } from 'lucide-react';
 import { useAvisos, useSessao } from '../api/consultas';
 import { Avatar, cx } from '../ui/base';
 
@@ -13,6 +13,8 @@ interface Filho {
   to: string;
   search?: Record<string, string>;
   pf?: string;
+  /** quando o caminho do filho não basta para dizer se ele está aberto */
+  ativo?: (caminho: string) => boolean;
 }
 
 interface Secao {
@@ -40,7 +42,7 @@ const SECOES: Secao[] = [
       { rotulo: 'Documentos controlados', to: '/acervo', search: { natureza: 'controlado' } },
       { rotulo: 'Registros', to: '/acervo', search: { natureza: 'registro' } },
       { rotulo: 'Não controlados', to: '/acervo', search: { natureza: 'nao-controlado' } },
-      { rotulo: 'Mídia', to: '/acervo', search: { natureza: 'midia' } },
+      { rotulo: 'Mídia catalogada', to: '/acervo', search: { natureza: 'midia' } },
       { rotulo: 'Externos', to: '/acervo', search: { natureza: 'externo' } },
     ],
   },
@@ -51,9 +53,9 @@ const SECOES: Secao[] = [
     to: '/mudancas/ordens',
     prefixo: '/mudancas',
     filhos: [
-      { rotulo: 'Pedidos', to: '/mudancas/pedidos', pf: 'PM' },
-      { rotulo: 'Ordens', to: '/mudancas/ordens', pf: 'OM' },
-      { rotulo: 'Desvios', to: '/mudancas/desvios', pf: 'DSV' },
+      { rotulo: 'Change Requests', to: '/mudancas/pedidos', pf: 'CR' },
+      { rotulo: 'Change Orders', to: '/mudancas/ordens', pf: 'CO' },
+      { rotulo: 'Deviations', to: '/mudancas/desvios', pf: 'DEV' },
     ],
   },
   {
@@ -64,10 +66,21 @@ const SECOES: Secao[] = [
     prefixo: '/qualidade',
     filhos: [
       { rotulo: 'Painel', to: '/qualidade', search: { aba: 'painel' } },
-      { rotulo: 'Não conformidades', to: '/qualidade', search: { aba: 'rnc' }, pf: 'RNC' },
-      { rotulo: 'Ações corretivas', to: '/qualidade', search: { aba: 'capa' }, pf: 'CAPA' },
+      { rotulo: 'Nonconformances', to: '/qualidade', search: { aba: 'rnc' }, pf: 'NCR' },
+      { rotulo: 'Corrective actions', to: '/qualidade', search: { aba: 'capa' }, pf: 'CAPA' },
       { rotulo: 'Cópias controladas', to: '/qualidade', search: { aba: 'copias' } },
       { rotulo: 'Revisões periódicas', to: '/qualidade', search: { aba: 'revisoes' } },
+    ],
+  },
+  {
+    chave: 'midia',
+    rotulo: 'Mídia',
+    icone: <Images {...ic} />,
+    to: '/midia',
+    prefixo: '/midia',
+    filhos: [
+      { rotulo: 'Pastas de evento', to: '/midia', pf: 'EVT', ativo: c => c === '/midia' || /^\/midia\/EVT-/.test(c) },
+      { rotulo: 'Nova pasta', to: '/midia/nova' },
     ],
   },
   {
@@ -84,7 +97,7 @@ const SECOES: Secao[] = [
     ],
   },
   { chave: 'series', rotulo: 'Séries e espaços', icone: <Settings2 {...ic} />, to: '/gestao/series', prefixo: '/gestao/series', divisor: 'Gestão' },
-  { chave: 'pessoas', rotulo: 'Pessoas e papéis', icone: <Users {...ic} />, to: '/gestao/pessoas', prefixo: '/gestao/pessoas' },
+  { chave: 'pessoas', rotulo: 'Pessoas e funções', icone: <Users {...ic} />, to: '/gestao/pessoas', prefixo: '/gestao/pessoas' },
 ];
 
 function secaoAtual(caminho: string): string {
@@ -93,6 +106,7 @@ function secaoAtual(caminho: string): string {
 }
 
 function filhoAtual(f: Filho, caminho: string, busca: Record<string, unknown>): boolean {
+  if (f.ativo) return f.ativo(caminho);
   if (f.search) {
     if (caminho !== f.to) return false;
     return Object.entries(f.search).every(([k, v]) => {
@@ -214,7 +228,7 @@ export function MenuLateral({ recolhido, aoRecolher, aoAbrirBusca, aoTrocarPesso
       <div className="lt-pe">
         <div className={cx('lt-sec', caminho.startsWith('/avisos') && 'ativa')} onMouseEnter={posicionarVoo}>
           <div className="lt-linha">
-            <Link to="/avisos" className="lt-item" aria-label={pendentes ? `Avisos, ${pendentes} pedindo sua ciência` : 'Avisos'}>
+            <Link to="/avisos" className="lt-item" aria-label={pendentes ? `Avisos, ${pendentes} com ciência pendente` : 'Avisos'}>
               <Bell className="ic" strokeWidth={1.7} aria-hidden />
               <span className="lt-rot">Avisos</span>
               {pendentes > 0 && <span className="bolha">{pendentes}</span>}
@@ -239,7 +253,7 @@ export function MenuLateral({ recolhido, aoRecolher, aoAbrirBusca, aoTrocarPesso
               {tema === 'claro' ? <Moon className="ic" strokeWidth={1.7} aria-hidden /> : <Sun className="ic" strokeWidth={1.7} aria-hidden />}
             </button>
             {sessao?.podeTrocar && (
-              <button type="button" className="lt-seta lt-trocar" onClick={aoTrocarPessoa} aria-label="Ver o Docs pelos olhos de outra pessoa" title="Trocar de pessoa">
+              <button type="button" className="lt-seta lt-trocar" onClick={aoTrocarPessoa} aria-label="Trocar pessoa da sessão" title="Trocar pessoa">
                 <Repeat2 className="ic" strokeWidth={1.7} aria-hidden />
               </button>
             )}
@@ -252,7 +266,7 @@ export function MenuLateral({ recolhido, aoRecolher, aoAbrirBusca, aoTrocarPesso
               </button>
               {sessao?.podeTrocar && (
                 <button type="button" className="lt-filho" onClick={aoTrocarPessoa}>
-                  <span className="nm">Trocar de pessoa</span>
+                  <span className="nm">Trocar pessoa</span>
                 </button>
               )}
             </div>

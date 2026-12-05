@@ -14,6 +14,7 @@ import { Projeto } from './telas/Projeto';
 import { Avisos } from './telas/Avisos';
 import { Validar } from './telas/Validar';
 import { EmBreve } from './telas/EmBreve';
+import { NovaPasta, Pasta, Pastas } from './telas/Midia';
 import { Vazio } from './ui/base';
 import type { Estado, Finalidade, Natureza } from './dominio/tipos';
 import { ORDEM_NATUREZAS } from './dominio/estados';
@@ -25,7 +26,7 @@ const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : un
 const lista = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : typeof v === 'string' ? [v] : undefined);
 const um = <T extends string>(v: unknown, validos: readonly T[]) => (validos.includes(v as T) ? (v as T) : undefined);
 
-export type BuscaAcervo = { natureza?: Natureza; q?: string; espaco?: string[]; estado?: Estado[]; dono?: string[]; classe?: string[]; sel?: string };
+export type BuscaAcervo = { natureza?: Natureza; q?: string; espaco?: string[]; estado?: Estado[]; dono?: string[]; subtipo?: string[]; sel?: string };
 export const ABAS_ITEM = ['documento', 'revisoes', 'ligacoes', 'ciencia', 'atividade'] as const;
 export type AbaItem = (typeof ABAS_ITEM)[number];
 export const ABAS_QUALIDADE = ['painel', 'rnc', 'capa', 'copias', 'revisoes'] as const;
@@ -34,7 +35,15 @@ export type AbaQualidade = (typeof ABAS_QUALIDADE)[number];
 const raiz = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Casca,
   notFoundComponent: () => (
-    <Vazio glyph="404" titulo="Esta página não existe" texto="O endereço pode ter mudado. O acervo continua no mesmo lugar." acao={<Link className="btn ghost" to="/acervo">Ir para o acervo</Link>} />
+    <Vazio
+      glyph="404"
+      titulo="Endereço inexistente."
+      acao={
+        <Link className="btn ghost" to="/acervo">
+          Acervo
+        </Link>
+      }
+    />
   ),
 });
 
@@ -49,7 +58,7 @@ export const rotaAcervo = createRoute({
     if (natureza) r.natureza = natureza;
     const q = texto(s.q);
     if (q) r.q = q;
-    for (const k of ['espaco', 'estado', 'dono', 'classe'] as const) {
+    for (const k of ['espaco', 'estado', 'dono', 'subtipo'] as const) {
       const l = lista(s[k]);
       if (l?.length) (r as Record<string, unknown>)[k] = l;
     }
@@ -130,10 +139,18 @@ export const rotaAvisos = createRoute({
   component: Avisos,
 });
 
-export const rotaValidar = createRoute({ getParentRoute: () => raiz, path: '/validar/$verificador', component: Validar });
+const buscaValidar = (s: Record<string, unknown>): { k?: string } => {
+  const k = texto(s.k);
+  return k ? { k } : {};
+};
+const validarVazio = createRoute({ getParentRoute: () => raiz, path: '/validar', validateSearch: buscaValidar, component: Validar });
+export const rotaValidar = createRoute({ getParentRoute: () => raiz, path: '/validar/$verificador', validateSearch: buscaValidar, component: Validar });
+const pastas = createRoute({ getParentRoute: () => raiz, path: '/midia', component: Pastas });
+const novaPasta = createRoute({ getParentRoute: () => raiz, path: '/midia/nova', component: NovaPasta });
+export const rotaPasta = createRoute({ getParentRoute: () => raiz, path: '/midia/$id', component: Pasta });
 export const rotaGestao = createRoute({ getParentRoute: () => raiz, path: '/gestao/$pagina', component: () => <EmBreve /> });
 
-const arvore = raiz.addChildren([inicio, rotaAcervo, rotaItem, rotaExportar, rotaPedidos, rotaNovoPedido, ordens, rotaOrdem, desvios, rotaQualidade, rotaProjeto, rotaAvisos, rotaValidar, rotaGestao]);
+const arvore = raiz.addChildren([inicio, rotaAcervo, rotaItem, rotaExportar, rotaPedidos, rotaNovoPedido, ordens, rotaOrdem, desvios, rotaQualidade, rotaProjeto, rotaAvisos, pastas, novaPasta, rotaPasta, validarVazio, rotaValidar, rotaGestao]);
 
 export function criarRouter(queryClient: QueryClient) {
   return createRouter({ routeTree: arvore, context: { queryClient }, defaultPreload: 'intent', scrollRestoration: true });

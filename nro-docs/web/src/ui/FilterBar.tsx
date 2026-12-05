@@ -29,7 +29,7 @@ export function FilterBar({ grupos, aoMudar, total }: { grupos: GrupoFiltro[]; a
             <span className="fb-tag" key={`${a.g.chave}:${a.v}`}>
               <span className="k">{a.g.rotulo}</span>
               {a.rotulo}
-              <button type="button" aria-label={`Tirar o filtro ${a.g.rotulo}: ${a.rotulo}`} onClick={() => aoMudar(a.g.chave, a.g.marcados.filter(x => x !== a.v))}>
+              <button type="button" aria-label={`Remover filtro ${a.g.rotulo}: ${a.rotulo}`} onClick={() => aoMudar(a.g.chave, a.g.marcados.filter(x => x !== a.v))}>
                 ×
               </button>
             </span>

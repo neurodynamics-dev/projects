@@ -1,5 +1,5 @@
 import type { DocsApi } from './DocsApi';
-import { SimuladaApi } from './simulada/SimuladaApi';
+import { comoHttp, SimuladaApi } from './simulada/SimuladaApi';
 import { CascadiaApi } from './cascadia/CascadiaApi';
 
 /* Qual motor a casca usa. Sem configuração, a demonstração com os
@@ -13,5 +13,5 @@ export function escolherApi(): DocsApi {
       designId: env.VITE_CASCADIA_DESIGN ?? '',
     });
   }
-  return new SimuladaApi();
+  return comoHttp(new SimuladaApi());
 }

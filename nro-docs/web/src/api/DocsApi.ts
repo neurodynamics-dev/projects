@@ -2,6 +2,7 @@ import type {
   Aviso,
   Capa,
   CopiaControlada,
+  DireitosImagem,
   Emissao,
   Espaco,
   Estado,
@@ -11,10 +12,12 @@ import type {
   Natureza,
   NaoConformidade,
   OrdemMudanca,
+  PastaEvento,
   PedidoMudanca,
   Pessoa,
   Projeto,
   RespostaImpacto,
+  Revisao,
 } from '../dominio/tipos';
 
 /* O contrato entre a casca NRO e o motor. Hoje há duas implementações:
@@ -46,6 +49,8 @@ export interface Mesa {
     | { tipo: 'triagem'; pedido: PedidoMudanca }
     | { tipo: 'aprovacao'; ordem: OrdemMudanca; funcao: string }
     | { tipo: 'liberacao'; ordem: OrdemMudanca }
+    | { tipo: 'checkout'; item: Item; ordem: string; proposta: Revisao }
+    | { tipo: 'submissao'; ordem: OrdemMudanca }
     | { tipo: 'revisao-periodica'; item: Item }
     | { tipo: 'recolher'; copias: CopiaControlada[]; item: Item }
   >;
@@ -74,6 +79,47 @@ export interface PedidoEmissao {
   finalidade: Finalidade;
   destino?: string;
   folhaDeControle: boolean;
+}
+
+/** O que a validação (auth.neurodynamics.dev) responde sobre um código verificador. */
+export interface Validacao {
+  verificador: string;
+  /** o código de controle informado confere; null quando não foi informado */
+  controle: boolean | null;
+  /** a situação hoje, em uma frase: "Released", "Superseded pela Rev. F em 03/12/2026" */
+  situacao: string;
+  /** a cópia ou o termo vale hoje */
+  vale: boolean;
+  copia?: { emissao: Emissao; recolhimento?: string };
+  termo?: {
+    codigo: string;
+    pasta: string;
+    evento: string;
+    data: string;
+    emitidoEm: string;
+    emitidoPor: string;
+    pessoas: number;
+    assinados: number;
+    situacao: DireitosImagem['situacao'];
+  };
+}
+
+export interface NovaPasta {
+  nome: string;
+  data: string;
+  local: string;
+  espaco: string;
+  /** há pessoas identificáveis nas imagens */
+  pessoas: boolean;
+  /** a declaração de direitos de imagem, confirmada por quem abre a pasta */
+  declaracao: boolean;
+}
+
+export interface ArquivoEnviado {
+  original: string;
+  tipo: 'foto' | 'video';
+  bytes: number;
+  miniatura?: string;
 }
 
 export interface PainelQualidade {
@@ -114,10 +160,28 @@ export interface DocsApi {
   devolverOrdem(codigo: string, motivo: string): Promise<OrdemMudanca>;
   liberarOrdem(codigo: string, senha: string): Promise<OrdemMudanca>;
 
+  /** Check-out da cópia de trabalho do item no branch da CO: edição exclusiva. */
+  checkout(item: string, ordem: string): Promise<void>;
+  /** Check-in: grava uma iteração nova e libera a cópia de trabalho. */
+  checkin(item: string, ordem: string, c: { nota: string; arquivo?: string }): Promise<void>;
+  /** Undo check-out: descarta a edição. A Qualidade pode desfazer o de outra pessoa. */
+  desfazerCheckout(item: string, ordem: string): Promise<void>;
+  /** Submete a CO: Draft para In Review (ou In Approval, no workflow Editorial), com lock do branch. */
+  submeterOrdem(codigo: string): Promise<OrdemMudanca>;
+  /** Lock e unlock manuais do branch da CO, pela Qualidade. */
+  lockOrdem(codigo: string, nota: string): Promise<OrdemMudanca>;
+  unlockOrdem(codigo: string): Promise<OrdemMudanca>;
+
   /** Emite a cópia: registra a emissão e devolve o PDF já carimbado.
       Quem carimba é o servidor; o arquivo nunca desce sem carimbo. */
   emitir(p: PedidoEmissao): Promise<{ emissao: Emissao; pdf: Uint8Array }>;
-  validar(verificador: string): Promise<{ emissao: Emissao; estadoHoje: string } | null>;
+  /** A prévia da emissão, para a tela: o mesmo carimbo, com os códigos
+      em XXXX-XXXX-XXXX e XXXXXXXX. Não registra emissão. */
+  previaEmissao(p: PedidoEmissao): Promise<Uint8Array>;
+  /** O arquivo da revisão para o visualizador da tela (o original do
+      cofre). Não é emissão: não sai como download. */
+  visualizar(item: string, revisao?: string): Promise<Uint8Array>;
+  validar(verificador: string, controle?: string): Promise<Validacao | null>;
 
   qualidade(): Promise<PainelQualidade>;
   recolherCopia(item: string, revisao: string, numero: number): Promise<void>;
@@ -125,11 +189,23 @@ export interface DocsApi {
   avisos(): Promise<Aviso[]>;
   tomarCiencia(avisoId: string): Promise<Aviso>;
 
+  pastas(): Promise<PastaEvento[]>;
+  pasta(id: string): Promise<PastaEvento>;
+  criarPasta(p: NovaPasta): Promise<PastaEvento>;
+  /** Renomeia no padrão do evento e envia à pasta do OneDrive. */
+  enviarArquivos(pasta: string, arquivos: ArquivoEnviado[]): Promise<PastaEvento>;
+  etiquetar(pasta: string, arquivos: string[], m: { incluir?: string[]; remover?: string[] }): Promise<PastaEvento>;
+  /** Emite o termo de autorização de uso de imagem do evento (registro NRO-MKT-006-N). */
+  emitirTermo(pasta: string, t: { participantes: string[]; vias: number }): Promise<{ pasta: PastaEvento; pdf: Uint8Array }>;
+  /** O PDF do termo já emitido, com os mesmos códigos. */
+  pdfDoTermo(pasta: string): Promise<Uint8Array>;
+  registrarAssinados(pasta: string, n: number): Promise<PastaEvento>;
+
   /** só na demonstração: volta os dados ao começo da história */
   restaurar?(): Promise<void>;
 }
 
-/** Erro que a tela pode mostrar como está: diz o que houve e como resolver. */
+/** Erro que a tela mostra como está: o que houve e a condição para seguir. */
 export class ErroDocs extends Error {
   constructor(
     message: string,

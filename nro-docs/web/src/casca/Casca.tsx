@@ -1,4 +1,4 @@
-import { Link, Outlet, useNavigate } from '@tanstack/react-router';
+import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { MenuLateral } from './MenuLateral';
@@ -6,6 +6,7 @@ import { BuscaRapida } from './BuscaRapida';
 import { TrocarPessoa } from './TrocarPessoa';
 import { useSessao } from '../api/consultas';
 import { useApi } from '../api/contexto';
+import { esconderDica } from '../ui/dica';
 
 /* A casca do app: menu lateral, barra de topo do celular, a página e
    os diálogos globais (busca e troca de pessoa na demonstração). */
@@ -28,6 +29,10 @@ export function Casca() {
   const api = useApi();
   const { data: sessao } = useSessao();
   const navegar = useNavigate();
+  const caminho = useRouterState({ select: s => s.location.pathname });
+
+  // o balão de uma dica não sobrevive à troca de tela
+  useEffect(() => esconderDica(), [caminho]);
 
   useEffect(() => {
     document.body.classList.toggle('lt-recolhida', recolhido);
@@ -93,9 +98,9 @@ export function Casca() {
         <div className="pagina">
           {sessao && api.nome === 'Demonstração' && (
             <p className="faixa-demo">
-              Demonstração com dados fictícios. Você está como <b>{sessao.pessoa.nome}</b>, {sessao.pessoa.papel.charAt(0).toLowerCase() + sessao.pessoa.papel.slice(1)}.{' '}
+              Demonstração, dados fictícios. Sessão: <b>{sessao.pessoa.nome}</b> ({sessao.pessoa.papel}).{' '}
               <button type="button" onClick={() => setTroca(true)}>
-                Trocar de pessoa
+                Trocar pessoa
               </button>
             </p>
           )}

@@ -1,80 +1,118 @@
-import type { Capa, Consentimento, Estado, EstadoOrdem, NaoConformidade, Natureza, PedidoMudanca, Rito, Tom } from './tipos';
+import type { Capa, Classe, Consentimento, Estado, EstadoOrdem, NaoConformidade, Natureza, PedidoMudanca, Rito, Tom } from './tipos';
 
 /* Cada estado tem um nome e um tom do conjunto funcional. O tom nunca
-   aparece sozinho: a pill sempre traz o nome escrito. */
+   aparece sozinho: a pill sempre traz o nome escrito. Os estados do
+   ciclo de vida usam os termos técnicos do PLM, em inglês, como o
+   Cascadia e o mercado os escrevem; a definição de cada um mora no
+   ícone de informação. */
 export const ESTADOS: Record<Estado, { rotulo: string; tom: Tom }> = {
-  rascunho: { rotulo: 'Rascunho', tom: 'idle' },
-  'em-revisao': { rotulo: 'Em revisão', tom: 'signal' },
-  vigente: { rotulo: 'Vigente', tom: 'nominal' },
-  substituido: { rotulo: 'Substituído', tom: 'caution' },
-  obsoleto: { rotulo: 'Obsoleto', tom: 'critical' },
-  'em-preenchimento': { rotulo: 'Em preenchimento', tom: 'idle' },
-  'em-verificacao': { rotulo: 'Em verificação', tom: 'signal' },
-  aprovado: { rotulo: 'Aprovado', tom: 'nominal' },
-  anulado: { rotulo: 'Anulado', tom: 'critical' },
-  ativo: { rotulo: 'Ativo', tom: 'nominal' },
-  arquivado: { rotulo: 'Arquivado', tom: 'idle' },
-  ativa: { rotulo: 'Ativa', tom: 'nominal' },
-  arquivada: { rotulo: 'Arquivada', tom: 'idle' },
-  'em-uso': { rotulo: 'Em uso', tom: 'nominal' },
-  substituida: { rotulo: 'Substituída', tom: 'caution' },
-  retirada: { rotulo: 'Retirada', tom: 'critical' },
+  rascunho: { rotulo: 'Draft', tom: 'idle' },
+  'em-revisao': { rotulo: 'In Review', tom: 'signal' },
+  vigente: { rotulo: 'Released', tom: 'nominal' },
+  substituido: { rotulo: 'Superseded', tom: 'caution' },
+  obsoleto: { rotulo: 'Obsolete', tom: 'critical' },
+  'em-preenchimento': { rotulo: 'In Work', tom: 'idle' },
+  'em-verificacao': { rotulo: 'In Review', tom: 'signal' },
+  aprovado: { rotulo: 'Approved', tom: 'nominal' },
+  anulado: { rotulo: 'Void', tom: 'critical' },
+  ativo: { rotulo: 'Active', tom: 'nominal' },
+  arquivado: { rotulo: 'Archived', tom: 'idle' },
+  ativa: { rotulo: 'Active', tom: 'nominal' },
+  arquivada: { rotulo: 'Archived', tom: 'idle' },
+  'em-uso': { rotulo: 'In Use', tom: 'nominal' },
+  substituida: { rotulo: 'Superseded', tom: 'caution' },
+  retirada: { rotulo: 'Withdrawn', tom: 'critical' },
 };
 
-export const NATUREZAS: Record<Natureza, { rotulo: string; plural: string; curto: string; explica: string }> = {
+/** Definição de cada estado: o que é, antes do que fazer. */
+export const DEFINE_ESTADO: Record<Estado, string> = {
+  rascunho: 'Draft: documento em elaboração, sem revisão liberada. Sem validade para execução.',
+  'em-revisao': 'In Review: primeira revisão em aprovação numa Change Order. Sem validade para execução.',
+  vigente: 'Released: revisão aprovada e liberada por Change Order. É a revisão em vigor.',
+  substituido: 'Superseded: revisão que esteve em vigor e foi substituída por uma revisão mais nova. Mantida para consulta.',
+  obsoleto: 'Obsolete: documento retirado de uso, sem substituto. Mantido no acervo para consulta.',
+  'em-preenchimento': 'In Work: registro em preenchimento.',
+  'em-verificacao': 'In Review: registro preenchido, em verificação antes da aprovação.',
+  aprovado: 'Approved: registro aprovado. Imutável; correção somente por outro registro ligado.',
+  anulado: 'Void: registro anulado por erro de preenchimento. Mantido para a trilha; sem valor de prova.',
+  ativo: 'Active: documento não controlado em uso, com versões automáticas.',
+  arquivado: 'Archived: fora de uso. Permanece na busca.',
+  ativa: 'Active: mídia em uso, dentro dos limites da autorização de uso de imagem.',
+  arquivada: 'Archived: fora de uso. Permanece na busca.',
+  'em-uso': 'In Use: edição do documento externo adotada pela NeuroDynamics.',
+  substituida: 'Superseded: existe edição mais nova em uso.',
+  retirada: 'Withdrawn: documento externo fora de uso, sem edição substituta.',
+};
+
+export const NATUREZAS: Record<Natureza, { rotulo: string; plural: string; curto: string; define: string }> = {
   controlado: {
     rotulo: 'Documento controlado',
     plural: 'Documentos controlados',
     curto: 'Controlado',
-    explica: 'Diz como se faz. Muda só por ordem de mudança, e cada liberação gasta uma letra.',
+    define: 'Documento controlado: define como se executa uma atividade. Alteração somente por Change Order; cada release consome uma letra de revisão.',
   },
   registro: {
     rotulo: 'Registro',
     plural: 'Registros',
     curto: 'Registro',
-    explica: 'Prova de que algo aconteceu. Aprovado, não muda mais: corrige-se com outro registro ligado.',
+    define: 'Registro: evidência de uma atividade executada. Imutável depois de aprovado; correção por outro registro ligado.',
   },
   'nao-controlado': {
     rotulo: 'Documento não controlado',
     plural: 'Não controlados',
     curto: 'Não controlado',
-    explica: 'Material de trabalho e de consulta. Muda livremente, com versões automáticas.',
+    define: 'Documento não controlado: material de trabalho e de consulta. Alteração livre, com versões automáticas.',
   },
   midia: {
     rotulo: 'Mídia',
     plural: 'Mídia',
     curto: 'Mídia',
-    explica: 'Foto, vídeo ou modelo 3D. Não se edita: substitui-se. Com pessoas, só com termo válido.',
+    define: 'Mídia: foto, vídeo ou modelo 3D. Substituição em vez de edição. Com pessoas identificáveis, uso condicionado à autorização de uso de imagem.',
   },
   externo: {
     rotulo: 'Documento externo',
     plural: 'Externos',
     curto: 'Externo',
-    explica: 'Feito fora e usado aqui, como normas e manuais. O Docs acompanha qual edição vale.',
+    define: 'Documento externo: norma, regulamento ou manual de terceiros adotado pela NeuroDynamics. Controle da edição em uso.',
   },
 };
 
 export const ORDEM_NATUREZAS: Natureza[] = ['controlado', 'registro', 'nao-controlado', 'midia', 'externo'];
 
+/* A classe de acesso, como o SOMA (Arquivos) a escreve. */
+export const CLASSES: Record<Classe, { rotulo: string; define: string }> = {
+  publico: { rotulo: 'Público', define: 'Público: leitura por toda a equipe.' },
+  controlado: { rotulo: 'Controlado', define: 'Controlado: leitura pelo grupo do emissor, pela equipe do projeto, pelo grupo revisor e pelos grupos de leitura.' },
+  confidencial: { rotulo: 'Confidencial', define: 'Confidencial: leitura somente pelos grupos de leitura e pelo grupo revisor. Cópias com o nome de quem baixou em marca d’água.' },
+};
+
 export const ESTADOS_ORDEM: Record<EstadoOrdem, { rotulo: string; tom: Tom }> = {
-  'em-preparacao': { rotulo: 'Em preparação', tom: 'idle' },
-  'em-revisao': { rotulo: 'Em revisão', tom: 'signal' },
-  'em-aprovacao': { rotulo: 'Em aprovação', tom: 'signal' },
-  liberada: { rotulo: 'Liberada', tom: 'nominal' },
-  cancelada: { rotulo: 'Cancelada', tom: 'critical' },
+  'em-preparacao': { rotulo: 'Draft', tom: 'idle' },
+  'em-revisao': { rotulo: 'In Review', tom: 'signal' },
+  'em-aprovacao': { rotulo: 'In Approval', tom: 'signal' },
+  liberada: { rotulo: 'Released', tom: 'nominal' },
+  cancelada: { rotulo: 'Cancelled', tom: 'critical' },
+};
+
+export const DEFINE_ESTADO_ORDEM: Record<EstadoOrdem, string> = {
+  'em-preparacao': 'Draft: Change Order em preparação. Check-out liberado para os itens afetados.',
+  'em-revisao': 'In Review: proposta em revisão técnica. Itens afetados em lock.',
+  'em-aprovacao': 'In Approval: proposta em aprovação. Itens afetados em lock.',
+  liberada: 'Released: revisões novas em vigor; revisões anteriores em Superseded.',
+  cancelada: 'Cancelled: Change Order encerrada sem release.',
 };
 
 export const RITOS_ROTULO: Record<Rito, string> = {
   editorial: 'Editorial',
-  padrao: 'Padrão',
-  critico: 'Crítico',
+  padrao: 'Standard',
+  critico: 'Critical',
 };
 
 export const CONSENTIMENTO: Record<Consentimento, { rotulo: string; tom: Tom; pode: boolean }> = {
   'sem-pessoas': { rotulo: 'Sem pessoas', tom: 'idle', pode: true },
-  valido: { rotulo: 'Termo válido', tom: 'nominal', pode: true },
-  vence: { rotulo: 'Termo vence logo', tom: 'caution', pode: true },
-  'sem-termo': { rotulo: 'Sem termo', tom: 'critical', pode: false },
+  valido: { rotulo: 'Autorização válida', tom: 'nominal', pode: true },
+  vence: { rotulo: 'Autorização a vencer', tom: 'caution', pode: true },
+  'sem-termo': { rotulo: 'Sem autorização', tom: 'critical', pode: false },
 };
 
 export function estadoDe(e: Estado) {
@@ -90,42 +128,42 @@ export const ESTADOS_POR_NATUREZA: Record<Natureza, Estado[]> = {
   externo: ['em-uso', 'substituida', 'retirada'],
 };
 
-/** O que cada estado quer dizer, em uma frase, para quem chega ao Docs. */
-export const EXPLICA_ESTADO: Record<Estado, string> = {
-  rascunho: 'Ainda não vale. Está sendo escrito e ninguém deve usar.',
-  'em-revisao': 'A primeira revisão está em aprovação. Ainda não vale.',
-  vigente: 'É a revisão que vale. Use esta.',
-  substituido: 'Já valeu. Uma revisão mais nova tomou o lugar.',
-  obsoleto: 'Fora de uso, sem substituto. Fica no acervo para consulta.',
-  'em-preenchimento': 'O registro está sendo preenchido.',
-  'em-verificacao': 'Preenchido. Alguém confere antes de aprovar.',
-  aprovado: 'Prova guardada. Não muda mais.',
-  anulado: 'Preenchido com erro e anulado. A correção é outro registro.',
-  ativo: 'Em uso. Muda à vontade, com versões automáticas.',
-  arquivado: 'Guardado, sem uso. Continua aparecendo na busca.',
-  ativa: 'Pode ser usada, dentro do que o termo permite.',
-  arquivada: 'Guardada, sem uso. Continua aparecendo na busca.',
-  'em-uso': 'É a edição que vale para nós.',
-  substituida: 'Uma edição mais nova está em uso.',
-  retirada: 'Deixou de valer, sem edição nova.',
+export const ESTADOS_PEDIDO: Record<PedidoMudanca['estado'], { rotulo: string; tom: Tom }> = {
+  'em-triagem': { rotulo: 'Triage', tom: 'signal' },
+  aceito: { rotulo: 'Accepted', tom: 'nominal' },
+  recusado: { rotulo: 'Rejected', tom: 'critical' },
+  juntado: { rotulo: 'Merged', tom: 'idle' },
 };
 
-export const ESTADOS_PEDIDO: Record<PedidoMudanca['estado'], { rotulo: string; tom: Tom }> = {
-  'em-triagem': { rotulo: 'Em triagem', tom: 'signal' },
-  aceito: { rotulo: 'Aceito', tom: 'nominal' },
-  recusado: { rotulo: 'Recusado', tom: 'critical' },
-  juntado: { rotulo: 'Juntado', tom: 'idle' },
+export const DEFINE_ESTADO_PEDIDO: Record<PedidoMudanca['estado'], string> = {
+  'em-triagem': 'Triage: avaliação do Change Request pela Qualidade e pelo Owner do item, com confirmação do workflow.',
+  aceito: 'Accepted: Change Request aprovado na triagem; origem de uma Change Order.',
+  recusado: 'Rejected: Change Request recusado na triagem, com motivo registrado.',
+  juntado: 'Merged: Change Request incorporado a uma Change Order aberta sobre o mesmo item.',
 };
 
 export const ESTADOS_RNC: Record<NaoConformidade['estado'], { rotulo: string; tom: Tom }> = {
-  aberta: { rotulo: 'Aberta', tom: 'caution' },
-  'em-analise': { rotulo: 'Em análise', tom: 'signal' },
-  'em-acao': { rotulo: 'Em ação', tom: 'signal' },
-  fechada: { rotulo: 'Fechada', tom: 'nominal' },
+  aberta: { rotulo: 'Open', tom: 'caution' },
+  'em-analise': { rotulo: 'Investigation', tom: 'signal' },
+  'em-acao': { rotulo: 'Action', tom: 'signal' },
+  fechada: { rotulo: 'Closed', tom: 'nominal' },
+};
+
+export const DEFINE_ESTADO_RNC: Record<NaoConformidade['estado'], string> = {
+  aberta: 'Open: não conformidade registrada, sem análise de causa.',
+  'em-analise': 'Investigation: análise de causa em andamento.',
+  'em-acao': 'Action: contenção ou ação corretiva em execução.',
+  fechada: 'Closed: tratamento concluído e verificado.',
 };
 
 export const ESTADOS_CAPA: Record<Capa['estado'], { rotulo: string; tom: Tom }> = {
-  'em-acao': { rotulo: 'Em ação', tom: 'signal' },
-  verificar: { rotulo: 'Verificar eficácia', tom: 'caution' },
-  eficaz: { rotulo: 'Eficaz', tom: 'nominal' },
+  'em-acao': { rotulo: 'In Progress', tom: 'signal' },
+  verificar: { rotulo: 'Effectiveness Check', tom: 'caution' },
+  eficaz: { rotulo: 'Effective', tom: 'nominal' },
+};
+
+export const DEFINE_ESTADO_CAPA: Record<Capa['estado'], string> = {
+  'em-acao': 'In Progress: ação corretiva em execução.',
+  verificar: 'Effectiveness Check: ação concluída; verificação de eficácia pendente.',
+  eficaz: 'Effective: eficácia verificada; CAPA encerrada.',
 };
