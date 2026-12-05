@@ -1,9 +1,10 @@
 # NRO Docs
 
-> Rascunho 1, dezembro de 2026. A base do conceito e os primeiros desenhos do
-> **Docs**, o lugar único da informação digital da NeuroDynamics: documentos
-> oficiais, documentos não controlados, registros, fotos e referências
-> externas, com mudança controlada, qualidade e cópias carimbadas.
+> Rascunho 1, dezembro de 2026. A base do conceito, os primeiros desenhos e
+> as primeiras telas funcionando do **Docs**, o lugar único da informação
+> digital da NeuroDynamics: documentos oficiais, documentos não controlados,
+> registros, fotos e referências externas, com mudança controlada, qualidade
+> e cópias carimbadas.
 
 ## O que tem aqui
 
@@ -12,6 +13,7 @@
 | [CONCEITO.md](CONCEITO.md) | O que é o Docs: as cinco naturezas, código e estado, ciclos de vida, mudanças, exportação e carimbo, qualidade, papéis, níveis de maturidade e as decisões em aberto | 20 min; "Em dois minutos" basta para começar |
 | [ARQUITETURA.md](ARQUITETURA.md) | Como usar o [Cascadia PLM](https://github.com/Cascadia-PLM/Cascadia-App) como estrutura: três opções, a recomendada, riscos e próximos passos | 10 min |
 | [GLOSSARIO.md](GLOSSARIO.md) | As palavras novas que aparecem na tela, uma linha cada | Para consultar |
+| [web/](web/README.md) | As telas funcionando no navegador, com a história fictícia: rode e use | 10 min de roteiro |
 
 ## O canvas: fluxos e primeiras telas
 
@@ -35,14 +37,31 @@ corretiva (CAPA-0005) pediu uma mudança (PM-0117), que corre na ordem
 OM-0042 sobre a USRS, a matriz de riscos e o plano de validação. As pessoas
 das telas são inventadas.
 
+## As telas funcionando
+
+A pasta [web](web/README.md) tem a interface do Docs em React, com o
+sistema de design de produção da marca. Ela roda sobre uma API simulada no
+navegador, com a mesma história do canvas, e já tem o adaptador do
+Cascadia, ainda parcial.
+
+```bash
+cd web && npm install && npm run dev
+```
+
+Abre em <http://localhost:5180>. Dá para pedir uma mudança, aprovar e
+liberar a OM-0042 trocando de pessoa, baixar uma cópia carimbada em PDF e
+conferir a cópia pelo verificador. O roteiro de dez minutos está no
+[README da web](web/README.md#um-roteiro-de-dez-minutos).
+
 ## Como ler
 
 1. CONCEITO, "Em dois minutos".
 2. Canvas, página Fluxos: "Fluxo da mudança" e "Linha vigente e ramos".
 3. Canvas, página Telas, nesta ordem: Início, Documento, Novo pedido, Ordem,
    Baixar cópia carimbada.
-4. ARQUITETURA, para a decisão técnica.
-5. CONCEITO, seção 15, para o que a equipe precisa decidir.
+4. As telas funcionando, pelo roteiro de dez minutos.
+5. ARQUITETURA, para a decisão técnica.
+6. CONCEITO, seção 15, para o que a equipe precisa decidir.
 
 ## O que a equipe decide
 
