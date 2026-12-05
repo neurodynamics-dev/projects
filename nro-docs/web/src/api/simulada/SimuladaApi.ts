@@ -127,7 +127,7 @@ function trilhaSimples(it: Item): Revisao[] {
         estado,
         ordem: `CO-${String(((semente + i * 7) % 30) + 1).padStart(4, '0')}`,
         data: somarDias(fim, -(letras.length - 1 - i) * 118),
-        resumo: i === 0 ? 'Primeira liberação.' : 'Revisão do conteúdo.',
+        resumo: i === 0 ? 'Emissão inicial.' : 'Revisão do conteúdo.',
       };
     })
     .reverse();

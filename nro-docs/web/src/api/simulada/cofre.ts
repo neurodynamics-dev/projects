@@ -53,7 +53,8 @@ export async function gerarPdfDoCofre(det: ItemDetalhe, letra: string, pessoas: 
           reqs.map(l => [l.id!, textoNa(l, letra)]),
         );
     }
-    historico(w, det.revisoes, letra, conteudo.secoes.length + 1);
+    const ultima = Number(/^(\d+)\./.exec(conteudo.secoes.at(-1)?.titulo ?? '')?.[1] ?? conteudo.secoes.length);
+    historico(w, det.revisoes, letra, ultima + 1);
   } else if (controlado) {
     w.titulo('1. Objetivo');
     w.paragrafo(`${item.resumo ?? item.titulo}`, { cru: true });

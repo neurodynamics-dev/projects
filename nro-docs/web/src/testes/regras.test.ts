@@ -53,7 +53,7 @@ describe('carimbo por natureza', () => {
     const item = { codigo: 'NRO-PUB-004', titulo: 'Guia do Docs', natureza: 'controlado' as const, classe: 'controlado' as const, estado: 'rascunho' as const };
     const c = montarCarimbo({ ...pedido, item, revisao: null });
     expect(c.diagonal).toBe('DRAFT');
-    expect(c.situacao).toBe('Rascunho sem revisão liberada: sem validade para execução.');
+    expect(c.situacao).toBe('Rascunho sem release: sem validade para execução.');
     expect(montarCarimbo({ ...pedido, finalidade: 'controlada', item, revisao: null }).bloqueio).toBe('Cópia controlada somente da revisão em vigor (Released).');
   });
 

@@ -31,7 +31,7 @@ export function departamentoDe(codigo: string): string {
   return c ? EMISSORES[c.emissor]! : 'NeuroDynamics PD&I';
 }
 
-/** A próxima letra de revisão: A, B ... Z, AA, AB ... A letra só é gasta na liberação. */
+/** A próxima letra de revisão: A, B ... Z, AA, AB ... A letra só é gasta no release. */
 export function proximaLetra(atual?: string | null): string {
   if (!atual) return 'A';
   if (!/^[A-Z]+$/.test(atual)) throw new Error(`Letra de revisão inválida: ${atual}`);
@@ -50,7 +50,7 @@ export function proximaLetra(atual?: string | null): string {
 
 /** Como a revisão aparece ao lado do código. A proposta nunca aparece como letra vigente. */
 export function rotuloRevisao(item: Pick<Item, 'natureza' | 'revisao' | 'revisaoProposta' | 'emOrdem'>): string {
-  if (item.natureza === 'controlado') return item.revisao ? `Rev. ${item.revisao}` : 'Sem revisão liberada';
+  if (item.natureza === 'controlado') return item.revisao ? `Rev. ${item.revisao}` : 'Sem release';
   if (item.natureza === 'nao-controlado') return item.revisao ?? 'v1';
   if (item.natureza === 'externo') return item.revisao ? `Ed. ${item.revisao}` : '';
   return '';

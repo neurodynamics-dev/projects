@@ -84,7 +84,7 @@ export function montarCarimbo(p: PedidoCarimbo): Carimbo {
   const L = revisao?.letra;
   if (controlado && !revisao) {
     diagonal = 'DRAFT';
-    situacao = 'Rascunho sem revisão liberada: sem validade para execução.';
+    situacao = 'Rascunho sem release: sem validade para execução.';
   } else if (controlado && revisao) {
     switch (revisao.estado) {
       case 'vigente':

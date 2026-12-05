@@ -26,9 +26,9 @@ export const ESTADOS: Record<Estado, { rotulo: string; tom: Tom }> = {
 
 /** Definição de cada estado: o que é, antes do que fazer. */
 export const DEFINE_ESTADO: Record<Estado, string> = {
-  rascunho: 'Draft: documento em elaboração, sem revisão liberada. Sem validade para execução.',
+  rascunho: 'Draft: documento em elaboração, sem release. Sem validade para execução.',
   'em-revisao': 'In Review: primeira revisão em aprovação numa Change Order. Sem validade para execução.',
-  vigente: 'Released: revisão aprovada e liberada por Change Order. É a revisão em vigor.',
+  vigente: 'Released: revisão aprovada, com release por Change Order. Revisão em vigor.',
   substituido: 'Superseded: revisão que esteve em vigor e foi substituída por uma revisão mais nova. Mantida para consulta.',
   obsoleto: 'Obsolete: documento retirado de uso, sem substituto. Mantido no acervo para consulta.',
   'em-preenchimento': 'In Work: registro em preenchimento.',
@@ -95,7 +95,7 @@ export const ESTADOS_ORDEM: Record<EstadoOrdem, { rotulo: string; tom: Tom }> = 
 };
 
 export const DEFINE_ESTADO_ORDEM: Record<EstadoOrdem, string> = {
-  'em-preparacao': 'Draft: Change Order em preparação. Check-out liberado para os itens afetados.',
+  'em-preparacao': 'Draft: Change Order em preparação. Check-out disponível para os itens afetados.',
   'em-revisao': 'In Review: proposta em revisão técnica. Itens afetados em lock.',
   'em-aprovacao': 'In Approval: proposta em aprovação. Itens afetados em lock.',
   liberada: 'Released: revisões novas em vigor; revisões anteriores em Superseded.',

@@ -164,7 +164,7 @@ export const REVISOES: Record<string, Revisao[]> = {
     },
     { letra: 'C', estado: 'vigente', ordem: 'CO-0031', data: '2026-11-12', resumo: 'UR-016: aviso sonoro e luminoso antes do disparo.' },
     { letra: 'B', estado: 'substituido', ordem: 'CO-0022', data: '2026-09-02', resumo: 'UR-014: interrupção com um único gesto.' },
-    { letra: 'A', estado: 'substituido', ordem: 'CO-0011', data: '2026-06-15', resumo: 'Primeira liberação.' },
+    { letra: 'A', estado: 'substituido', ordem: 'CO-0011', data: '2026-06-15', resumo: 'Emissão inicial.' },
   ],
   'NRO-PRO-006-2': [
     {
@@ -180,7 +180,7 @@ export const REVISOES: Record<string, Revisao[]> = {
       iteracoes: [{ n: 1, pessoa: 'carla', em: '2026-12-01T11:00', nota: 'Cópia de trabalho criada a partir da Rev. B.' }],
     },
     { letra: 'B', estado: 'vigente', ordem: 'CO-0034', data: '2026-10-30', resumo: 'Riscos do protótipo B.' },
-    { letra: 'A', estado: 'substituido', ordem: 'CO-0011', data: '2026-06-15', resumo: 'Primeira liberação.' },
+    { letra: 'A', estado: 'substituido', ordem: 'CO-0011', data: '2026-06-15', resumo: 'Emissão inicial.' },
   ],
   'NRO-PRO-005-2': [
     {
@@ -190,7 +190,7 @@ export const REVISOES: Record<string, Revisao[]> = {
         { n: 2, pessoa: 'bruno', em: '2026-11-27T18:20', nota: 'Caso de teste CT-022: confirmação em duas janelas.', arquivo: 'NRO-PRO-005-2 PLANO DE VALIDAÇÃO DO NEBULA REV. B.docx' },
       ],
     },
-    { letra: 'A', estado: 'vigente', ordem: 'CO-0034', data: '2026-10-30', resumo: 'Primeira liberação.' },
+    { letra: 'A', estado: 'vigente', ordem: 'CO-0034', data: '2026-10-30', resumo: 'Emissão inicial.' },
   ],
   'NRO-PRO-015': [
     { letra: 'F', estado: 'vigente', ordem: 'CO-0040', data: '2026-12-03', resumo: 'Calibração antes de cada sessão (5.2); disparo inesperado (7.1).' },
@@ -198,7 +198,7 @@ export const REVISOES: Record<string, Revisao[]> = {
     { letra: 'D', estado: 'substituido', ordem: 'CO-0019', data: '2026-05-04', resumo: 'Novo modelo de eletrodo.' },
     { letra: 'C', estado: 'substituido', ordem: 'CO-0012', data: '2026-02-20', resumo: 'Limpeza entre sessões.' },
     { letra: 'B', estado: 'substituido', ordem: 'CO-0007', data: '2025-11-03', resumo: 'Ajustes após o primeiro mês de uso.' },
-    { letra: 'A', estado: 'substituido', ordem: 'CO-0003', data: '2025-09-15', resumo: 'Primeira liberação.' },
+    { letra: 'A', estado: 'substituido', ordem: 'CO-0003', data: '2025-09-15', resumo: 'Emissão inicial.' },
   ],
   'NRO-CLI-003-1': [
     {
@@ -209,7 +209,7 @@ export const REVISOES: Record<string, Revisao[]> = {
       ],
     },
     { letra: 'B', estado: 'vigente', ordem: 'CO-0015', data: '2025-11-30', resumo: 'Contato do comitê de ética atualizado.' },
-    { letra: 'A', estado: 'substituido', ordem: 'CO-0004', data: '2025-09-20', resumo: 'Primeira liberação.' },
+    { letra: 'A', estado: 'substituido', ordem: 'CO-0004', data: '2025-09-20', resumo: 'Emissão inicial.' },
   ],
   'NRO-DIR-005': [
     {
@@ -220,7 +220,7 @@ export const REVISOES: Record<string, Revisao[]> = {
       ],
     },
     { letra: 'B', estado: 'vigente', ordem: 'CO-0013', data: '2026-03-10', resumo: 'Indicadores da qualidade revistos.' },
-    { letra: 'A', estado: 'substituido', ordem: 'CO-0001', data: '2025-07-01', resumo: 'Primeira liberação.' },
+    { letra: 'A', estado: 'substituido', ordem: 'CO-0001', data: '2025-07-01', resumo: 'Emissão inicial.' },
   ],
   'NRO-PRO-016': [
     {
@@ -230,7 +230,7 @@ export const REVISOES: Record<string, Revisao[]> = {
     },
     { letra: 'C', estado: 'vigente', ordem: 'CO-0014', data: '2025-12-20', resumo: 'Tolerância de ganho revista.' },
     { letra: 'B', estado: 'substituido', ordem: 'CO-0006', data: '2025-10-10', resumo: 'Registro da calibração no formulário NRO-CLI-002.' },
-    { letra: 'A', estado: 'substituido', ordem: 'CO-0002', data: '2025-08-04', resumo: 'Primeira liberação.' },
+    { letra: 'A', estado: 'substituido', ordem: 'CO-0002', data: '2025-08-04', resumo: 'Emissão inicial.' },
   ],
   'NRO-PRO-021-2': [
     {
@@ -238,7 +238,7 @@ export const REVISOES: Record<string, Revisao[]> = {
       iteracoes: [{ n: 1, pessoa: 'diego', em: '2026-12-02T09:00', nota: 'Cópia de trabalho criada a partir da Rev. B.' }],
     },
     { letra: 'B', estado: 'vigente', ordem: 'CO-0036', data: '2026-10-07', resumo: 'Verificação do aterramento da bancada.' },
-    { letra: 'A', estado: 'substituido', ordem: 'CO-0026', data: '2026-07-28', resumo: 'Primeira liberação.' },
+    { letra: 'A', estado: 'substituido', ordem: 'CO-0026', data: '2026-07-28', resumo: 'Emissão inicial.' },
   ],
 };
 
@@ -553,7 +553,7 @@ export const RNCS: NaoConformidade[] = [
 
 export const CAPAS: Capa[] = [
   { codigo: 'CAPA-0005', titulo: 'Confirmação em duas janelas antes do disparo', estado: 'em-acao', origem: 'NCR-0012', prazo: '2026-12-18', responsavel: 'carla' },
-  { codigo: 'CAPA-0004', titulo: 'Recolher cópias controladas na liberação', estado: 'eficaz', origem: 'NCR-0011', prazo: '2026-10-30', responsavel: 'ana' },
+  { codigo: 'CAPA-0004', titulo: 'Recolher cópias controladas no release', estado: 'eficaz', origem: 'NCR-0011', prazo: '2026-10-30', responsavel: 'ana' },
   { codigo: 'CAPA-0003', titulo: 'Treinamento de calibração para quem chega', estado: 'verificar', origem: 'NCR-0009', prazo: '2026-12-10', responsavel: 'diego' },
 ];
 
