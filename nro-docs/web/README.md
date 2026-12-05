@@ -29,7 +29,14 @@ Abre em <http://localhost:5180>. Outros comandos:
 | `npm run ds` | Copia de novo o sistema de design de produção do repositório `brand` para `public/ds` (precisa do `brand` ao lado deste repositório) |
 
 `public/ds` é gerado: não edite à mão. O que é só do Docs fica em
-`src/estilos/app.css`, montado com os tokens do sistema.
+`src/estilos/app.css`, montado com os tokens do sistema. Duas correções do
+sistema de design moram ali até chegarem ao repositório `brand`:
+
+- no celular, `body.lt-recolhida` devolvia a largura do trilho do menu e
+  empurrava a página;
+- as barras (`.barra .fill`) pintam com `--green2`, que nenhum token
+  define. O `.avx` usa `--teal`, que também falta, mas herda a cor do
+  texto e fica bem assim.
 
 ## A demonstração
 

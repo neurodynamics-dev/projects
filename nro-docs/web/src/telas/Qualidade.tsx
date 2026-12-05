@@ -71,10 +71,10 @@ function Painel({ p, agora }: { p: PainelQualidade; agora: string }) {
           <div className="lista-linhas compacta topo-espaco">
             {p.ordens.map(o => (
               <div key={o.codigo}>
-                <span className="linha-topo">
-                  <LinkCodigo codigo={o.codigo} className="cod link" />
-                  <span className="linha-txt">{o.titulo}</span>
-                </span>
+                <span className="cod">{o.codigo}</span>
+                <LinkCodigo codigo={o.codigo} className="linha-txt link-quieto">
+                  {o.titulo}
+                </LinkCodigo>
                 <span className="peq quieto">{resumoDaOrdem(o)}</span>
               </div>
             ))}

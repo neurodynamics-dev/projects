@@ -62,6 +62,11 @@
 .linha-tit{font-family:var(--fd);font-weight:600;font-size:14.5px;color:var(--ink)}
 a.linha-tit:hover,.lista-linhas>a:hover .linha-tit{text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(var(--ink-rgb),.35)}
 .linha-txt{font-size:var(--fs-sm);color:var(--muted);line-height:1.5}
+a.link-quieto{color:var(--ink);text-decoration:none}
+a.link-quieto:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(var(--ink-rgb),.35)}
+/* As barras do neuro.css pintam com --green2, que nenhum token define;
+   sem ele o preenchimento some. Fica a cor do sistema até o token voltar. */
+.barra .fill{background:var(--green2,var(--ion-primary))}
 .linha-acao{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s1)}
 .dois-col{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--s5);align-items:start}
 .coluna{display:flex;flex-direction:column;gap:var(--s5);min-width:0}
@@ -132,6 +137,7 @@ a.linha-tit:hover,.lista-linhas>a:hover .linha-tit{text-decoration:underline;tex
 
 /* galeria de mídia */
 .galeria{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:var(--s3)}
+@media (max-width:640px){.galeria{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}}
 .galeria>li{display:flex;min-width:0}
 .tile-midia{display:flex;flex-direction:column;width:100%;text-align:left;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;
   background:var(--card);transition:border-color var(--t-fast),background var(--t-fast)}
