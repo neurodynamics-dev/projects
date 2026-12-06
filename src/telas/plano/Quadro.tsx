@@ -26,9 +26,9 @@ import { type Edicao, type LinhaSalvar, planejar, textoDirecionador } from '../.
 import { ir } from '../../lib/rota';
 import { ativoNaEquipe, useNome, useSessao } from '../../lib/sessao';
 import type { ColunaQuadro, ConfigQuadro, Item, Quadro as TQuadro, TipoQuadro } from '../../lib/tipos';
-import { type Dia, dia, hoje, iso } from '../../motor/datas';
+import { dia, hoje, iso } from '../../motor/datas';
 import {
-  type Cadencia, fimDaSprint, inicioDaSprint, rotuloSprint, rotuloSprints, sprintDe, sprintDoCartao, sprintsDaTarefa,
+  fimDaSprint, inicioDaSprint, periodoDaSprint, rotuloSprint, rotuloSprints, sprintDe, sprintDoCartao, sprintsDaTarefa,
 } from '../../motor/sprints';
 import {
   Avatar, Campo, COR_PRIORIDADE, Dialogo, Escolha, type Opcao, PRIORIDADE, Rostos, STATUS_CARTAO, useAvisos, useConfirmar, Vazio,
@@ -63,8 +63,6 @@ const DEPOIS = 'depois';
 /** quantas sprints depois da atual o quadro por sprint mostra (config.sprints, de 1 a 8) */
 const sprintsAFrente = (c: ConfigQuadro) => { const n = Number(c.sprints); return Number.isInteger(n) && n >= 1 && n <= 8 ? n : 3; };
 /** '07/12' */
-const diaMes = (d: Dia) => { const s = iso(d); return `${s.slice(8, 10)}/${s.slice(5, 7)}`; };
-const datasDaSprint = (c: Cadencia, n: number) => `${diaMes(inicioDaSprint(c, n))} a ${diaMes(fimDaSprint(c, n))}`;
 type FiltroSprint = 'todas' | 'atual' | 'proxima';
 const FILTROS_SPRINT: Opcao<FiltroSprint>[] = [
   { valor: 'todas', rotulo: 'Todas as sprints' },
@@ -197,7 +195,7 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
         const w = wip('sprint');
         const lista: Coluna[] = [];
         for (let n = atual; n <= atual + aFrente; n++) {
-          lista.push({ chave: String(n), rotulo: rotuloSprint(n), nota: `${n === atual ? 'Atual: ' : ''}${datasDaSprint(cad, n)}`, wip: w, recebe: true, atual: n === atual });
+          lista.push({ chave: String(n), rotulo: rotuloSprint(n), nota: `${n === atual ? 'Atual: ' : ''}${periodoDaSprint(cad, n)}`, wip: w, recebe: true, atual: n === atual });
         }
         return [...lista, { chave: DEPOIS, rotulo: 'Mais adiante', nota: `${rotuloSprint(atual + aFrente + 1)} em diante`, wip: null, recebe: false }];
       }
@@ -501,7 +499,7 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
         {tipo !== 'status' && <button className={`chip${semConcluidas ? ' on' : ''}`} aria-pressed={semConcluidas} onClick={() => setSemConcluidas(v => !v)}>Esconder concluídas</button>}
         {tipo !== 'sprint' && (
           <Escolha valor={filtroSprint} rotulo="Sprint" className="qd-sprint"
-            opcoes={FILTROS_SPRINT.map(f => ({ ...f, sub: f.valor === 'todas' ? undefined : `${rotuloSprint(f.valor === 'atual' ? atual : atual + 1)}, ${datasDaSprint(cad, f.valor === 'atual' ? atual : atual + 1)}` }))}
+            opcoes={FILTROS_SPRINT.map(f => ({ ...f, sub: f.valor === 'todas' ? undefined : `${rotuloSprint(f.valor === 'atual' ? atual : atual + 1)}, ${periodoDaSprint(cad, f.valor === 'atual' ? atual : atual + 1)}` }))}
             onMudar={setFiltroSprint} />
         )}
         <Escolha valor={raias} opcoes={RAIAS.filter(r => r.valor !== tipo)} onMudar={setRaias} rotulo="Raias" className="qd-raias" />
@@ -605,7 +603,8 @@ function ColunaKanban({ id, coluna, ids, porId, onAbrir, podeMover, onCriar, arr
 /* As setas pelo teclado: para cima e para baixo, a ordem dentro da coluna
    (como o dnd-kit faz); para os lados, a coluna vizinha, na altura mais
    perto da do cartão (ou a coluna vazia). Sem isso, a seta para a direita
-   podia parar num cartão da mesma coluna. */
+   podia parar num cartão da mesma coluna. Logo depois de pegar o cartão, o
+   dnd-kit pode não ter medido as colunas ainda: a medida vem do elemento. */
 const coordenadasDoTeclado: KeyboardCoordinateGetter = (evento, args) => {
   const { active, collisionRect, droppableRects, droppableContainers } = args.context;
   if ((evento.code !== KeyboardCode.Right && evento.code !== KeyboardCode.Left) || !active || !collisionRect) {
@@ -617,7 +616,7 @@ const coordenadasDoTeclado: KeyboardCoordinateGetter = (evento, args) => {
   let melhor: { x: number; y: number; d: number } | null = null;
   for (const c of droppableContainers.getEnabled()) {
     if (c.id === active.id) continue;
-    const r = droppableRects.get(c.id);
+    const r = droppableRects.get(c.id) ?? c.rect.current ?? c.node.current?.getBoundingClientRect();
     if (!r) continue;
     const dx = (r.left + r.width / 2 - cx) * lado;
     if (dx < collisionRect.width / 2) continue;   // na mesma coluna ou do outro lado

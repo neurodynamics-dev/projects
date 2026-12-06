@@ -87,6 +87,8 @@ export function Casca({ children }: { children: ReactNode }) {
     .filter(p => p.plano_id && p.vejo && p.ativo)
     .sort((a, b) => a.codigo.localeCompare(b.codigo)), [carteira.data]);
   const planoAtual = /^\/p\/([^/]+)/.exec(caminho)?.[1] ?? null;
+  // os planos vão por sprint; Minhas horas só aparece quando algum plano lança horas
+  const comHoras = planos.some(p => p.lanca_horas);
 
   const item = (href: string, n: NomeIcone, rotulo: string, ativo: boolean) => (
     <div className={`lt-sec${ativo ? ' ativa' : ''}`} onMouseOver={e => ajustarVoo(e.currentTarget)} onFocus={e => ajustarVoo(e.currentTarget)}>
@@ -120,7 +122,7 @@ export function Casca({ children }: { children: ReactNode }) {
         <nav className="lt-nav" aria-label="Menu principal">
           {item('#/', 'carteira', 'Carteira', caminho === '/')}
           {item('#/minhas', 'tarefas', 'Minhas tarefas', caminho === '/minhas')}
-          {item('#/horas', 'horas', 'Minhas horas', caminho === '/horas')}
+          {(comHoras || caminho === '/horas') && item('#/horas', 'horas', 'Minhas horas', caminho === '/horas')}
           {item('#/carga', 'carga', 'Carga da equipe', caminho.startsWith('/carga') || caminho.startsWith('/pessoas'))}
           <div className={`lt-sec${planoAtual ? ' ativa' : ''}${abertas.has('planos') ? ' aberta' : ''}`}
             onMouseOver={e => ajustarVoo(e.currentTarget)} onFocus={e => ajustarVoo(e.currentTarget)}>

@@ -52,6 +52,9 @@ export default function MinhasHoras() {
     staleTime: 5 * 60_000,
   });
   const planoDe = useMemo(() => new Map((carteira.data ?? []).filter(e => e.plano_id).map(e => [e.plano_id!, e])), [carteira.data]);
+  // os planos que vão por sprint não lançam horas: a linha deles só corrige o que já foi lançado
+  const semHoras = (plano: string) => planoDe.get(plano)?.lanca_horas === false;
+  const algumComHoras = (carteira.data ?? []).some(e => e.plano_id && e.ativo && e.lanca_horas);
 
   const celulas = (l: Linha, d: string) => entradas.filter(h => h.plano_id === l.plano_id && (h.atividade_id ?? null) === l.atividade_id && h.data === d);
   const totalDia = (d: string) => entradas.filter(h => h.data === d).reduce((t, h) => t + Number(h.horas), 0);
@@ -110,7 +113,7 @@ export default function MinhasHoras() {
         {semana !== inicioSemana(hoje()) && <button className="btn ghost mini" onClick={() => { setSemana(inicioSemana(hoje())); setExtras([]); }}><Ic n="hoje" />Esta semana</button>}
         <span className="total">{horas(total)} na semana</span>
         {(anterior.data?.length ?? 0) > 0 && <button className="btn ghost mini" onClick={copiarAnterior}><Ic n="copiar" />Linhas da semana passada</button>}
-        <button className="btn claro mini" onClick={() => setAdicionando(true)}><Ic n="mais" />Linha</button>
+        {algumComHoras && <button className="btn claro mini" onClick={() => setAdicionando(true)}><Ic n="mais" />Linha</button>}
       </div>
       {recusadas.length > 0 && (
         <Alerta tom="critical" titulo={`${recusadas.length} ${recusadas.length === 1 ? 'lançamento recusado' : 'lançamentos recusados'}`}>
@@ -118,9 +121,13 @@ export default function MinhasHoras() {
         </Alerta>
       )}
       {q.isLoading ? <Esqueleto /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : !linhas.length ? (
-        <Vazio icone="horas" titulo="Nenhuma linha nesta semana" texto="Inclua uma linha com a tarefa (ou o plano) em que trabalhou.">
-          <button className="btn claro mini" onClick={() => setAdicionando(true)}><Ic n="mais" />Linha</button>
-        </Vazio>
+        carteira.data && !algumComHoras ? (
+          <Vazio icone="horas" titulo="Nenhum plano seu lança horas" texto="Os planos vão por sprint: o andamento se acompanha pelas tarefas entregues em cada sprint, sem horas. Quem gere um plano pode ligar as horas nos ajustes dele." />
+        ) : (
+          <Vazio icone="horas" titulo="Nenhuma linha nesta semana" texto="Inclua uma linha com a tarefa (ou o plano) em que trabalhou.">
+            <button className="btn claro mini" onClick={() => setAdicionando(true)}><Ic n="mais" />Linha</button>
+          </Vazio>
+        )
       ) : (
         <div className="tabela-rola">
           <table className="tabela mh-folha">
@@ -135,7 +142,7 @@ export default function MinhasHoras() {
               {linhas.map(l => (
                 <tr key={l.chave}>
                   <th scope="row">{rotuloLinha(l)}</th>
-                  {dias.map(d => <CelulaHora key={d} existentes={celulas(l, d)} futuro={d > hj} onGravar={(v, ex) => gravar(l, d, v, ex)} rotulo={`${diaDaSemana(d)} ${dataBr(d)}`} />)}
+                  {dias.map(d => <CelulaHora key={d} existentes={celulas(l, d)} futuro={d > hj} semHoras={semHoras(l.plano_id)} onGravar={(v, ex) => gravar(l, d, v, ex)} rotulo={`${diaDaSemana(d)} ${dataBr(d)}`} />)}
                   <td className="num mh-tot">{num(totalLinha(l), 2) || ''}</td>
                 </tr>
               ))}
@@ -151,12 +158,14 @@ export default function MinhasHoras() {
   );
 }
 
-function CelulaHora({ existentes, futuro, onGravar, rotulo }: { existentes: Hora[]; futuro: boolean; onGravar: (v: number | null, ex: Hora[]) => Promise<void>; rotulo: string }) {
+function CelulaHora({ existentes, futuro, semHoras, onGravar, rotulo }: {
+  existentes: Hora[]; futuro: boolean; semHoras: boolean; onGravar: (v: number | null, ex: Hora[]) => Promise<void>; rotulo: string;
+}) {
   const soma = existentes.reduce((t, h) => t + Number(h.horas), 0);
   const texto = soma ? num(soma, 2) : '';
   const [v, setV] = useState(texto);
   const [foco, setFoco] = useState(false);
-  const travada = futuro || existentes.length > 1 || existentes.some(h => h.estado === 'aprovado');
+  const travada = futuro || existentes.length > 1 || existentes.some(h => h.estado === 'aprovado') || (semHoras && !existentes.length);
   const estado = existentes.length === 1 ? existentes[0].estado : null;
   const valor = foco ? v : texto;
   const fim = () => {
@@ -166,7 +175,8 @@ function CelulaHora({ existentes, futuro, onGravar, rotulo }: { existentes: Hora
     if (v.trim() && (n === null || n < 0 || n > 24)) { setV(texto); return; }
     void onGravar(n, existentes);
   };
-  const dica = existentes.length > 1 ? `${existentes.length} lançamentos neste dia: edite no plano` : estado === 'aprovado' ? 'Aprovado' : estado === 'recusado' ? `Recusado: ${existentes[0].motivo ?? ''}` : undefined;
+  const dica = existentes.length > 1 ? `${existentes.length} lançamentos neste dia: edite no plano` : estado === 'aprovado' ? 'Aprovado'
+    : estado === 'recusado' ? `Recusado: ${existentes[0].motivo ?? ''}` : semHoras && !existentes.length ? 'O plano vai por sprint, sem horas' : undefined;
   return (
     <td className={`num mh-cel${estado ? ' ' + estado : ''}`} title={dica}>
       <input inputMode="decimal" aria-label={`Horas em ${rotulo}`} value={valor} disabled={travada} placeholder={futuro ? '' : '0'}
@@ -183,9 +193,9 @@ function NovaLinha({ onFechar, existentes, onIncluir }: { onFechar: () => void; 
   const carteira = useCarteira();
   const [escolha, setEscolha] = useState<string | null>(null);
   const opcoes: Opcao<string | null>[] = useMemo(() => {
-    const planos = new Map((carteira.data ?? []).filter(e => e.plano_id && e.ativo).map(e => [e.plano_id!, e]));
+    const planos = new Map((carteira.data ?? []).filter(e => e.plano_id && e.ativo && e.lanca_horas).map(e => [e.plano_id!, e]));
     const ja = new Set(existentes.map(l => l.chave));
-    const t = (minhas.data ?? []).filter(m => m.item && !ja.has(chaveDe(m.item.plano_id, m.id)))
+    const t = (minhas.data ?? []).filter(m => m.item && planos.has(m.item.plano_id) && !ja.has(chaveDe(m.item.plano_id, m.id)))
       .map(m => ({ valor: chaveDe(m.item!.plano_id, m.id) as string | null, rotulo: `${m.codigo} ${m.titulo}`, sub: planos.get(m.item!.plano_id)?.codigo }));
     const p = [...planos.values()].filter(e => !ja.has(chaveDe(e.plano_id!, null)))
       .map(e => ({ valor: chaveDe(e.plano_id!, null) as string | null, rotulo: `${e.codigo}: sem tarefa`, sub: e.nome }));
@@ -201,7 +211,7 @@ function NovaLinha({ onFechar, existentes, onIncluir }: { onFechar: () => void; 
   return (
     <Dialogo aberto onFechar={onFechar} titulo="Incluir linha"
       rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn claro" disabled={!escolha} onClick={incluir}>Incluir</button></>}>
-      <Campo rotulo="Tarefa ou plano" htmlFor="mh-linha" ajuda="Suas tarefas abertas nos planos e, para gestão e reuniões, o plano sem tarefa.">
+      <Campo rotulo="Tarefa ou plano" htmlFor="mh-linha" ajuda="Suas tarefas abertas nos planos que lançam horas e, para gestão e reuniões, o plano sem tarefa.">
         <Escolha id="mh-linha" valor={escolha} opcoes={opcoes} onMudar={setEscolha} vazio="Escolha" />
       </Campo>
       {minhas.isLoading && <p className="mini">Carregando suas tarefas.</p>}

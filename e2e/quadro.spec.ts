@@ -3,26 +3,13 @@
    mais estável para o teste. */
 
 import type { Page } from '@playwright/test';
+import { anuncio, moverPeloTeclado, pegar, seta } from './arrastar';
 import { expect, test } from './base';
 import { cartao } from './mock';
 
 const coluna = (page: Page, nome: string) => page.getByRole('group', { name: nome, exact: true });
 const cartaoNa = (page: Page, codigoETitulo: string) => page.getByRole('button', { name: codigoETitulo, exact: true });
 
-/** pega o cartão com espaço, anda com as setas e solta com espaço, esperando o
-    anúncio do leitor de tela a cada passo (o dnd-kit mede entre um e outro) */
-async function moverPeloTeclado(page: Page, titulo: string, setas: string[], destino: RegExp) {
-  const c = cartao(titulo);
-  const anuncio = page.locator('[id^="DndLiveRegion"]');
-  await cartaoNa(page, `${c.codigo} ${titulo}`).focus();
-  await page.keyboard.press('Space');
-  await expect(anuncio).toContainText(`Pegou ${c.codigo}`);
-  for (const s of setas) await page.keyboard.press(s);
-  await expect(anuncio).toHaveText(destino);
-  await page.keyboard.press('Space');
-  await expect(anuncio).toContainText(`${c.codigo} solto`);
-  return c;
-}
 /** o anúncio de estar sobre a coluna Fazendo (ou sobre um cartão dela) */
 const sobreFazendo = () =>
   new RegExp(`sobre (Fazendo|${cartao('Eletrônica e sensores').codigo}|${cartao('Firmware de controle').codigo})\\.`);
@@ -84,15 +71,11 @@ test('o quadro manual, com as colunas próprias', async ({ page }) => {
 });
 
 test('Esc cancela o movimento e nada se grava', async ({ page, sim }) => {
-  const c = cartao('Testes de bancada');
-  const anuncio = page.locator('[id^="DndLiveRegion"]');
-  await cartaoNa(page, `${c.codigo} Testes de bancada`).focus();
-  await page.keyboard.press('Space');
-  await expect(anuncio).toContainText(`Pegou ${c.codigo}`);
-  await page.keyboard.press('ArrowRight');
-  await expect(anuncio).toHaveText(sobreFazendo());
+  await pegar(page, 'Testes de bancada');
+  await seta(page, 'ArrowRight');
+  await expect(anuncio(page)).toHaveText(sobreFazendo());
   await page.keyboard.press('Escape');
-  await expect(anuncio).toContainText('Movimento cancelado');
+  await expect(anuncio(page)).toContainText('Movimento cancelado');
   expect(sim.escritas('pj_quadro_mover')).toHaveLength(0);
   await expect(coluna(page, 'A fazer')).toContainText('Testes de bancada');
 });

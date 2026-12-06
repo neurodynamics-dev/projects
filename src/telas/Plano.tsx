@@ -121,6 +121,8 @@ function PlanoAberto({ codigo, id, resto }: { codigo: string; id: string; resto:
   const p = dados.plano;
   const ano = new Date().getFullYear();
   const contador = (k: string) => k === 'riscos' ? dados.riscos_abertos : k === 'horas' ? dados.horas_pendentes : 0;
+  // o plano que vai por sprint, sem horas, não tem a aba (a não ser com lançamento antigo esperando aprovação)
+  const secoes = SECOES.filter(s => s.k !== 'horas' || p.lanca_horas || dados.horas_pendentes > 0 || secao === 'horas');
   const dica = (k: string, n: number) => k === 'riscos'
     ? `${n} ${n === 1 ? 'registro aberto' : 'registros abertos'} no RAID (riscos, problemas, premissas e decisões)`
     : `${n} ${n === 1 ? 'lançamento' : 'lançamentos'} de horas ${p.eu.gestor ? 'para você aprovar' : 'esperando aprovação'}`;
@@ -135,7 +137,7 @@ function PlanoAberto({ codigo, id, resto }: { codigo: string; id: string; resto:
           {!p.eu.editor && <span className="tag-leitura">Somente leitura</span>}
         </>} />
       <nav className="nav1" aria-label="Seções do plano">
-        {SECOES.map(s => (
+        {secoes.map(s => (
           <a key={s.k} href={`#/p/${codigo}${s.k ? '/' + s.k : ''}`} className={secao === s.k ? 'on' : ''} aria-current={secao === s.k ? 'page' : undefined}>
             {s.rotulo}{contador(s.k) > 0 && (
               <span className={`n${s.k === 'horas' && p.eu.gestor ? ' sua' : ''}`} title={dica(s.k, contador(s.k))}>{contador(s.k)}</span>

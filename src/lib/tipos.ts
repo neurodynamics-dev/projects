@@ -291,6 +291,9 @@ export interface EntradaCarteira {
   atualizado_em: string | null;
   /** o plano lança horas */
   lanca_horas: boolean;
+  /** a cadência das sprints: a do plano ou, sem ela, a da equipe */
+  sprint_semanas: number;
+  sprint_inicio: string;
   /** os dias úteis de uma sprint do plano (para mostrar o desvio em sprints) */
   dias_sprint: number | null;
 }
@@ -324,6 +327,18 @@ export interface Indicadores {
     eac_h: number; etc_h: number; vac_h: number; tcpi: number | null;
     moeda?: string; orcamento?: number | null;
     bac?: number; pv?: number; ev?: number; ac?: number; cpi_custo?: number | null; eac?: number;
+  };
+  /** a sprint da data de status: o que ela entregou, o que falta entregar
+      até o fim dela e as entregas das últimas sprints (o relatório de
+      status guarda este retrato) */
+  sprint?: {
+    numero: number;
+    inicio: string;
+    fim: string;
+    semanas: number;
+    entregues: number;
+    pendentes: number;
+    entregas: { numero: number; entregues: number }[];
   };
   horas_lancadas: number;
   horas_aprovadas: number;

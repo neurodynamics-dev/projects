@@ -5,11 +5,12 @@
 import { useMemo, useState } from 'react';
 import { acao } from '../lib/api';
 import { chaves, useCarteira } from '../lib/consultas';
-import { dataCurta, dataMedia, num, pct } from '../lib/formato';
+import { dataCurta, dataMedia, pct } from '../lib/formato';
 import { ir } from '../lib/rota';
 import { useQueryClient } from '@tanstack/react-query';
 import type { EntradaCarteira } from '../lib/tipos';
 import { dia, hoje, iso } from '../motor/datas';
+import { type Cadencia, cadenciaDe, desvioEmSprints, rotuloSprint, sprintDe, textoDiasUteis } from '../motor/sprints';
 import { Cab, Erro, Esqueleto, PillSaude, SAUDE, useAvisos, Vazio } from '../ui/comum';
 import { Ic } from '../ui/icones';
 
@@ -102,6 +103,18 @@ export default function Carteira() {
   );
 }
 
+/** a data e, embaixo, a sprint dela, na cadência do plano */
+function DataESprint({ data, cad }: { data: string | null; cad: Cadencia }) {
+  if (!data) return null;
+  return <>{dataCurta(data)}<span className="sub-linha">{rotuloSprint(sprintDe(cad, dia(data)))}</span></>;
+}
+
+/** '+0,4 sprint': o número na letra da tabela, a unidade na de texto */
+function Desvio({ texto }: { texto: string }) {
+  const i = texto.lastIndexOf(' ');
+  return <>{texto.slice(0, i)} <span className="unid">{texto.slice(i + 1)}</span></>;
+}
+
 function TabelaCarteira({ lista, abrir, abrindo }: { lista: EntradaCarteira[]; abrir: (e: EntradaCarteira) => void; abrindo: string | null }) {
   const ano = new Date().getFullYear();
   return (
@@ -110,13 +123,14 @@ function TabelaCarteira({ lista, abrir, abrindo }: { lista: EntradaCarteira[]; a
         <thead>
           <tr>
             <th>Código</th><th>Nome</th><th>Saúde</th><th className="num">Progresso</th>
-            <th>Início</th><th>Fim previsto</th><th>Fim desejado</th><th className="num" title="Fim previsto menos o fim da linha de base, em dias úteis">Desvio</th>
+            <th>Início</th><th>Fim previsto</th><th>Fim desejado</th><th className="num" title="Fim previsto menos o fim da linha de base, em sprints do plano">Desvio</th>
             <th>Próximo marco</th><th className="num">Atrasadas</th><th className="num">Críticas</th>
           </tr>
         </thead>
         <tbody>
           {lista.map(e => {
             const dv = e.desvio_fim;
+            const cad = cadenciaDe(e);
             return (
               <tr key={e.id} className="click" tabIndex={0} onClick={() => abrir(e)} onKeyDown={k => { if (k.key === 'Enter') abrir(e); }}>
                 <td className="reg">{e.codigo}</td>
@@ -130,10 +144,13 @@ function TabelaCarteira({ lista, abrir, abrindo }: { lista: EntradaCarteira[]; a
                   </button>
                 )}</td>
                 <td className="num">{e.progresso !== null ? pct(e.progresso) : ''}</td>
-                <td>{dataCurta(e.inicio)}</td>
-                <td>{dataCurta(e.fim)}</td>
-                <td>{dataCurta(e.fim_alvo)}</td>
-                <td className={`num${dv !== null && dv > 0 ? ' ruim' : ''}`}>{dv === null ? '' : dv === 0 ? '0' : <>{dv > 0 ? '+' : '−'}{num(Math.abs(dv), 0)}<span className="unid">d</span></>}</td>
+                <td><DataESprint data={e.inicio} cad={cad} /></td>
+                <td><DataESprint data={e.fim} cad={cad} /></td>
+                <td><DataESprint data={e.fim_alvo} cad={cad} /></td>
+                <td className={`num${dv !== null && dv > 0 ? ' ruim' : ''}`}
+                  title={dv ? `${textoDiasUteis(Math.abs(dv))} ${dv > 0 ? 'depois' : 'antes'} da linha de base` : undefined}>
+                  {dv === null ? '' : dv === 0 ? '0' : <Desvio texto={desvioEmSprints(dv, e.dias_sprint ?? 10)} />}
+                </td>
                 <td className="marco-td">{e.proximo_marco ? (
                   <span className="marco-cel"><span className="mono">{dataMedia(e.proximo_marco.data, ano)}</span>{e.proximo_marco.titulo ? ` ${e.proximo_marco.titulo}` : ''}</span>
                 ) : ''}</td>
@@ -146,6 +163,14 @@ function TabelaCarteira({ lista, abrir, abrindo }: { lista: EntradaCarteira[]; a
       </table>
     </div>
   );
+}
+
+/** 'S20 a S32 (05/10/26 a 22/03/27)', na cadência do plano */
+function periodo(e: EntradaCarteira): string {
+  const cad = cadenciaDe(e);
+  const s = (d: string) => rotuloSprint(sprintDe(cad, dia(d)));
+  const fim = e.fim ?? e.fim_alvo!;
+  return `${s(e.inicio!)} a ${s(fim)} (${dataCurta(e.inicio)} a ${dataCurta(fim)})`;
 }
 
 /** A linha do tempo da carteira: uma barra por plano, do início ao fim previsto, com o fim desejado marcado. */
@@ -195,7 +220,7 @@ function LinhaDoTempo({ lista }: { lista: EntradaCarteira[] }) {
                 <rect x={x(a)} y={y + 4} width={Math.max(0, (x(b) - x(a)) * (e.progresso / 100))} height={alt - 12} rx={4} className="rm-feito" />
               )}
               {e.fim_alvo && <path d={`M${x(dia(e.fim_alvo) + 1)} ${y + 2} l5 7 l-5 7 l-5 -7z`} className="rm-alvo"><title>Fim desejado</title></path>}
-              <title>{`${e.codigo} ${e.nome}: ${dataCurta(e.inicio)} a ${dataCurta(e.fim)}; ${e.saude ? SAUDE[e.saude].rotulo.toLowerCase() : 'sem saúde informada'}`}</title>
+              <title>{`${e.codigo} ${e.nome}: ${periodo(e)}; ${e.saude ? SAUDE[e.saude].rotulo.toLowerCase() : 'sem saúde informada'}`}</title>
             </g>
           );
         })}

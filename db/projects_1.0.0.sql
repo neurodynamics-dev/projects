@@ -2928,9 +2928,11 @@ set search_path = public as $$
            'grupo_id', d.grupo_id, 'logo_semente', d.logo_semente, 'supervisor', d.supervisor,
            'responsaveis', d.responsaveis, 'projeto_id', d.projeto_id, 'vejo', d.grupo_id = any(v.g),
            'plano_id', p.id, 'saude', p.saude, 'lanca_horas', coalesce(p.lanca_horas, false),
-           -- os dias úteis de uma sprint do plano (para mostrar o desvio em sprints)
-           'dias_sprint', case when p.id is not null then
-                            (select k.semanas * cardinality(p.dias_uteis) from public.pj_sprint_cadencia(p.id) k) end,
+           -- a cadência das sprints (a do plano ou, sem ela, a da equipe), para
+           -- mostrar as datas em sprints, e os dias úteis de uma sprint do plano,
+           -- para mostrar o desvio
+           'sprint_semanas', k.semanas, 'sprint_inicio', k.inicio,
+           'dias_sprint', case when p.id is not null then k.semanas * cardinality(p.dias_uteis) end,
            'inicio', coalesce(s.inicio, p.inicio, d.d_inicio), 'fim', coalesce(s.fim, d.d_fim),
            'fim_alvo', coalesce(p.fim_alvo, d.d_fim), 'fim_linha_base', lb.fim,
            -- em dias úteis do calendário do plano, como em pj_indicadores
@@ -2949,6 +2951,7 @@ set search_path = public as $$
          order by d.ativo desc, d.tipo, d.codigo), '[]'::jsonb)
     from v cross join donos d
     left join pj_planos p on p.projeto_id = d.id or p.trabalho_id = d.id
+    cross join lateral public.pj_sprint_cadencia(p.id) k
     left join lateral (
       select count(*) filter (where x.folha and x.tipo <> 'marco') as n,
              count(*) filter (where x.folha and x.tipo <> 'marco' and x.status = 'concluida') as feitas,
@@ -3031,7 +3034,8 @@ set search_path = public as $$
 $$;
 
 -- Os números do plano na data de status: tarefas, atrasos, marcos,
--- progresso, desvio da linha de base, valor agregado, horas e riscos.
+-- progresso, desvio da linha de base, valor agregado, a sprint (o que ela
+-- entregou e o que falta, e as entregas das últimas), horas e riscos.
 -- Quem vê o quadro da equipe, ou gere o plano. Os valores em dinheiro só
 -- para quem vê custos.
 create or replace function public.pj_indicadores(p_plano uuid)
@@ -3115,6 +3119,34 @@ begin
       'cpi_custo', round(v_e.ev / nullif(v_e.ac, 0), 2),
       'eac', round(case when v_e.ev > 0 and v_e.ac > 0 then v_e.bac * v_e.ac / v_e.ev else v_e.bac end, 2)));
   end if;
+
+  -- a sprint da data de status: o que ela já entregou e o que falta entregar até o fim dela (as
+  -- tarefas que terminam nela e as que ficaram para trás); e as entregas das últimas seis sprints,
+  -- desde a primeira do plano. Os marcos e as fases não contam: são entregas as tarefas concluídas.
+  v_r := v_r || (
+    with k as (
+      select s.n, d.inicio, d.fim, (select c.semanas from public.pj_sprint_cadencia(p_plano) c) as semanas
+        from (select public.pj_sprint_de(p_plano, v_ds) as n) s cross join lateral public.pj_sprint_datas(p_plano, s.n) d
+    ), t as (
+      select a.status = 'concluida' as feita, a.prazo, coalesce(i.fim_real, a.prazo) as entrega
+        from pj_itens i join atividades a on a.id = i.atividade_id
+       where i.plano_id = p_plano and not a.arquivada and i.tipo <> 'marco'
+         and not exists (select 1 from pj_itens c where c.pai_id = i.atividade_id)
+    ), h as (
+      select g.n, (select count(*) from t where t.feita and public.pj_sprint_de(p_plano, t.entrega) = g.n) as entregues
+        from k cross join lateral generate_series(
+               -- desde a primeira sprint com trabalho (o começo do plano ou a primeira entrega), até seis para trás
+               least(k.n, greatest(k.n - 5, coalesce(public.pj_sprint_de(p_plano, least(
+                 (select min(x.inicio) from pj_itens x where x.plano_id = p_plano),
+                 (select min(t.entrega) from t where t.feita))), k.n))),
+               k.n) g(n)
+    )
+    select jsonb_build_object('sprint', jsonb_build_object(
+      'numero', k.n, 'inicio', k.inicio, 'fim', k.fim, 'semanas', k.semanas,
+      'entregues', (select count(*) from t where t.feita and t.entrega between k.inicio and k.fim),
+      'pendentes', (select count(*) from t where not t.feita and t.prazo <= k.fim),
+      'entregas', coalesce((select jsonb_agg(jsonb_build_object('numero', h.n, 'entregues', h.entregues) order by h.n) from h), '[]'::jsonb)))
+      from k);
 
   -- as horas e o registro RAID
   v_r := v_r || (select jsonb_build_object(

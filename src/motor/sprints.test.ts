@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { dia, iso } from './datas';
 import {
-  cadenciaDe, CADENCIA_PADRAO, diasPorSprint, fimDaSprint, inicioDaSprint, lerDuracao, numeroSprints,
-  rotuloSprints, sprintDe, sprintDoCartao, sprintsDaTarefa, textoDiasUteis, textoSprints,
+  cadenciaDe, CADENCIA_PADRAO, desvioDaLinhaDeBase, desvioEmSprints, diasPorSprint, fimDaSprint, inicioDaSprint,
+  lerDuracao, numeroSprints, rotuloSprints, sprintDe, sprintDoCartao, sprintsDaTarefa, textoDiasUteis, textoSprints,
 } from './sprints';
 
 const equipe = { sprint_semanas: 2, sprint_inicio: '2026-01-05' };
@@ -68,6 +68,17 @@ describe('as durações em sprints', () => {
     expect(textoSprints(5, por)).toBe('0,5 sprint');
     expect(textoSprints(15, por)).toBe('1,5 sprint');
     expect(textoSprints(20, por)).toBe('2 sprints');
+    // um desvio, com uma casa: o plural segue o número arredondado
+    expect(textoSprints(20.6, 14, 1)).toBe('1,5 sprint');
+    expect(textoSprints(19.8, 10, 1)).toBe('2 sprints');
+    expect(desvioEmSprints(4, por)).toBe('+0,4 sprint');
+    expect(desvioEmSprints(-15, por)).toBe('−1,5 sprint');
+    expect(desvioEmSprints(0, por)).toBe('0 sprint');
+    expect(desvioEmSprints(-20.6, 14, false)).toBe('1,5 sprint');
+    // numa sprint de oito semanas, um dia não chega a 0,1 sprint, mas não é zero
+    expect(desvioEmSprints(1, 40)).toBe('+<0,1 sprint');
+    expect(desvioDaLinhaDeBase(4, por)).toBe('+0,4 sprint da linha de base');
+    expect(desvioDaLinhaDeBase(0, por)).toBe('Na linha de base');
     expect(textoDiasUteis(1)).toBe('1 dia útil');
     expect(textoDiasUteis(15)).toBe('15 dias úteis');
   });

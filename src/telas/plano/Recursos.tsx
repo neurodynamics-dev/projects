@@ -1,18 +1,21 @@
-/* Os recursos do plano: a distribuição de FTE (quem está no projeto, de
-   quando a quando, com quanto do tempo), a carga de cada pessoa somando
-   todos os planos e o nivelamento (atrasar tarefas até a carga caber na
-   capacidade, como o "Nivelar recursos" do MS Project). */
+/* Os recursos do plano: a distribuição de FTE por sprint (quem está no
+   projeto, de quando a quando, com quanto do tempo), a carga de cada
+   pessoa por sprint somando todos os planos e o nivelamento (atrasar
+   tarefas até a carga caber na capacidade, como o "Nivelar recursos" do
+   MS Project). A distribuição segue as sprints do plano; a carga, que
+   soma os planos, as da equipe. */
 
 import { useMemo, useState } from 'react';
 import { acao } from '../../lib/api';
 import { useCarga } from '../../lib/consultas';
-import { dataBr, dataCurta, dataMedia, dias, horas, lerNumero, nomeMes, num } from '../../lib/formato';
+import { dataBr, dataCurta, dataMedia, dias, horas, lerNumero, num } from '../../lib/formato';
 import { ativoNaEquipe, useNome, useSessao } from '../../lib/sessao';
 import type { Engajamento } from '../../lib/tipos';
-import { type Dia, dia, hoje, inicioMes, inicioSemana, iso, somarMeses } from '../../motor/datas';
+import { type Dia, dia, hoje, iso } from '../../motor/datas';
 import { cargaDoPlano, nivelar, PESO_PRIORIDADE } from '../../motor/recursos';
 import { Avatar, Campo, Dialogo, Erro, Escolha, Esqueleto, Pill, useAvisos, useConfirmar, Vazio } from '../../ui/comum';
-import { hCurta, MapaCalor, periodos } from '../../ui/graficos';
+import { type Cadencia, cadenciaDe, fimDaSprint, inicioDaSprint, periodoDaSprint, rotuloSprint, sprintDe } from '../../motor/sprints';
+import { MapaCalor } from '../../ui/graficos';
 import { Ic } from '../../ui/icones';
 import { CampoData } from '../Tarefa';
 import { usePlanoAtual } from './contexto';
@@ -35,6 +38,11 @@ export default function Recursos() {
   );
 }
 
+/** A coluna da sprint: o número e, embaixo, o primeiro dia. */
+function cabecalhoSprint(c: Cadencia, n: number) {
+  return <>{rotuloSprint(n)} <span className="ca-col-dia">{dataCurta(iso(inicioDaSprint(c, n))).slice(0, 5)}</span></>;
+}
+
 /* ---------------- equipe e FTE ---------------- */
 
 function Equipe() {
@@ -45,50 +53,48 @@ function Equipe() {
   const [editando, setEditando] = useState<Engajamento | 'novo' | null>(null);
   const horasFte = dados.config?.horas_fte ?? 40;
 
-  // os meses do plano (ou dos engajamentos, se forem além)
-  const meses = useMemo(() => {
+  // as sprints do plano (ou dos engajamentos, se forem além), na cadência do plano
+  const sprints = useMemo(() => {
     let a = pc.resultado.inicio ?? pc.inicioProjeto, b = pc.resultado.fim ?? a;
     for (const e of dados.engajamentos) { if (e.inicio < a) a = e.inicio; if (e.fim > b) b = e.fim; }
-    const ini = inicioMes(dia(a));
-    const r: Dia[] = [];
-    for (let m = ini; m <= dia(b) && r.length < 36; m = somarMeses(m, 1)) r.push(m);
+    const r: number[] = [];
+    for (let n = sprintDe(pc.cadencia, dia(a)); n <= sprintDe(pc.cadencia, dia(b)) && r.length < 60; n++) r.push(n);
     return r;
   }, [pc, dados.engajamentos]);
 
-  // FTE engajado e FTE alocado em tarefas, por pessoa e mês
+  // FTE engajado e FTE alocado em tarefas, por pessoa e sprint (sobre os dias úteis da sprint)
   const tabela = useMemo(() => {
-    const cal = pc.calendario;
+    const cal = pc.calendario, cad = pc.cadencia;
     const carga = cargaDoPlano(pc.resultado, pc.alocacoes, pc.horasDia);
     const pessoas = new Set<number>([...dados.engajamentos.map(e => e.registro), ...carga.keys()]);
     const eng = new Map<string, number>(), alo = new Map<string, number>();
-    const uteisMes = new Map<Dia, number>();
-    for (const m of meses) uteisMes.set(m, Math.max(1, cal.contar(m, somarMeses(m, 1) - 1)));
+    const uteis = new Map<number, number>();
+    for (const n of sprints) uteis.set(n, Math.max(1, cal.contar(inicioDaSprint(cad, n), fimDaSprint(cad, n))));
     for (const e of dados.engajamentos) {
-      for (const m of meses) {
-        const fimM = somarMeses(m, 1) - 1;
-        const de = Math.max(m, dia(e.inicio)), ate = Math.min(fimM, dia(e.fim));
+      for (const n of sprints) {
+        const de = Math.max(inicioDaSprint(cad, n), dia(e.inicio)), ate = Math.min(fimDaSprint(cad, n), dia(e.fim));
         if (ate < de) continue;
-        const k = `${e.registro}|${m}`;
-        eng.set(k, (eng.get(k) ?? 0) + Number(e.fte) * cal.contar(de, ate) / uteisMes.get(m)!);
+        const k = `${e.registro}|${n}`;
+        eng.set(k, (eng.get(k) ?? 0) + Number(e.fte) * cal.contar(de, ate) / uteis.get(n)!);
       }
     }
     for (const [reg, porDia] of carga) {
       for (const [d, h] of porDia) {
-        const k = `${reg}|${inicioMes(d)}`;
+        const k = `${reg}|${sprintDe(cad, d)}`;
         alo.set(k, (alo.get(k) ?? 0) + h);
       }
     }
-    for (const [k, h] of alo) { const m = Number(k.split('|')[1]); alo.set(k, h / (pc.horasDia * (uteisMes.get(m) ?? 21))); }
+    for (const [k, h] of alo) { const n = Number(k.split('|')[1]); alo.set(k, h / (pc.horasDia * (uteis.get(n) ?? pc.diasSprint))); }
     const linhas = [...pessoas].sort((a, b) => nome(a).localeCompare(nome(b), 'pt-BR')).map(r => ({ chave: String(r), registro: r }));
     return { linhas, eng, alo };
-  }, [pc, dados.engajamentos, meses, nome]);
+  }, [pc, dados.engajamentos, sprints, nome]);
 
   const excluir = async (e: Engajamento) => {
     if (!await confirmar('Tirar do plano?', `O engajamento de ${nome(e.registro)} (${dataBr(e.inicio)} a ${dataBr(e.fim)}) sai do plano. As alocações nas tarefas continuam.`, { sim: 'Tirar', perigo: true })) return;
     try { await acao('pj_engajamento_excluir', { id: e.id }); await recarregar(); avisar('Engajamento removido.'); } catch (err) { falhou(err); }
   };
 
-  const colunas = meses.map(m => ({ chave: String(m), m }));
+  const colunas = sprints.map(n => ({ chave: String(n), n }));
   const ano = new Date().getFullYear();
   const engajamentos = [...dados.engajamentos].sort((a, b) => nome(a.registro).localeCompare(nome(b.registro), 'pt-BR') || (a.inicio < b.inicio ? -1 : 1));
 
@@ -102,21 +108,21 @@ function Equipe() {
       {tabela.linhas.length === 0 ? (
         <Vazio icone="recursos" titulo="Ninguém engajado ainda" texto="Engaje as pessoas no plano (o FTE de cada uma por período) e aloque-as nas tarefas, no inspetor do cronograma." />
       ) : (
-        <MapaCalor titulo="FTE engajado por mês" linhas={tabela.linhas} colunas={colunas}
+        <MapaCalor titulo="FTE engajado por sprint" linhas={tabela.linhas} colunas={colunas}
           legenda={{ titulo: 'FTE engajado', faixas: ['até 0,25', 'até 0,5', 'até 0,75', 'até 1'], acima: 'Acima de 1 FTE' }}
           rotuloLinha={l => <span className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} decorativo />{nome(l.registro)}</span>}
-          rotuloColuna={c => { const x = new Date(c.m * 86400000); return `${nomeMes(x.getUTCMonth() + 1)}${x.getUTCMonth() === 0 || c === colunas[0] ? ' ' + String(x.getUTCFullYear()).slice(2) : ''}`; }}
+          rotuloColuna={c => cabecalhoSprint(pc.cadencia, c.n)}
           celula={(l, c) => {
-            const e = tabela.eng.get(`${l.registro}|${c.m}`) ?? 0;
-            const a = tabela.alo.get(`${l.registro}|${c.m}`) ?? 0;
+            const e = tabela.eng.get(`${l.registro}|${c.n}`) ?? 0;
+            const a = tabela.alo.get(`${l.registro}|${c.n}`) ?? 0;
             if (e <= 0.004 && a <= 0.004) return null;
             return {
               razao: e,
               texto: e > 0.004 ? num(e, 2) : '',
-              dica: <><b>{nome(l.registro)}, {nomeMes(new Date(c.m * 86400000).getUTCMonth() + 1)}</b><span>Engajado: {num(e, 2)} FTE</span><span>Alocado nas tarefas: {num(a, 2)} FTE</span>{a > e + 0.05 && <span className="st-caution">Alocado acima do engajado</span>}</>,
+              dica: <><b>{nome(l.registro)}, {rotuloSprint(c.n)} ({periodoDaSprint(pc.cadencia, c.n)})</b><span>Engajado: {num(e, 2)} FTE</span><span>Alocado nas tarefas: {num(a, 2)} FTE</span>{a > e + 0.05 && <span className="st-caution">Alocado acima do engajado</span>}</>,
             };
           }}
-          totais={{ rotulo: 'Total', valor: c => { let t = 0; for (const l of tabela.linhas) t += tabela.eng.get(`${l.registro}|${c.m}`) ?? 0; return t > 0.004 ? num(t, 2) : ''; } }} />
+          totais={{ rotulo: 'Total', valor: c => { let t = 0; for (const l of tabela.linhas) t += tabela.eng.get(`${l.registro}|${c.n}`) ?? 0; return t > 0.004 ? num(t, 2) : ''; } }} />
       )}
 
       {engajamentos.length > 0 && (
@@ -213,13 +219,17 @@ function CargaDoPlano() {
   const nome = useNome();
   const [desloc, setDesloc] = useState(0);
   const pessoas = useMemo(() => [...new Set([...dados.engajamentos.map(e => e.registro), ...dados.alocacoes.map(a => a.registro)])], [dados]);
-  const base = useMemo(() => {
+  // a carga soma todos os planos: as sprints são as da equipe, e a medida, o FTE (as horas de tempo integral na sprint)
+  const cad = useMemo(() => cadenciaDe(null, dados.config), [dados.config]);
+  const base = (Number(dados.config?.horas_fte) || 40) * cad.semanas;
+  const fte = (h: number) => `${num(h / base, 2)} FTE`;
+  const n0 = useMemo(() => {
     const ini = pc.resultado.inicio && pc.resultado.inicio > iso(hoje()) ? dia(pc.resultado.inicio) : hoje();
-    return inicioSemana(ini) + desloc * 7 * 12;
-  }, [pc, desloc]);
-  const de = iso(base), ate = iso(base + 12 * 7 - 1);
-  const q = useCarga(de, ate, 'semana', pessoas.length ? pessoas : [-1]);
-  const semanas = useMemo(() => periodos(de, ate, 'semana').map(p => ({ chave: p, p })), [de, ate]);
+    return sprintDe(cad, ini) + desloc * 6;
+  }, [pc, desloc, cad]);
+  const de = iso(inicioDaSprint(cad, n0)), ate = iso(fimDaSprint(cad, n0 + 5));
+  const q = useCarga(de, ate, 'sprint', pessoas.length ? pessoas : [-1]);
+  const colunas = useMemo(() => Array.from({ length: 6 }, (_, k) => ({ chave: iso(inicioDaSprint(cad, n0 + k)), p: iso(inicioDaSprint(cad, n0 + k)), n: n0 + k })), [cad, n0]);
 
   const mapa = useMemo(() => {
     const m = new Map<string, { cap: number; aus: number; total: number; aqui: number; eng: number; planos: Map<string, number> }>();
@@ -242,16 +252,16 @@ function CargaDoPlano() {
   return (
     <>
       <div className="ferramentas rc-ferr">
-        <button className="icbtn" aria-label="12 semanas antes" onClick={() => setDesloc(d => d - 1)}><Ic n="esquerda" /></button>
+        <button className="icbtn" aria-label="6 sprints antes" onClick={() => setDesloc(d => d - 1)}><Ic n="esquerda" /></button>
         <span className="rc-periodo">{dataMedia(de)} a {dataMedia(ate)}</span>
-        <button className="icbtn" aria-label="12 semanas depois" onClick={() => setDesloc(d => d + 1)}><Ic n="direita" /></button>
+        <button className="icbtn" aria-label="6 sprints depois" onClick={() => setDesloc(d => d + 1)}><Ic n="direita" /></button>
         {desloc !== 0 && <button className="btn ghost mini" onClick={() => setDesloc(0)}>Voltar</button>}
         <span className="total">Soma de todos os planos; a capacidade já desconta férias e afastamentos.</span>
       </div>
       {q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : q.isLoading ? <Esqueleto linhas={pessoas.length} /> : (
-        <MapaCalor titulo="Carga semanal (horas alocadas em todos os planos)" linhas={linhas} colunas={semanas}
+        <MapaCalor titulo="Carga por sprint (FTE alocado em todos os planos)" linhas={linhas} colunas={colunas}
           rotuloLinha={l => <a href={`#/pessoas/${l.registro}`} className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} decorativo />{nome(l.registro)}</a>}
-          rotuloColuna={c => dataCurta(c.p).slice(0, 5)}
+          rotuloColuna={c => cabecalhoSprint(cad, c.n)}
           celula={(l, c) => {
             const x = mapa.get(`${l.registro}|${c.p}`);
             if (!x) return null;
@@ -259,13 +269,13 @@ function CargaDoPlano() {
             if (x.total <= 0 && x.aus <= 0) return null;
             return {
               razao: cap > 0 ? x.total / cap : x.total > 0 ? 2 : 0,
-              texto: x.total > 0 ? hCurta(x.total) : x.aus > 0 ? 'aus.' : '',
+              texto: x.total > 0 ? num(x.total / base, 2) : x.aus > 0 ? 'aus.' : '',
               dica: <>
-                <b>{nome(l.registro)}, semana de {dataBr(c.p)}</b>
-                <span>Capacidade: {horas(cap)}{x.aus > 0 ? ` (${horas(x.aus)} de ausência)` : ''}</span>
-                <span>Alocado: {horas(x.total)}, {horas(x.aqui)} neste plano</span>
-                {[...x.planos].map(([k, h]) => <span key={k}>{k}: {horas(h)}</span>)}
-                {x.eng > 0 && <span>Engajado neste plano: {horas(x.eng)}</span>}
+                <b>{nome(l.registro)}, {rotuloSprint(c.n)} ({periodoDaSprint(cad, c.n)})</b>
+                <span>Capacidade: {fte(cap)} ({horas(cap)}){x.aus > 0 ? `; ${fte(x.aus)} de ausência` : ''}</span>
+                <span>Alocado: {fte(x.total)}, {fte(x.aqui)} neste plano</span>
+                {[...x.planos].map(([k, h]) => <span key={k}>{k}: {fte(h)}</span>)}
+                {x.eng > 0 && <span>Engajado neste plano: {fte(x.eng)}</span>}
               </>,
             };
           }} />

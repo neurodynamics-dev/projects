@@ -1,8 +1,10 @@
-/* Os relatórios de status do plano: a saúde, o resumo, o que foi feito e
-   o que vem, com a fotografia dos indicadores do dia (o banco guarda).
-   O mais recente dá a saúde do plano na carteira. O rascunho já vem com
-   as tarefas concluídas desde o último relatório e as das próximas duas
-   semanas, como lista de verificação com os códigos (que viram links). */
+/* Os relatórios de status do plano, um por sprint (em geral na revisão
+   dela): a saúde, o resumo, o que foi feito e o que vem, com a fotografia
+   dos indicadores do dia (o banco guarda), a sprint inclusive: o que ela
+   entregou e o que tinha a entregar. O mais recente dá a saúde do plano
+   na carteira. O rascunho já vem com as tarefas concluídas desde o último
+   relatório e as que têm trabalho até o fim da próxima sprint, como lista
+   de verificação com os códigos (que viram links). */
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -11,16 +13,24 @@ import { chaves, doPlano, useRelatorios } from '../../lib/consultas';
 import { exportarStatusMd } from '../../lib/exportar';
 import { dataBr, dataMedia, indice, pct, relativo } from '../../lib/formato';
 import { useNome } from '../../lib/sessao';
-import type { RelatorioStatus, Saude } from '../../lib/tipos';
+import type { Indicadores, RelatorioStatus, Saude } from '../../lib/tipos';
 import { dia, hoje, iso } from '../../motor/datas';
+import { type Cadencia, desvioDaLinhaDeBase, fimDaSprint, periodoDaSprint, rotuloSprint, sprintDe } from '../../motor/sprints';
 import { Campo, Dialogo, Erro, Escolha, Esqueleto, PillSaude, SAUDE, useAvisos, useConfirmar, Vazio } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
 import { MdEditor, MdVista, useMencoes } from '../../ui/Markdown';
 import { CampoData } from '../Tarefa';
 import { usePlanoAtual } from './contexto';
 
+/** A sprint do relatório: a que a fotografia guardou ou, sem ela (os
+    relatórios antigos), a da data na cadência de hoje. */
+function sprintDoRelatorio(r: RelatorioStatus, c: Cadencia): number {
+  const n = (r.indicadores as Partial<Indicadores> | null)?.sprint?.numero;
+  return typeof n === 'number' ? n : sprintDe(c, dia(r.data));
+}
+
 export default function Status() {
-  const { id, codigo, dados, gestor } = usePlanoAtual();
+  const { id, codigo, dados, gestor, pc } = usePlanoAtual();
   const q = useRelatorios(id);
   const nome = useNome();
   const qc = useQueryClient();
@@ -48,9 +58,9 @@ export default function Status() {
         {lista.length > 0 && (
           <ol className="st-trilha" aria-label="Saúde nos últimos relatórios">
             {[...lista].slice(0, 12).reverse().map(r => (
-              <li key={r.id} title={`${dataBr(r.data)}: ${SAUDE[r.saude].rotulo}`}>
+              <li key={r.id} title={`${rotuloSprint(sprintDoRelatorio(r, pc.cadencia))}, ${dataBr(r.data)}: ${SAUDE[r.saude].rotulo}`}>
                 <span className={`st-ponto st-${SAUDE[r.saude].tom}`} aria-hidden="true" />
-                <span className="mini">{dataMedia(r.data, ano)}</span>
+                <span className="mini">{rotuloSprint(sprintDoRelatorio(r, pc.cadencia))}</span>
               </li>
             ))}
           </ol>
@@ -67,16 +77,19 @@ export default function Status() {
           {lista.map(r => {
             const i = (r.indicadores ?? {}) as Record<string, unknown>;
             const evm = (i.evm ?? {}) as Record<string, unknown>;
+            const sp = (i as Partial<Indicadores>).sprint;
+            const n = sprintDoRelatorio(r, pc.cadencia);
+            const desvio = typeof i.desvio_fim === 'number' ? i.desvio_fim : null;
             return (
-              <article key={r.id} className="painel st-rel">
+              <article key={r.id} className="painel st-rel" aria-labelledby={`st-${r.id}`}>
                 <header className="st-rel-cab">
                   <div>
-                    <h2>{dataMedia(r.data, ano)}</h2>
+                    <h2 id={`st-${r.id}`}>{rotuloSprint(n)} <span className="st-rel-data">· {dataMedia(r.data, ano)}</span></h2>
                     <span className="mini">{r.autor ? nome(r.autor) : ''}{r.autor ? ', ' : ''}{relativo(r.criado_em)}</span>
                   </div>
                   <PillSaude saude={r.saude} />
                   <div className="st-rel-acoes">
-                    <button className="icbtn sm" aria-label="Baixar em Markdown" title="Baixar em Markdown" onClick={() => exportarStatusMd(codigo, dados.plano.nome, r, SAUDE[r.saude].rotulo, r.autor ? nome(r.autor) : '')}><Ic n="baixar" /></button>
+                    <button className="icbtn sm" aria-label="Baixar em Markdown" title="Baixar em Markdown" onClick={() => exportarStatusMd(codigo, dados.plano.nome, r, SAUDE[r.saude].rotulo, r.autor ? nome(r.autor) : '', n, pc.diasSprint)}><Ic n="baixar" /></button>
                     {gestor && <button className="icbtn sm" aria-label="Editar o relatório" onClick={() => setEditando(r)}><Ic n="editar" /></button>}
                     {gestor && <button className="icbtn sm" aria-label="Excluir o relatório" onClick={() => void excluir(r)}><Ic n="lixo" /></button>}
                   </div>
@@ -92,10 +105,13 @@ export default function Status() {
                   <dl className="st-foto">
                     <div><dt>Progresso</dt><dd>{pct(Number(i.progresso))}</dd></div>
                     <div><dt>Concluídas</dt><dd>{String(i.concluidas ?? '')} de {String(i.tarefas ?? '')}</dd></div>
+                    {sp && <div><dt>Entregues na {rotuloSprint(sp.numero)}</dt><dd>{sp.entregues}</dd></div>}
+                    {sp && <div><dt>A entregar na {rotuloSprint(sp.numero)}</dt><dd>{sp.pendentes}</dd></div>}
                     <div><dt>Atrasadas</dt><dd>{String(i.atrasadas ?? '')}</dd></div>
                     <div><dt>Marcos atrasados</dt><dd>{String(i.marcos_atrasados ?? '')}</dd></div>
+                    {desvio !== null && <div><dt>Término</dt><dd>{desvioDaLinhaDeBase(desvio, pc.diasSprint)}</dd></div>}
                     <div><dt>SPI</dt><dd>{evm.spi == null ? 'n/d' : indice(Number(evm.spi))}</dd></div>
-                    <div><dt>CPI</dt><dd>{evm.cpi == null ? 'n/d' : indice(Number(evm.cpi))}</dd></div>
+                    {evm.cpi != null && <div><dt>CPI</dt><dd>{indice(Number(evm.cpi))}</dd></div>}
                   </dl>
                 )}
               </article>
@@ -117,16 +133,19 @@ function EditorStatus({ r, ultimo, onFechar }: { r: RelatorioStatus | null; ulti
 
   const rascunho = useMemo(() => {
     const desde = ultimo?.data ?? pc.inicioProjeto;
-    const hj = hoje();
+    const cad = pc.cadencia;
+    // o que vem: o que tem trabalho até o fim da próxima sprint (as atrasadas inclusive)
+    const ate = fimDaSprint(cad, sprintDe(cad, hoje()) + 1);
     const feitas: string[] = [], proximas: string[] = [];
     for (const no of pc.arvore.lista) {
       const it = no.item.cartao;
       if (no.filhos.length) continue;
       const fim = it.fim_real ?? it.concluida_em?.slice(0, 10) ?? null;
-      if (it.status === 'concluida' && fim && fim >= desde) feitas.push(`- [x] ${it.codigo} ${it.titulo}`);
+      if (it.status === 'concluida' && fim && fim >= desde) feitas.push(`- [x] ${it.codigo} ${it.titulo} (${rotuloSprint(sprintDe(cad, dia(fim)))})`);
       const c = pc.resultado.itens.get(it.id);
-      if (it.status !== 'concluida' && c && (dia(c.inicio) <= hj + 14 || dia(c.prazo) <= hj + 14)) {
-        proximas.push(`- [ ] ${it.codigo} ${it.titulo} (${it.tipo === 'marco' ? 'marco em' : 'até'} ${dataBr(c.prazo)})`);
+      if (it.status !== 'concluida' && c && dia(c.inicio) <= ate) {
+        const s = rotuloSprint(sprintDe(cad, dia(c.prazo)));
+        proximas.push(`- [ ] ${it.codigo} ${it.titulo} (${it.tipo === 'marco' ? `marco, ${s}, ${dataBr(c.prazo)}` : `${s}, até ${dataBr(c.prazo)}`})`);
       }
     }
     return { feitas: feitas.join('\n'), proximas: proximas.slice(0, 25).join('\n') };
@@ -161,7 +180,10 @@ function EditorStatus({ r, ultimo, onFechar }: { r: RelatorioStatus | null; ulti
     <Dialogo aberto onFechar={onFechar} largo titulo={r ? `Relatório de ${dataBr(r.data)}` : 'Novo relatório de status'}
       rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn claro" disabled={ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : r ? 'Salvar' : 'Publicar'}</button></>}>
       <div className="form-grade">
-        <Campo rotulo="Data" htmlFor="st-data"><CampoData id="st-data" valor={data} onMudar={setData} /></Campo>
+        <Campo rotulo="Data" htmlFor="st-data"
+          ajuda={data ? `Na ${rotuloSprint(sprintDe(pc.cadencia, dia(data)))}, de ${periodoDaSprint(pc.cadencia, sprintDe(pc.cadencia, dia(data)))}.` : undefined}>
+          <CampoData id="st-data" valor={data} onMudar={setData} />
+        </Campo>
         <Campo rotulo="Saúde" htmlFor="st-saude"><Escolha id="st-saude" valor={saude} opcoes={(Object.keys(SAUDE) as Saude[]).map(k => ({ valor: k, rotulo: SAUDE[k].rotulo }))} onMudar={setSaude} /></Campo>
         <Campo rotulo="Avisar a equipe" ajuda="O grupo do plano e quem está engajado.">
           <div className="chave" role="radiogroup" aria-label="Avisar a equipe">

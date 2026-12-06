@@ -11,7 +11,7 @@
    mostra e se digita: numa sprint de duas semanas, com cinco dias úteis
    em cada uma, 1,5 sprint são 15 dias úteis. */
 
-import { type Dia, dia } from './datas';
+import { type Dia, dia, iso } from './datas';
 
 export interface Cadencia {
   /** quantas semanas a sprint dura (1 a 8) */
@@ -58,6 +58,13 @@ export function rotuloSprint(n: number): string {
   return `S${n}`;
 }
 
+const diaMes = (d: Dia) => { const s = iso(d); return `${s.slice(8, 10)}/${s.slice(5, 7)}`; };
+
+/** O período da sprint n, do primeiro ao último dia (corrido): '07/12 a 20/12'. */
+export function periodoDaSprint(c: Cadencia, n: number): string {
+  return `${diaMes(inicioDaSprint(c, n))} a ${diaMes(fimDaSprint(c, n))}`;
+}
+
 /** As sprints de um intervalo: 'S24', ou 'S24–S26' quando passa de uma. */
 export function rotuloSprints(a: number | null | undefined, b: number | null | undefined): string {
   const x = a ?? b, y = b ?? a;
@@ -79,10 +86,26 @@ export function numeroSprints(diasUteis: number, porSprint: number): string {
   return fmt.format(diasUteis / porSprint);
 }
 
-/** A duração por extenso: '0,5 sprint', '1,5 sprint', '2 sprints' (abaixo de 2, no singular). */
-export function textoSprints(diasUteis: number, porSprint: number): string {
-  const n = diasUteis / porSprint;
-  return `${fmt.format(n)} ${Math.abs(n) < 2 ? 'sprint' : 'sprints'}`;
+/** A duração por extenso: '0,5 sprint', '1,5 sprint', '2 sprints' (abaixo de 2, no singular).
+    Até duas casas; um desvio pede uma ('casas'). */
+export function textoSprints(diasUteis: number, porSprint: number, casas = 2): string {
+  const f = casas === 2 ? fmt : new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: casas });
+  const n = Number((diasUteis / porSprint).toFixed(casas));
+  return `${f.format(n)} ${Math.abs(n) < 2 ? 'sprint' : 'sprints'}`;
+}
+
+/** Um desvio em sprints, com uma casa e sinal: '+0,4 sprint', '−1,5 sprint',
+    '0 sprint'. O que não chega a 0,1 sprint fica '+<0,1 sprint', para não
+    parecer zero. Sem 'sinal', só o tamanho: '0,4 sprint'. */
+export function desvioEmSprints(dias: number, porSprint: number, sinal = true): string {
+  const t = textoSprints(Math.abs(dias), porSprint, 1);
+  const texto = dias !== 0 && t.startsWith('0 ') ? '<0,1 sprint' : t;
+  return sinal && dias !== 0 ? `${dias > 0 ? '+' : '−'}${texto}` : texto;
+}
+
+/** O desvio do término previsto: '+0,4 sprint da linha de base' ou 'Na linha de base'. */
+export function desvioDaLinhaDeBase(diasUteis: number, porSprint: number): string {
+  return diasUteis === 0 ? 'Na linha de base' : `${desvioEmSprints(diasUteis, porSprint)} da linha de base`;
 }
 
 /** Dias úteis por extenso: '1 dia útil', '15 dias úteis'. */

@@ -133,6 +133,8 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setRasc(alocs.map(a => ({ registro: a.registro, unidades: String(Math.round(Number(a.unidades) * 100)), trabalho: a.trabalho_h == null ? '' : String(a.trabalho_h) }))), [it.id, dados]);
   const [novaPessoa, setNovaPessoa] = useState<number | null>(null);
+  // o plano por sprint não pede horas; quem já tem trabalho em horas continua com o campo
+  const comTrabalho = new Set(alocs.filter(a => a.trabalho_h != null).map(a => a.registro));
   const gravarPessoas = async () => {
     const lista = [];
     for (const x of rasc) {
@@ -318,7 +320,9 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
 
       {aba === 'pessoas' && (
         <div className="insp-corpo">
-          <p className="insp-nota">Responsável: {it.responsavel ? nome(it.responsavel) : 'ninguém ainda'}. As unidades são a fração do dia (100% é o dia inteiro de {num(pc.horasDia, 1)} h); o trabalho em horas, se preenchido, vence as unidades.</p>
+          <p className="insp-nota">Responsável: {it.responsavel ? nome(it.responsavel) : 'ninguém ainda'}. {dados.plano.lanca_horas
+            ? `As unidades são a fração do dia (100% é o dia inteiro de ${num(pc.horasDia, 1)} h, 1 FTE); o trabalho em horas, se preenchido, vence as unidades.`
+            : 'As unidades são a dedicação à tarefa: 100% é tempo integral (1 FTE), 50% é meio período.'}</p>
           <ul className="insp-lista pessoas">
             {rasc.map((x, k) => (
               <li key={x.registro}>
@@ -326,8 +330,12 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
                 <span className="insp-pessoa">{nome(x.registro)}</span>
                 <input className="insp-un-in" aria-label={`Unidades de ${nome(x.registro)} em %`} value={x.unidades} disabled={!editor}
                   onChange={e => setRasc(rasc.map((y, j) => (j === k ? { ...y, unidades: e.target.value } : y)))} /><span className="insp-un">%</span>
-                <input className="insp-un-in" aria-label={`Trabalho de ${nome(x.registro)} em horas`} placeholder="h" value={x.trabalho} disabled={!editor}
-                  onChange={e => setRasc(rasc.map((y, j) => (j === k ? { ...y, trabalho: e.target.value } : y)))} /><span className="insp-un">h</span>
+                {(dados.plano.lanca_horas || comTrabalho.has(x.registro)) && (
+                  <>
+                    <input className="insp-un-in" aria-label={`Trabalho de ${nome(x.registro)} em horas`} placeholder="h" value={x.trabalho} disabled={!editor}
+                      onChange={e => setRasc(rasc.map((y, j) => (j === k ? { ...y, trabalho: e.target.value } : y)))} /><span className="insp-un">h</span>
+                  </>
+                )}
                 {editor && <button className="icbtn sm" onClick={() => setRasc(rasc.filter((_, j) => j !== k))} aria-label={`Tirar ${nome(x.registro)}`}><Ic n="fechar" /></button>}
               </li>
             ))}

@@ -112,11 +112,12 @@ export function useHoras(planoId: string | null | undefined) {
   });
 }
 
-export function useCarga(de: string, ate: string, passo: 'dia' | 'semana' | 'mes', registros?: number[] | null) {
+export function useCarga(de: string, ate: string, passo: 'dia' | 'semana' | 'mes' | 'sprint', registros?: number[] | null, ativa = true) {
   return useQuery({
     queryKey: ['carga', de, ate, passo, registros?.join(',') ?? 'todos'],
     queryFn: async () => (await rpc<LinhaCarga[] | null>('pj_carga', { p_de: de, p_ate: ate, p_passo: passo, p_registros: registros ?? null })) ?? [],
     staleTime: 60_000,
+    enabled: ativa,
   });
 }
 

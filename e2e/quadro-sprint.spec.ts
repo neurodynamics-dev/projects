@@ -5,6 +5,7 @@
    e o quadro recusa, dizendo por quê, o que as dependências não deixam. */
 
 import type { Page } from '@playwright/test';
+import { moverPeloTeclado } from './arrastar';
 import { expect, test } from './base';
 import { cartao } from './mock';
 
@@ -16,19 +17,6 @@ const S26 = /^S26, 21\/12 a 03\/01$/;
 const S27 = /^S27, 04\/01 a 17\/01$/;
 const ADIANTE = /^Mais adiante, S28 em diante$/;
 
-/** pega o cartão, anda com as setas e solta, esperando o leitor de tela a cada passo */
-async function moverPeloTeclado(page: Page, titulo: string, setas: string[], destino: RegExp) {
-  const c = cartao(titulo);
-  const anuncio = page.locator('[id^="DndLiveRegion"]');
-  await cartaoNa(page, `${c.codigo} ${titulo}`).focus();
-  await page.keyboard.press('Space');
-  await expect(anuncio).toContainText(`Pegou ${c.codigo}`);
-  for (const s of setas) await page.keyboard.press(s);
-  await expect(anuncio).toHaveText(destino);
-  await page.keyboard.press('Space');
-  await expect(anuncio).toContainText(`${c.codigo} solto`);
-  return c;
-}
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/#/p/EQUIO/quadro');

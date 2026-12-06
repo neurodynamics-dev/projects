@@ -15,8 +15,13 @@ test('cada plano com a saúde, o progresso e o desvio da linha de base', async (
   await expect(equio).toContainText('Équio');
   await expect(equio).toContainText('Em risco');
   await expect(equio).toContainText('41%');
-  // o desvio é em dias úteis, o mesmo da visão geral do plano
-  await expect(equio).toContainText('+4d');
+  // o desvio é em sprints, o mesmo da visão geral do plano: 4 dias úteis numa sprint de 10
+  const desvio = equio.getByRole('cell').nth(7);
+  await expect(desvio).toHaveText('+0,4 sprint');
+  await expect(desvio).toHaveAttribute('title', '4 dias úteis depois da linha de base');
+  // cada data com a sprint dela: o Équio vai da S20 à S32, e o fim desejado é na S33
+  const datas = equio.getByRole('cell').filter({ hasText: /\d\d\/\d\d\/\d\d/ });
+  await expect(datas).toHaveText([/^05\/10\/26\s*S20$/, /^22\/03\/27\s*S32$/, /^31\/03\/27\s*S33$/]);
   await expect(equio).toContainText('Protótipo funcional');
 
   await expect(linha(page, 'TRB-5')).toContainText('No prazo');
@@ -34,6 +39,9 @@ test('a busca e a linha do tempo', async ({ page }) => {
   await page.getByPlaceholder('Buscar por código ou nome').fill('');
   await page.getByRole('button', { name: 'Linha do tempo' }).click();
   await expect(page.getByRole('img', { name: 'Linha do tempo dos planos' })).toBeVisible();
+  // a barra diz as sprints e as datas
+  await expect(page.locator('.rm-linha').filter({ hasText: 'EQUIO' }).locator(':scope > title'))
+    .toHaveText('EQUIO Équio: S20 a S32 (05/10/26 a 22/03/27); em risco');
 });
 
 test('abrir um plano pela linha da tabela', async ({ page }) => {

@@ -1,9 +1,12 @@
 /* A carga da equipe: o mapa de recursos de todos os planos (o Resource
-   Usage do Project, o Team Planner do OpenProject), por semana ou por mês.
-   Cada célula é o uso da capacidade: as horas alocadas nas tarefas (ou o
-   compromisso firmado nos engajamentos) sobre a capacidade sem as
-   ausências. A página de uma pessoa abre a carga plano a plano, a
-   capacidade com o histórico, os engajamentos e as tarefas abertas. */
+   Usage do Project, o Team Planner do OpenProject), por sprint (o padrão),
+   por semana ou por mês. Cada célula é o uso da capacidade: o alocado nas
+   tarefas (ou o compromisso firmado nos engajamentos) sobre a capacidade
+   sem as ausências. Por sprint, a medida é o FTE: as horas sobre as de uma
+   pessoa em tempo integral na sprint (as horas de um FTE na semana, da
+   Configuração, vezes as semanas da sprint); por semana e por mês, horas.
+   A página de uma pessoa abre a carga plano a plano, a capacidade com o
+   histórico, os engajamentos e as tarefas abertas. */
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -12,13 +15,14 @@ import { chaves, useCapacidades, useCarga, useCarteira, useConfig, useEngajament
 import { dataBr, dataCurta, dataMedia, horas, lerNumero, nomeMes, num, pct } from '../lib/formato';
 import { useNome, useSessao } from '../lib/sessao';
 import type { LinhaCarga } from '../lib/tipos';
-import { hoje, inicioMes, inicioSemana, iso, somarMeses } from '../motor/datas';
+import { dia, hoje, inicioMes, inicioSemana, iso, somarMeses } from '../motor/datas';
+import { type Cadencia, cadenciaDe, fimDaSprint, inicioDaSprint, periodoDaSprint, rotuloSprint, sprintDe } from '../motor/sprints';
 import { Avatar, Cab, Campo, Dialogo, Erro, Escolha, Esqueleto, Pill, STATUS_CARTAO, useAvisos, useConfirmar, Vazio } from '../ui/comum';
 import { Ic } from '../ui/icones';
 import { hCurta, MapaCalor, periodos } from '../ui/graficos';
 import { CampoData } from './Tarefa';
 
-type Passo = 'semana' | 'mes';
+type Passo = 'sprint' | 'semana' | 'mes';
 type Medida = 'alocado' | 'engajado';
 
 interface Soma { cap: number; aus: number; alocado: number; engajado: number; planos: Map<string, { alocado: number; engajado: number }> }
@@ -42,8 +46,12 @@ function somar(linhas: LinhaCarga[]) {
   return m;
 }
 
-/** A janela: 12 semanas ou 6 meses a partir de hoje, deslocada. */
-function janela(passo: Passo, desloc: number) {
+/** A janela: 6 sprints, 12 semanas ou 6 meses a partir de hoje, deslocada. */
+function janela(passo: Passo, desloc: number, cad: Cadencia) {
+  if (passo === 'sprint') {
+    const n = sprintDe(cad, hoje()) + desloc * 6;
+    return { de: iso(inicioDaSprint(cad, n)), ate: iso(fimDaSprint(cad, n + 5)) };
+  }
   if (passo === 'mes') {
     const ini = somarMeses(inicioMes(hoje()), desloc * 6);
     return { de: iso(ini), ate: iso(somarMeses(ini, 6) - 1) };
@@ -52,21 +60,57 @@ function janela(passo: Passo, desloc: number) {
   return { de: iso(ini), ate: iso(ini + 12 * 7 - 1) };
 }
 
-const rotuloPeriodo = (p: string, passo: Passo) => passo === 'mes' ? `${nomeMes(Number(p.slice(5, 7)))} ${p.slice(2, 4)}` : dataCurta(p).slice(0, 5);
+/** Os períodos da janela: o primeiro dia de cada sprint, a segunda de cada semana ou o dia 1 de cada mês. */
+function periodosDe(passo: Passo, de: string, ate: string, cad: Cadencia): string[] {
+  if (passo !== 'sprint') return periodos(de, ate, passo);
+  const r: string[] = [];
+  for (let n = sprintDe(cad, dia(de)); inicioDaSprint(cad, n) <= dia(ate); n++) r.push(iso(inicioDaSprint(cad, n)));
+  return r;
+}
+
+/** A medida da tela: a cadência da equipe e, por sprint, o FTE; por semana e por mês, as horas. */
+function useMedida(passo: Passo) {
+  const cfg = useConfig();
+  return useMemo(() => {
+    const cad = cadenciaDe(null, cfg.data);
+    const hFte = Number(cfg.data?.horas_fte) || 40;
+    // as horas de uma pessoa em tempo integral no período (a sprint)
+    const base = hFte * cad.semanas;
+    const fte = passo === 'sprint';
+    return {
+      cad, fte, hFte, pronta: !!cfg.data || cfg.isError,
+      /** o valor curto, para a célula */
+      curto: (h: number) => (fte ? num(h / base, 2) : hCurta(h)),
+      /** com a unidade, para a dica e os totais */
+      longo: (h: number) => (fte ? `${num(h / base, 2)} FTE` : horas(h)),
+      /** por período, em média: '2,6 FTE' */
+      media: (h: number, periodos: number) => (fte ? `${num(h / base / Math.max(1, periodos), 1)} FTE` : horas(h, 0)),
+      rotulo: (p: string) => (passo === 'mes' ? `${nomeMes(Number(p.slice(5, 7)))} ${p.slice(2, 4)}` : passo === 'sprint' ? rotuloSprint(sprintDe(cad, dia(p))) : dataCurta(p).slice(0, 5)),
+      /** o período por extenso, para a dica */
+      extenso: (p: string) => (passo === 'mes' ? `${nomeMes(Number(p.slice(5, 7)))} ${p.slice(2, 4)}` : passo === 'sprint'
+        ? `${rotuloSprint(sprintDe(cad, dia(p)))} (${periodoDaSprint(cad, sprintDe(cad, dia(p)))})` : `semana de ${dataBr(p)}`),
+      /** o cabeçalho da coluna: na sprint, o número e o primeiro dia */
+      cabecalho: (p: string) => (passo === 'sprint'
+        ? <>{rotuloSprint(sprintDe(cad, dia(p)))} <span className="ca-col-dia">{dataCurta(p).slice(0, 5)}</span></>
+        : passo === 'mes' ? `${nomeMes(Number(p.slice(5, 7)))} ${p.slice(2, 4)}` : dataCurta(p).slice(0, 5)),
+    };
+  }, [cfg.data, cfg.isError, passo]);
+}
 
 function Controles({ passo, setPasso, medida, setMedida, desloc, setDesloc, de, ate }: {
   passo: Passo; setPasso: (p: Passo) => void; medida: Medida; setMedida: (m: Medida) => void;
   desloc: number; setDesloc: (f: (d: number) => number) => void; de: string; ate: string;
 }) {
-  const passos = passo === 'mes' ? '6 meses' : '12 semanas';
+  const passos = passo === 'mes' ? '6 meses' : passo === 'sprint' ? '6 sprints' : '12 semanas';
   return (
     <>
       <div className="seg" role="group" aria-label="Período">
+        <button className={passo === 'sprint' ? 'on' : ''} aria-pressed={passo === 'sprint'} onClick={() => { setPasso('sprint'); setDesloc(() => 0); }}>Sprints</button>
         <button className={passo === 'semana' ? 'on' : ''} aria-pressed={passo === 'semana'} onClick={() => { setPasso('semana'); setDesloc(() => 0); }}>Semanas</button>
         <button className={passo === 'mes' ? 'on' : ''} aria-pressed={passo === 'mes'} onClick={() => { setPasso('mes'); setDesloc(() => 0); }}>Meses</button>
       </div>
       <div className="seg" role="group" aria-label="Medida">
-        <button className={medida === 'alocado' ? 'on' : ''} aria-pressed={medida === 'alocado'} onClick={() => setMedida('alocado')} title="As horas das tarefas em que a pessoa está alocada">Alocado</button>
+        <button className={medida === 'alocado' ? 'on' : ''} aria-pressed={medida === 'alocado'} onClick={() => setMedida('alocado')} title="O trabalho das tarefas em que a pessoa está alocada">Alocado</button>
         <button className={medida === 'engajado' ? 'on' : ''} aria-pressed={medida === 'engajado'} onClick={() => setMedida('engajado')} title="O compromisso firmado nos engajamentos (FTE)">Engajado</button>
       </div>
       <button className="icbtn" aria-label={`${passos} antes`} onClick={() => setDesloc(d => d - 1)}><Ic n="esquerda" /></button>
@@ -86,16 +130,17 @@ export default function Carga({ registro }: { registro?: number }) {
 function Equipe() {
   const s = useSessao();
   const nome = useNome();
-  const [passo, setPasso] = useState<Passo>('semana');
+  const [passo, setPasso] = useState<Passo>('sprint');
   const [medida, setMedida] = useState<Medida>('alocado');
   const [desloc, setDesloc] = useState(0);
   const [grupo, setGrupo] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
   const [soComCarga, setSoComCarga] = useState(false);
   const [ordem, setOrdem] = useState<'nome' | 'carga'>('nome');
-  const { de, ate } = janela(passo, desloc);
-  const q = useCarga(de, ate, passo, null);
-  const colunas = useMemo(() => periodos(de, ate, passo).map(p => ({ chave: p, p })), [de, ate, passo]);
+  const u = useMedida(passo);
+  const { de, ate } = janela(passo, desloc, u.cad);
+  const q = useCarga(de, ate, passo, null, u.pronta);
+  const colunas = useMemo(() => periodosDe(passo, de, ate, u.cad).map(p => ({ chave: p, p })), [de, ate, passo, u.cad]);
   const mapa = useMemo(() => somar(q.data ?? []), [q.data]);
   const valor = (x: Soma) => medida === 'alocado' ? x.alocado : x.engajado;
 
@@ -145,7 +190,7 @@ function Equipe() {
   const nomeDoGrupo = useNomeDoGrupo();
   const opcoesGrupo = useMemo(() => s.grupos.filter(g => !g.reservado).map(g => ({ valor: g.nome as string | null, rotulo: nomeDoGrupo(g.id) }))
     .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')), [s.grupos, nomeDoGrupo]);
-  const unidade = passo === 'mes' ? 'mês' : 'semana';
+  const unidade = passo === 'mes' ? 'mês' : passo === 'sprint' ? 'sprint' : 'semana';
 
   return (
     <>
@@ -164,18 +209,20 @@ function Equipe() {
         <span className="total">{pessoas.lista.length} {pessoas.lista.length === 1 ? 'pessoa' : 'pessoas'}</span>
       </div>
 
-      {q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : q.isLoading ? <Esqueleto linhas={10} /> : (
+      {q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : q.isLoading || !u.pronta ? <Esqueleto linhas={10} /> : (
         <>
           <div className="metricas">
-            <div className="metrica"><span className="rot">Uso da capacidade</span><span className="val">{resumo.cap > 0 ? pct(100 * resumo.uso / resumo.cap) : 'n/d'}</span><span className="var">{horas(resumo.uso, 0)} de {horas(resumo.cap, 0)}</span></div>
-            <div className="metrica"><span className="rot">Capacidade livre</span><span className="val">{horas(resumo.livre, 0)}</span><span className="var">no período, somando quem tem folga</span></div>
-            <div className={`metrica${resumo.acima ? ' st-critical' : ''}`}><span className="rot">Acima da capacidade</span><span className="val">{resumo.acima}</span><span className="var">{resumo.acima === 1 ? 'pessoa' : 'pessoas'} em algum{passo === 'mes' ? ' mês' : 'a semana'}</span></div>
+            <div className="metrica"><span className="rot">Uso da capacidade</span><span className="val">{resumo.cap > 0 ? pct(100 * resumo.uso / resumo.cap) : 'n/d'}</span>
+              <span className="var">{u.fte ? `${u.media(resumo.uso, colunas.length)} de ${u.media(resumo.cap, colunas.length)} por sprint` : `${horas(resumo.uso, 0)} de ${horas(resumo.cap, 0)}`}</span></div>
+            <div className="metrica"><span className="rot">Capacidade livre</span><span className="val">{u.media(resumo.livre, colunas.length)}</span>
+              <span className="var">{u.fte ? 'por sprint, em média, somando quem tem folga' : 'no período, somando quem tem folga'}</span></div>
+            <div className={`metrica${resumo.acima ? ' st-critical' : ''}`}><span className="rot">Acima da capacidade</span><span className="val">{resumo.acima}</span><span className="var">{resumo.acima === 1 ? 'pessoa' : 'pessoas'} em {passo === 'mes' ? 'algum mês' : passo === 'sprint' ? 'alguma sprint' : 'alguma semana'}</span></div>
           </div>
           {!pessoas.lista.length ? <Vazio icone="carga" titulo="Ninguém neste filtro" /> : (
-            <MapaCalor titulo={`Carga por ${unidade} (${medida === 'alocado' ? 'horas alocadas' : 'horas engajadas'} em todos os planos)`}
+            <MapaCalor titulo={`Carga por ${unidade} (${u.fte ? (medida === 'alocado' ? 'FTE alocado' : 'FTE engajado') : (medida === 'alocado' ? 'horas alocadas' : 'horas engajadas')} em todos os planos)`}
               linhas={pessoas.lista.map(r => ({ chave: String(r), registro: r }))} colunas={colunas}
               rotuloLinha={l => <a href={`#/pessoas/${l.registro}`} className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} decorativo />{nome(l.registro)}</a>}
-              rotuloColuna={c => rotuloPeriodo(c.p, passo)}
+              rotuloColuna={c => u.cabecalho(c.p)}
               celula={(l, c) => {
                 const x = mapa.get(`${l.registro}|${c.p}`);
                 if (!x) return null;
@@ -184,12 +231,12 @@ function Equipe() {
                 if (v <= 0 && x.aus <= 0) return null;
                 return {
                   razao: cap > 0 ? v / cap : v > 0 ? 2 : 0,
-                  texto: v > 0 ? hCurta(v) : 'aus.',
+                  texto: v > 0 ? u.curto(v) : 'aus.',
                   dica: <>
-                    <b>{nome(l.registro)}, {passo === 'mes' ? rotuloPeriodo(c.p, passo) : `semana de ${dataBr(c.p)}`}</b>
-                    <span>Capacidade: {horas(cap)}{x.aus > 0 ? ` (${horas(x.aus)} de ausência)` : ''}</span>
-                    <span>Alocado: {horas(x.alocado)}; engajado: {horas(x.engajado)}</span>
-                    {[...x.planos].filter(([, p]) => p.alocado > 0 || p.engajado > 0).map(([k, p]) => <span key={k}>{k}: {horas(medida === 'alocado' ? p.alocado : p.engajado)}</span>)}
+                    <b>{nome(l.registro)}, {u.extenso(c.p)}</b>
+                    <span>Capacidade: {u.longo(cap)}{u.fte ? ` (${horas(cap)})` : ''}{x.aus > 0 ? `; ${u.longo(x.aus)} de ausência` : ''}</span>
+                    <span>Alocado: {u.longo(x.alocado)}; engajado: {u.longo(x.engajado)}</span>
+                    {[...x.planos].filter(([, p]) => p.alocado > 0 || p.engajado > 0).map(([k, p]) => <span key={k}>{k}: {u.longo(medida === 'alocado' ? p.alocado : p.engajado)}</span>)}
                   </>,
                 };
               }}
@@ -215,13 +262,14 @@ function Pessoa({ registro }: { registro: number }) {
   const s = useSessao();
   const nome = useNome();
   const m = s.porRegistro.get(registro);
-  const [passo, setPasso] = useState<Passo>('semana');
+  const [passo, setPasso] = useState<Passo>('sprint');
   const [medida, setMedida] = useState<Medida>('alocado');
   const [desloc, setDesloc] = useState(0);
-  const { de, ate } = janela(passo, desloc);
-  const q = useCarga(de, ate, passo, [registro]);
+  const u = useMedida(passo);
+  const { de, ate } = janela(passo, desloc, u.cad);
+  const q = useCarga(de, ate, passo, [registro], u.pronta);
   const carteira = useCarteira();
-  const colunas = useMemo(() => periodos(de, ate, passo).map(p => ({ chave: p, p })), [de, ate, passo]);
+  const colunas = useMemo(() => periodosDe(passo, de, ate, u.cad).map(p => ({ chave: p, p })), [de, ate, passo, u.cad]);
   const planoPorCodigo = useMemo(() => new Map((carteira.data ?? []).map(e => [e.codigo, e])), [carteira.data]);
 
   const dadosPlanos = useMemo(() => {
@@ -249,26 +297,26 @@ function Pessoa({ registro }: { registro: number }) {
       <Cab voltar={{ href: '#/carga', rotulo: 'Carga da equipe' }} titulo={<span className="ca-titulo"><Avatar registro={registro} tamanho={36} decorativo />{m.nome}</span>}
         meta={<>{m.cargo && <span>{m.cargo}</span>}{m.departamento && <span>{m.departamento}</span>}{(m.grupos ?? []).length > 0 && <span>{(m.grupos ?? []).map(nomeDoGrupo).join(', ')}</span>}</>} />
       <div className="ferramentas"><Controles {...{ passo, setPasso, medida, setMedida, desloc, setDesloc, de, ate }} /></div>
-      {q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : q.isLoading ? <Esqueleto linhas={4} /> : (
-        <MapaCalor titulo={`Carga por plano (${medida === 'alocado' ? 'horas alocadas' : 'horas engajadas'})`} rotuloCanto="Plano"
+      {q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : q.isLoading || !u.pronta ? <Esqueleto linhas={4} /> : (
+        <MapaCalor titulo={`Carga por plano (${u.fte ? (medida === 'alocado' ? 'FTE alocado' : 'FTE engajado') : (medida === 'alocado' ? 'horas alocadas' : 'horas engajadas')})`} rotuloCanto="Plano"
           linhas={linhas} colunas={colunas}
           rotuloLinha={l => l.codigo === null ? <b>Todos os planos</b> : planoPorCodigo.get(l.codigo)
             ? <a href={`#/p/${l.codigo}/recursos`}><span className="cod">{l.codigo}</span> {planoPorCodigo.get(l.codigo)!.nome}</a> : <span className="cod">{l.codigo}</span>}
-          rotuloColuna={c => rotuloPeriodo(c.p, passo)}
+          rotuloColuna={c => u.cabecalho(c.p)}
           celula={(l, c) => {
             const cap = Math.max(0, dadosPlanos.cap.get(c.p) ?? 0);
             const h = l.codigo === null ? totalDe(c.p) : v(dadosPlanos.por.get(l.codigo)?.get(c.p));
             if (h <= 0) return null;
             return {
               razao: cap > 0 ? h / cap : 2,
-              texto: hCurta(h),
+              texto: u.curto(h),
               dica: <>
-                <b>{l.codigo ?? 'Todos os planos'}, {passo === 'mes' ? rotuloPeriodo(c.p, passo) : `semana de ${dataBr(c.p)}`}</b>
-                <span>{horas(h)} de {horas(cap)} de capacidade ({cap > 0 ? pct(100 * h / cap) : 'sem capacidade'})</span>
+                <b>{l.codigo ?? 'Todos os planos'}, {u.extenso(c.p)}</b>
+                <span>{u.longo(h)} de {u.longo(cap)} de capacidade ({cap > 0 ? pct(100 * h / cap) : 'sem capacidade'})</span>
               </>,
             };
           }}
-          totais={{ rotulo: 'Capacidade', valor: c => hCurta(Math.max(0, dadosPlanos.cap.get(c.p) ?? 0)) }} />
+          totais={{ rotulo: 'Capacidade', valor: c => u.curto(Math.max(0, dadosPlanos.cap.get(c.p) ?? 0)) }} />
       )}
       <div className="ca-grade">
         <Capacidade registro={registro} />
@@ -311,7 +359,7 @@ function Capacidade({ registro }: { registro: number }) {
       </div>
       {q.isLoading ? <Esqueleto linhas={2} /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : (
         <>
-          <p className="ca-cap"><span className="val">{num(vigente?.horas_semana ?? padrao, 1)} h</span> por semana{!vigente && <span className="mini"> (o padrão da organização)</span>}</p>
+          <p className="ca-cap"><span className="val">{num(vigente?.horas_semana ?? padrao, 1)} h</span> por semana, {num((vigente?.horas_semana ?? padrao) / (Number(cfg.data?.horas_fte) || 40), 2)} FTE{!vigente && <span className="mini"> (o padrão da organização)</span>}</p>
           {hist.length > 0 && (
             <div className="tabela-rola"><table className="tabela">
               <thead><tr><th>Desde</th><th className="num">Horas por semana</th><th>Observação</th>{pode && <th><span className="sr">Ações</span></th>}</tr></thead>

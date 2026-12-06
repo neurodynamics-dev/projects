@@ -238,6 +238,127 @@ export function escalaBonita(max: number, partes: number): number {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
 
+/* ---------------- barras por sprint (as entregas) ---------------- */
+
+export interface BarraSprint {
+  /** o número da sprint */
+  numero: number;
+  valor: number;
+  /** o período, para a dica e a tabela: '09/11 a 22/11' */
+  periodo: string;
+  /** a sprint ainda corre: o número dela ainda vai mudar */
+  andamento?: boolean;
+}
+
+/** O caminho de uma barra com a ponta de cima arredondada (4px) e a base reta, no eixo. */
+function caminhoBarra(x: number, y: number, largura: number, base: number): string {
+  const r = Math.min(4, largura / 2, base - y);
+  const x1 = x + largura;
+  return `M${x},${base}V${y + r}A${r},${r} 0 0 1 ${x + r},${y}H${x1 - r}A${r},${r} 0 0 1 ${x1},${y + r}V${base}Z`;
+}
+
+/**
+ * Uma série só, uma barra por sprint (a série não tem legenda: o título a
+ * nomeia). Barras finas, com a média das sprints fechadas como referência,
+ * e a sprint que ainda corre tracejada: o número dela ainda vai mudar.
+ * Cada sprint tem a dica, no mouse e no teclado, e a tabela é a alternativa.
+ */
+export function BarrasSprint({ barras, titulo, unidade, media }: {
+  barras: BarraSprint[];
+  titulo: string;
+  /** singular e plural: ['entrega', 'entregas'] */
+  unidade: [string, string];
+  /** a média das sprints fechadas; null não desenha a referência */
+  media?: number | null;
+}) {
+  const [ref, largura] = useLargura<HTMLDivElement>();
+  const [tabela, setTabela] = useState(false);
+  const dica = useDica();
+  const qtd = (v: number) => `${num(v, Number.isInteger(v) ? 0 : 1)} ${v === 1 ? unidade[0] : unidade[1]}`;
+  const comMedia = media != null && Number.isFinite(media);
+  const altura = 190, m = { t: 14, r: comMedia ? 70 : 12, b: 36, l: 30 };
+  const w = Math.max(220, largura), iw = w - m.l - m.r, ih = altura - m.t - m.b;
+
+  const geo = useMemo(() => {
+    const max = Math.max(1, comMedia ? media! : 0, ...barras.map(b => b.valor));
+    // são contagens: o passo da grade é inteiro
+    const passo = Math.max(1, Math.floor(escalaBonita(max, 4)));
+    const topo = Math.ceil(max / passo) * passo;
+    const banda = iw / Math.max(1, barras.length);
+    const lb = Math.min(22, Math.max(6, banda * 0.42));
+    const y = (v: number) => ih - (v / topo) * ih;
+    const grades: number[] = [];
+    for (let v = 0; v <= topo; v += passo) grades.push(v);
+    return { banda, lb, y, grades };
+  }, [barras, iw, ih, comMedia, media]);
+
+  const descricao = (b: BarraSprint) => `S${b.numero}, ${b.periodo}: ${qtd(b.valor)}${b.andamento ? ' até agora (em andamento)' : ''}`;
+
+  return (
+    <figure className="viz">
+      <figcaption className="viz-topo">
+        <span className="viz-tit">{titulo}</span>
+        <button className="btn ghost mini" onClick={() => setTabela(t => !t)} aria-pressed={tabela}>{tabela ? 'Ver gráfico' : 'Ver tabela'}</button>
+      </figcaption>
+      {tabela ? (
+        <div className="tabela-rola viz-tabela">
+          <table className="tabela">
+            <thead><tr><th>Sprint</th><th>Período</th><th className="num">{unidade[1][0].toUpperCase() + unidade[1].slice(1)}</th></tr></thead>
+            <tbody>
+              {barras.map(b => (
+                <tr key={b.numero}><td>S{b.numero}{b.andamento ? ' (em andamento)' : ''}</td><td>{b.periodo}</td><td className="num">{num(b.valor, 0)}</td></tr>
+              ))}
+            </tbody>
+            {comMedia && <tfoot><tr><td colSpan={2}>Média das sprints fechadas</td><td className="num">{num(media!, 1)}</td></tr></tfoot>}
+          </table>
+        </div>
+      ) : (
+        <div ref={ref} className="viz-corpo">
+          {largura > 0 && (
+            <svg width={w} height={altura} role="group" aria-label={titulo}>
+              <g transform={`translate(${m.l},${m.t})`}>
+                {geo.grades.map(v => (
+                  <g key={v}>
+                    {v > 0 && <line className="viz-grade" x1={0} x2={iw} y1={geo.y(v)} y2={geo.y(v)} />}
+                    <text className="viz-eixo" x={-8} y={geo.y(v)} dy="0.32em" textAnchor="end">{num(v, 0)}</text>
+                  </g>
+                ))}
+                {/* o alvo de cada sprint é a coluna inteira, maior que a barra */}
+                {barras.map((b, k) => (
+                  <rect key={`alvo-${b.numero}`} className="viz-coluna" x={k * geo.banda} y={0} width={geo.banda} height={ih}
+                    tabIndex={0} role="img" aria-label={descricao(b)}
+                    {...dica.props(<><b>S{b.numero} · {b.periodo}</b><span>{qtd(b.valor)}{b.andamento ? ' até agora' : ''}</span>{b.andamento && <span>A sprint ainda está em andamento.</span>}</>)} />
+                ))}
+                {barras.map((b, k) => b.valor > 0 && (
+                  <path key={`barra-${b.numero}`} className={`viz-barra${b.andamento ? ' andamento' : ''}`} pointerEvents="none"
+                    d={caminhoBarra(k * geo.banda + (geo.banda - geo.lb) / 2, geo.y(b.valor), geo.lb, ih)} />
+                ))}
+                <line className="viz-base" x1={0} x2={iw} y1={ih} y2={ih} />
+                {comMedia && (
+                  <g pointerEvents="none">
+                    <line className="viz-media" x1={0} x2={iw} y1={geo.y(media!)} y2={geo.y(media!)} />
+                    <text className="viz-rotulo-v viz-media-rot" x={iw + 6} y={geo.y(media!)} dy="0.32em">média {num(media!, 1)}</text>
+                  </g>
+                )}
+                {barras.map((b, k) => {
+                  const cx = (k + 0.5) * geo.banda;
+                  return (
+                    <g key={`eixo-${b.numero}`} pointerEvents="none">
+                      <text className="viz-eixo" x={cx} y={ih + 16} textAnchor="middle">S{b.numero}</text>
+                      {b.andamento && <text className="viz-eixo" x={Math.min(cx, iw + m.r - 40)} y={ih + 29} textAnchor="middle">em andamento</text>}
+                    </g>
+                  );
+                })}
+              </g>
+            </svg>
+          )}
+        </div>
+      )}
+      {dica.elemento}
+    </figure>
+  );
+}
+
 /* ---------------- mapa de calor (carga) ---------------- */
 
 export interface CelulaCalor {

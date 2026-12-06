@@ -828,6 +828,10 @@ begin
   perform ok((select (x->>'lanca_horas')::boolean and (x->>'dias_sprint')::integer = 10 from jsonb_array_elements(r) x where x->>'codigo' = 'EQUIO')
              and (select not (x->>'lanca_horas')::boolean and x->>'dias_sprint' is null from jsonb_array_elements(r) x where x->>'codigo' = 'TRB-6'),
              'se o plano lança horas, e a sprint em dias úteis');
+  perform ok((select (x->>'sprint_semanas')::integer = 2 and (x->>'sprint_inicio')::date = (select sprint_inicio from pj_config)
+                from jsonb_array_elements(r) x where x->>'codigo' = 'EQUIO')
+             and (select (x->>'sprint_semanas')::integer = 2 from jsonb_array_elements(r) x where x->>'codigo' = 'TRB-6'),
+             'a cadência das sprints, a da equipe também para quem não tem plano');
 
   perform eu(11);
   r := pj_indicadores(v_pl);
@@ -837,6 +841,19 @@ begin
   perform ok((select x->'desvio_fim' from jsonb_array_elements(pj_carteira()) x where x->>'codigo' = 'EQUIO') = r->'desvio_fim',
              'a carteira mostra o mesmo desvio, em dias úteis');
   perform ok((r->'evm'->>'ac_h')::numeric = 4, 'AC: as horas lançadas e não recusadas');
+  perform ok((r->'sprint'->>'numero')::integer = pj_sprint_de(v_pl, pj_hoje()) and (r->'sprint'->>'semanas')::integer = 2
+             and (r->'sprint'->>'fim')::date - (r->'sprint'->>'inicio')::date = 13,
+             'a sprint da data de status, com as datas');
+  perform ok((r->'sprint'->>'pendentes')::integer
+             = (select count(*) from pj_itens i join atividades a on a.id = i.atividade_id
+                 where i.plano_id = v_pl and not a.arquivada and i.tipo <> 'marco' and a.status <> 'concluida'
+                   and a.prazo <= (r->'sprint'->>'fim')::date
+                   and not exists (select 1 from pj_itens c where c.pai_id = i.atividade_id)),
+             'o que falta entregar até o fim da sprint: as tarefas abertas que terminam nela ou antes');
+  perform ok(jsonb_array_length(r->'sprint'->'entregas') between 1 and 6
+             and (r->'sprint'->'entregas'->-1->>'numero')::integer = (r->'sprint'->>'numero')::integer
+             and (r->'sprint'->'entregas'->-1->>'entregues')::integer = (r->'sprint'->>'entregues')::integer,
+             'as entregas por sprint terminam na atual');
   perform eu(4);
   perform ok(pj_indicadores(v_pl)->'evm' ? 'bac', 'a gestão vê o dinheiro');
   perform ok(jsonb_array_length(pj_evm_serie(v_pl)->'serie') > 0, 'a curva S');

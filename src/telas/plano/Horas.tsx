@@ -13,7 +13,7 @@ import { useNome, useSessao } from '../../lib/sessao';
 import type { Hora } from '../../lib/tipos';
 import { hoje, iso } from '../../motor/datas';
 import { horasPorDia } from '../../motor/recursos';
-import { Campo, Dialogo, Erro, Escolha, Esqueleto, type Opcao, Pill, useAvisos, useConfirmar, Vazio } from '../../ui/comum';
+import { Alerta, Campo, Dialogo, Erro, Escolha, Esqueleto, type Opcao, Pill, useAvisos, useConfirmar, Vazio } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
 import { CampoData } from '../Tarefa';
 import { usePlanoAtual } from './contexto';
@@ -98,8 +98,13 @@ export default function Horas() {
         </>}
         <span className="total">{vista === 'lancamentos' ? `${lista.length} lançamentos, ${horas(total)}` : ''}</span>
         <button className="btn ghost mini" onClick={() => exportarHorasCsv(codigo, todas, nome, id => pc.porId.get(id ?? '')?.codigo ?? '')}><Ic n="baixar" />CSV</button>
-        <button className="btn claro mini" onClick={() => setEditando('nova')}><Ic n="mais" />Lançar horas</button>
+        {dados.plano.lanca_horas && <button className="btn claro mini" onClick={() => setEditando('nova')}><Ic n="mais" />Lançar horas</button>}
       </div>
+      {!dados.plano.lanca_horas && (
+        <Alerta tom="idle" titulo="Este plano vai por sprint, sem horas">
+          As horas já lançadas ficam aqui para consulta, correção e aprovação; lançamento novo, não.{gestor ? <> Para voltar a lançar, ligue as horas em <a href={`#/p/${codigo}/ajustes`}>Ajustes</a>.</> : ''}
+        </Alerta>
+      )}
 
       {vista === 'tarefas' ? <PlanejadoRealizado horasLancadas={todas} /> : (
         <>

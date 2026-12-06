@@ -4,6 +4,7 @@
 
 import { PROJECTS_URL } from '../config';
 import { dia, iso } from '../motor/datas';
+import { desvioDaLinhaDeBase } from '../motor/sprints';
 import { csvDoCronograma, dataBr, escreverCsv } from '../portabilidade/csv';
 import { escreverIcal, type EventoIcal } from '../portabilidade/ical';
 import { lerExtras, pessoasDosExtras } from '../portabilidade/extras';
@@ -194,9 +195,9 @@ export function exportarHorasCsv(codigo: string, hs: Hora[], nomeDe: (r: number)
 }
 
 /** Um relatório de status em Markdown (para colar num e-mail, num wiki ou no git). */
-export function exportarStatusMd(codigo: string, nomePlano: string, r: RelatorioStatus, rotuloSaude: string, autor: string) {
+export function exportarStatusMd(codigo: string, nomePlano: string, r: RelatorioStatus, rotuloSaude: string, autor: string, sprint?: number, diasSprint?: number) {
   const partes = [
-    `# ${codigo} ${nomePlano}: status de ${dataBr(r.data)}`,
+    `# ${codigo} ${nomePlano}: status ${sprint !== undefined ? `da S${sprint} (${dataBr(r.data)})` : `de ${dataBr(r.data)}`}`,
     '',
     `**Saúde:** ${rotuloSaude}  `,
     `**Autor:** ${autor}`,
@@ -212,11 +213,19 @@ export function exportarStatusMd(codigo: string, nomePlano: string, r: Relatorio
     const evm = (i.evm ?? {}) as Record<string, unknown>;
     partes.push('', '## Indicadores', '', '| Indicador | Valor |', '| --- | --- |',
       `| Progresso | ${String(i.progresso ?? '')}% |`,
-      `| Tarefas concluídas | ${String(i.concluidas ?? '')} de ${String(i.tarefas ?? '')} |`,
+      `| Tarefas concluídas | ${String(i.concluidas ?? '')} de ${String(i.tarefas ?? '')} |`);
+    const sp = i.sprint as { numero?: number; entregues?: number; pendentes?: number } | undefined;
+    if (sp && typeof sp.numero === 'number') {
+      partes.push(`| Entregues na S${sp.numero} | ${String(sp.entregues ?? '')} |`, `| A entregar na S${sp.numero} | ${String(sp.pendentes ?? '')} |`);
+    }
+    partes.push(
       `| Atrasadas | ${String(i.atrasadas ?? '')} |`,
-      `| Marcos atrasados | ${String(i.marcos_atrasados ?? '')} |`,
-      `| SPI | ${evm.spi == null ? 'n/d' : String(evm.spi).replace('.', ',')} |`,
-      `| CPI | ${evm.cpi == null ? 'n/d' : String(evm.cpi).replace('.', ',')} |`);
+      `| Marcos atrasados | ${String(i.marcos_atrasados ?? '')} |`);
+    if (typeof i.desvio_fim === 'number' && diasSprint) {
+      partes.push(`| Término | ${desvioDaLinhaDeBase(i.desvio_fim, diasSprint)} |`);
+    }
+    partes.push(`| SPI | ${evm.spi == null ? 'n/d' : String(evm.spi).replace('.', ',')} |`);
+    if (evm.cpi != null) partes.push(`| CPI | ${String(evm.cpi).replace('.', ',')} |`);
   }
   partes.push('', `<sub>${PROJECTS_URL}/#/p/${codigo}/status</sub>`, '');
   baixar(`${codigo}-status-${r.data}.md`, partes.join('\n'), 'text/markdown;charset=utf-8');
