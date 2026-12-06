@@ -12,7 +12,9 @@ import type {
   NaoConformidade,
   OrdemMudanca,
   PedidoMudanca,
-  PastaEvento,
+  AutorizacaoImagem,
+  DireitosImagem,
+  PastaMidia,
   Pessoa,
   Projeto,
   Revisao,
@@ -142,8 +144,8 @@ function midia(): Item[] {
     m('MID-2026-0226', 'Placa do amplificador, revisão 3', 'nebula', 'henrique', '2026-11-14T16:45', { tipo: 'foto', familia: 'neuron', local: 'LABBIO' }, { tamanho: '3,3 MB' }),
     m('MID-2026-0218', 'Sessão de teste com voluntária', 'nebula', 'gabriela', '2026-11-11T14:00', { tipo: 'foto', familia: 'cortex', pessoas: 1, consentimento: 'valido', termoVence: '2027-11-11', local: 'Bancada 2 do LABBIO' }, { tamanho: '4,0 MB' }),
     m('MID-2026-0204', 'Vídeo: montagem da bancada 2', 'nebula', 'gabriela', '2026-10-21T10:15', { tipo: 'video', familia: 'ion', pessoas: 1, consentimento: 'valido', termoVence: '2027-10-21', local: 'Bancada 2 do LABBIO' }, { tamanho: '220 MB' }),
-    m('MID-2026-0211', 'Equipe no laboratório', 'comunicacao', 'larissa', '2026-10-30T12:00', { tipo: 'foto', familia: 'lumen', pessoas: 5, consentimento: 'valido', termoVence: '2027-06-30', local: 'LABBIO', usos: ['Site institucional'] }, { tamanho: '6,4 MB' }),
-    m('MID-2026-0199', 'Oficina de neurociência na escola', 'comunicacao', 'larissa', '2026-09-24T09:30', { tipo: 'foto', familia: 'ritmo', pessoas: 14, consentimento: 'vence', termoVence: '2026-12-24', local: 'Escola parceira', usos: ['Relatório anual'] }, { tamanho: '5,7 MB' }),
+    m('MID-2026-0211', 'Equipe no laboratório', 'comunicacao', 'larissa', '2026-10-30T12:00', { tipo: 'foto', familia: 'lumen', pessoas: 5, consentimento: 'vence', termoVence: '2027-02-14', local: 'LABBIO', usos: ['Site institucional'] }, { tamanho: '6,4 MB' }),
+    m('MID-2026-0199', 'Oficina de neurociência na escola', 'comunicacao', 'larissa', '2026-09-24T09:30', { tipo: 'foto', familia: 'ritmo', pessoas: 5, consentimento: 'valido', termoVence: '2028-09-01', local: 'Escola parceira', usos: ['Relatório anual'] }, { tamanho: '5,7 MB' }),
     m('MID-2026-0177', 'Feira de inovação, estande', 'comunicacao', 'larissa', '2026-08-15T16:20', { tipo: 'foto', familia: 'iris', pessoas: 6, consentimento: 'sem-termo', local: 'Centro de convenções' }, { tamanho: '4,9 MB' }),
     m('MID-2026-0188', 'Visita técnica ao hospital parceiro', 'clinica', 'felipe', '2026-09-03T11:10', { tipo: 'foto', familia: 'retina', pessoas: 3, consentimento: 'sem-termo', local: 'Hospital parceiro' }, { tamanho: '3,6 MB' }),
     m('MID-2026-0195', 'Peça anatômica digitalizada', 'pesquisa', 'joao', '2026-09-18T15:00', { tipo: 'modelo', familia: 'glia', local: 'LABBIO' }, { estado: 'arquivada', tamanho: '48 MB' }),
@@ -627,23 +629,84 @@ export const VISTOS: Record<string, string[]> = {
   elisa: ['ARQ-2026-0857', 'NRO-DIR-005'],
 };
 
-/* ---------- mídia: pastas de evento ---------- */
+/* ---------- mídia: autorizações de imagem ---------- */
+
+/** O termo como o servidor guarda: a situação, a validade e as pastas saem da leitura. */
+export type TermoGuardado = Omit<AutorizacaoImagem, 'situacao' | 'validaAte' | 'pastas'>;
+
+/* O cadastro da história: um termo por pessoa, assinado uma vez e válido
+   em qualquer pasta por cinco anos. Equipe com termo desde a admissão;
+   visitantes e convidados com termo emitido para a captação. */
+function termo(
+  n: number,
+  pessoa: string | null,
+  emitidaEm: string,
+  verificador: string,
+  controle: string,
+  assinadaEm?: string,
+  extra: Partial<TermoGuardado> = {},
+): TermoGuardado {
+  return {
+    codigo: `NRO-MKT-006-${n}`,
+    ...(pessoa ? { pessoa } : { emBranco: true }),
+    verificador,
+    controle,
+    emitidaEm,
+    emitidaPor: 'larissa',
+    ...(assinadaEm ? { assinatura: { data: assinadaEm, registradaPor: 'larissa', registradaEm: `${assinadaEm}T18:00` } } : {}),
+    ...extra,
+  };
+}
+
+export const AUTORIZACOES: TermoGuardado[] = [
+  termo(1, 'Marcos Vieira', '2021-08-27T10:00', 'APNP-6QQM-Z5Z9', 'CDE0960E', '2021-08-30'),
+  termo(2, 'Bruno Carvalho', '2022-02-10T14:00', 'ZBKJ-K1D3-V1P0', '6C61504B', '2022-02-14'),
+  termo(3, 'Carla Mendes', '2023-05-12T11:00', 'ACDA-TYR6-842R', '5A845841', '2023-05-15'),
+  termo(4, 'Diego Santos', '2023-08-30T09:30', '343Q-Y2CD-GT0Y', '8AD89CD0', '2023-09-01'),
+  termo(5, 'Gabriela Lima', '2024-08-01T10:00', 'K3ZC-88WF-4W0N', '493C49F8', '2024-08-05'),
+  termo(6, 'Larissa Costa', '2025-03-07T15:00', 'JZJG-SMYP-S6E7', 'DB0F7FFD', '2025-03-10'),
+  termo(7, 'Felipe Araújo', '2025-06-02T09:00', 'Y5C1-PX1D-V7WK', '638F5094', '2025-06-03'),
+  termo(8, 'Isabela Nunes', '2025-06-02T09:00', 'BYXX-GT0N-CV1N', 'C6CAEC06', '2025-06-03'),
+  // feira de inovação: seis termos nominais e duas vias em branco, na véspera
+  termo(9, 'Rafael Teixeira', '2026-08-14T15:20', 'JHV3-06Y1-VT2B', '71083586', '2026-08-15'),
+  termo(10, 'Juliana Prado', '2026-08-14T15:20', 'MF0J-DAWJ-4R6N', '26B556AE', '2026-08-15'),
+  termo(11, 'Tiago Moreira', '2026-08-14T15:20', 'C1MN-XADT-ENQ9', '150ED7B4'),
+  termo(12, 'Camila Duarte', '2026-08-14T15:20', 'GBJZ-R38F-Z9C4', '39F34862'),
+  termo(13, 'Lucas Fernandes', '2026-08-14T15:20', 'WKRY-B0NP-MMQB', '4EAA1298', '2026-08-15', {
+    revogacao: { data: '2026-11-10', nota: 'Pedido por e-mail à Comunicação em 10/11/2026.', registradaPor: 'larissa', registradaEm: '2026-11-10T16:05' },
+  }),
+  termo(14, 'Beatriz Gomes', '2026-08-14T15:20', 'PXK0-A9NG-8QCN', '7D291D25'),
+  termo(15, null, '2026-08-14T15:20', 'M4WJ-HH48-AD2A', '9B2D9497', '2026-08-15', { pessoa: 'Sofia Ramos' }),
+  termo(16, null, '2026-08-14T15:20', '4RWA-97B9-5KDB', 'A61E96CC'),
+  // oficina na escola: a professora e duas vias em branco, assinadas pelos responsáveis
+  termo(17, 'Patrícia Mendonça', '2026-09-21T10:00', 'ZK9T-EZXC-D7NY', 'C6D006E7', '2026-09-24'),
+  termo(18, null, '2026-09-21T10:00', '5R04-BVM6-D8PR', '87ACAE08', '2026-09-24', { pessoa: 'Laura Martins' }),
+  termo(19, null, '2026-09-21T10:00', 'Z6D0-G9HQ-XYP8', '3299445C', '2026-09-24', { pessoa: 'Gabriel Oliveira' }),
+  termo(20, 'Henrique Souza', '2026-10-06T11:00', 'ZS1H-PW58-BJV0', 'FD66FA71', '2026-10-08'),
+];
+
+/* ---------- mídia: pastas ---------- */
+
+/** A pasta como o servidor guarda: os nomes das pessoas; o termo de cada uma vem do cadastro, na leitura. */
+export type PastaGuardada = Omit<PastaMidia, 'direitos'> & {
+  direitos: { pessoas: boolean; declaracao: DireitosImagem['declaracao']; retratados: string[] };
+};
 
 /* Os arquivos de uma pasta da história: o nome com que chegaram e o nome
-   do padrão, {evento} {AAAA-MM-DD} {NNN}. Sem a foto de verdade: a cor
-   da família faz as vezes da miniatura. */
+   do padrão, {nome da pasta} {AAAA-MM-DD} {NNN}. Sem a foto de verdade: a
+   cor da família faz as vezes da miniatura. */
 function arquivos(
   pasta: string,
-  evento: string,
-  dataEvento: string,
+  nome: string,
+  dataPasta: string,
   pessoa: string,
   em: string,
-  lista: Array<[original: string, tipo: 'foto' | 'video', kb: number, familia: NonNullable<PastaEvento['arquivos'][number]['familia']>, tags: string[]]>,
-): PastaEvento['arquivos'] {
+  lista: Array<[original: string, tipo: 'foto' | 'video', kb: number, familia: NonNullable<PastaMidia['arquivos'][number]['familia']>, tags: string[]]>,
+): PastaMidia['arquivos'] {
   return lista.map(([original, tipo, kb, familia, tags], i) => ({
     id: `${pasta}-${String(i + 1).padStart(3, '0')}`,
     original,
-    nome: `${evento} ${dataEvento} ${String(i + 1).padStart(3, '0')}.${tipo === 'foto' ? 'jpg' : 'mp4'}`,
+    nome: `${nome} ${dataPasta} ${String(i + 1).padStart(3, '0')}.${tipo === 'foto' ? 'jpg' : 'mp4'}`,
     tipo,
     bytes: kb * 1024,
     tags,
@@ -653,10 +716,12 @@ function arquivos(
   }));
 }
 
+const comPessoas = (pessoa: string, em: string, retratados: string[]) => ({ pessoas: true, declaracao: { pessoa, em, texto: DECLARACAO_COM_PESSOAS }, retratados });
 
-export const PASTAS: PastaEvento[] = [
+export const PASTAS: PastaGuardada[] = [
   {
-    id: 'EVT-2026-0019',
+    id: 'PAS-2026-0019',
+    tipo: 'sessao',
     nome: 'Registro fotográfico do protótipo B',
     data: '2026-10-29',
     local: 'LABBIO',
@@ -664,8 +729,8 @@ export const PASTAS: PastaEvento[] = [
     criadaPor: 'henrique',
     criadaEm: '2026-10-29T17:05',
     onedrive: 'Mídia/2026/2026-10-29 Registro fotográfico do protótipo B',
-    direitos: { pessoas: false, situacao: 'sem-pessoas', declaracao: { pessoa: 'henrique', em: '2026-10-29T17:05', texto: DECLARACAO_SEM_PESSOAS }, assinados: 0 },
-    arquivos: arquivos('EVT-2026-0019', 'Registro fotográfico do protótipo B', '2026-10-29', 'henrique', '2026-10-29T17:12', [
+    direitos: { pessoas: false, declaracao: { pessoa: 'henrique', em: '2026-10-29T17:05', texto: DECLARACAO_SEM_PESSOAS }, retratados: [] },
+    arquivos: arquivos('PAS-2026-0019', 'Registro fotográfico do protótipo B', '2026-10-29', 'henrique', '2026-10-29T17:12', [
       ['DSC04512.JPG', 'foto', 5220, 'retina', ['Vista lateral', 'Protótipo B']],
       ['DSC04513.JPG', 'foto', 5010, 'retina', ['Vista frontal', 'Protótipo B']],
       ['DSC04517.JPG', 'foto', 4870, 'neuron', ['Placa do amplificador', 'Protótipo B']],
@@ -674,22 +739,36 @@ export const PASTAS: PastaEvento[] = [
     ]),
   },
   {
-    id: 'EVT-2026-0014',
+    id: 'PAS-2026-0017',
+    tipo: 'sessao',
+    nome: 'Retratos da equipe Nebula',
+    data: '2026-10-08',
+    local: 'LABBIO',
+    espaco: 'comunicacao',
+    criadaPor: 'larissa',
+    criadaEm: '2026-10-06T10:40',
+    onedrive: 'Mídia/2026/2026-10-08 Retratos da equipe Nebula',
+    direitos: comPessoas('larissa', '2026-10-06T10:40', ['Carla Mendes', 'Bruno Carvalho', 'Gabriela Lima', 'Henrique Souza']),
+    arquivos: arquivos('PAS-2026-0017', 'Retratos da equipe Nebula', '2026-10-08', 'larissa', '2026-10-08T16:20', [
+      ['DSC05101.JPG', 'foto', 6120, 'lumen', ['Carla Mendes', 'Retrato']],
+      ['DSC05114.JPG', 'foto', 5980, 'lumen', ['Bruno Carvalho', 'Retrato']],
+      ['DSC05122.JPG', 'foto', 6040, 'cortex', ['Gabriela Lima', 'Retrato']],
+      ['DSC05130.JPG', 'foto', 5870, 'neuron', ['Henrique Souza', 'Retrato']],
+      ['DSC05141.JPG', 'foto', 7210, 'ritmo', ['Equipe', 'Bancada 2']],
+    ]),
+  },
+  {
+    id: 'PAS-2026-0014',
+    tipo: 'evento',
     nome: 'Oficina de neurociência na escola',
     data: '2026-09-24',
     local: 'Escola parceira, Belo Horizonte',
     espaco: 'comunicacao',
     criadaPor: 'larissa',
-    criadaEm: '2026-09-24T18:10',
+    criadaEm: '2026-09-21T09:50',
     onedrive: 'Mídia/2026/2026-09-24 Oficina de neurociência na escola',
-    direitos: {
-      pessoas: true,
-      situacao: 'autorizado',
-      declaracao: { pessoa: 'larissa', em: '2026-09-24T18:10', texto: DECLARACAO_COM_PESSOAS },
-      termo: { codigo: 'NRO-MKT-006-4', verificador: 'Q8MV-2HCT-6KZD', controle: 'C7A7F30D', emitidoEm: '2026-09-21T10:00', emitidoPor: 'larissa', participantes: [], vias: 14 },
-      assinados: 14,
-    },
-    arquivos: arquivos('EVT-2026-0014', 'Oficina de neurociência na escola', '2026-09-24', 'larissa', '2026-09-24T18:16', [
+    direitos: comPessoas('larissa', '2026-09-21T09:50', ['Diego Santos', 'Larissa Costa', 'Patrícia Mendonça', 'Laura Martins', 'Gabriel Oliveira']),
+    arquivos: arquivos('PAS-2026-0014', 'Oficina de neurociência na escola', '2026-09-24', 'larissa', '2026-09-24T18:16', [
       ['IMG_7701.JPG', 'foto', 5830, 'ritmo', ['Abertura']],
       ['IMG_7708.JPG', 'foto', 5610, 'ritmo', ['Abertura', 'Equipe']],
       ['IMG_7715.JPG', 'foto', 6020, 'cortex', ['Experimento de EEG', 'Estudantes']],
@@ -701,7 +780,8 @@ export const PASTAS: PastaEvento[] = [
     ]),
   },
   {
-    id: 'EVT-2026-0013',
+    id: 'PAS-2026-0013',
+    tipo: 'evento',
     nome: 'Visita técnica ao hospital parceiro',
     data: '2026-09-03',
     local: 'Hospital parceiro',
@@ -709,8 +789,8 @@ export const PASTAS: PastaEvento[] = [
     criadaPor: 'felipe',
     criadaEm: '2026-09-03T16:40',
     onedrive: 'Mídia/2026/2026-09-03 Visita técnica ao hospital parceiro',
-    direitos: { pessoas: true, situacao: 'pendente', declaracao: { pessoa: 'felipe', em: '2026-09-03T16:40', texto: DECLARACAO_COM_PESSOAS }, assinados: 0 },
-    arquivos: arquivos('EVT-2026-0013', 'Visita técnica ao hospital parceiro', '2026-09-03', 'felipe', '2026-09-03T16:44', [
+    direitos: comPessoas('felipe', '2026-09-03T16:40', ['Felipe Araújo', 'Isabela Nunes', 'Marcos Vieira', 'Renata Lopes']),
+    arquivos: arquivos('PAS-2026-0013', 'Visita técnica ao hospital parceiro', '2026-09-03', 'felipe', '2026-09-03T16:44', [
       ['20260903_111024.jpg', 'foto', 3640, 'retina', ['Equipe clínica']],
       ['20260903_111530.jpg', 'foto', 3510, 'retina', ['Sala de reabilitação']],
       ['20260903_113002.jpg', 'foto', 3790, 'cortex', ['Equipe clínica']],
@@ -718,30 +798,26 @@ export const PASTAS: PastaEvento[] = [
     ]),
   },
   {
-    id: 'EVT-2026-0011',
+    id: 'PAS-2026-0011',
+    tipo: 'evento',
     nome: 'Feira de inovação, estande NeuroDynamics',
     data: '2026-08-15',
     local: 'Centro de convenções, Belo Horizonte',
     espaco: 'comunicacao',
     criadaPor: 'larissa',
-    criadaEm: '2026-08-15T19:30',
+    criadaEm: '2026-08-14T15:10',
     onedrive: 'Mídia/2026/2026-08-15 Feira de inovação, estande NeuroDynamics',
-    direitos: {
-      pessoas: true,
-      situacao: 'pendente',
-      declaracao: { pessoa: 'larissa', em: '2026-08-15T19:30', texto: DECLARACAO_COM_PESSOAS },
-      termo: {
-        codigo: 'NRO-MKT-006-3',
-        verificador: 'K5WD-7RXA-1MPC',
-        controle: 'C15C63D1',
-        emitidoEm: '2026-08-14T15:20',
-        emitidoPor: 'larissa',
-        participantes: ['Rafael Teixeira', 'Juliana Prado', 'Tiago Moreira', 'Camila Duarte', 'Lucas Fernandes', 'Beatriz Gomes'],
-        vias: 0,
-      },
-      assinados: 2,
-    },
-    arquivos: arquivos('EVT-2026-0011', 'Feira de inovação, estande NeuroDynamics', '2026-08-15', 'larissa', '2026-08-15T19:41', [
+    direitos: comPessoas('larissa', '2026-08-14T15:10', [
+      'Larissa Costa',
+      'Rafael Teixeira',
+      'Juliana Prado',
+      'Tiago Moreira',
+      'Camila Duarte',
+      'Lucas Fernandes',
+      'Beatriz Gomes',
+      'Sofia Ramos',
+    ]),
+    arquivos: arquivos('PAS-2026-0011', 'Feira de inovação, estande NeuroDynamics', '2026-08-15', 'larissa', '2026-08-15T19:41', [
       ['IMG_6120.JPG', 'foto', 4980, 'iris', ['Estande']],
       ['IMG_6124.JPG', 'foto', 5120, 'iris', ['Estande', 'Visitantes']],
       ['IMG_6131.JPG', 'foto', 4760, 'lumen', ['Demonstração']],

@@ -307,14 +307,17 @@ export interface Projeto {
   equipe: Array<{ pessoa: string; papel: string }>;
 }
 
-/* ---------- mídia: pastas de evento ---------- */
+/* ---------- mídia: pastas de mídia e autorizações de imagem ---------- */
 
-/** Um arquivo de uma pasta de evento, já com o nome do padrão. */
-export interface ArquivoEvento {
+/** O tipo da pasta: o que se fotografou ou filmou. */
+export type TipoPasta = 'evento' | 'sessao' | 'gravacao' | 'outro';
+
+/** Um arquivo de uma pasta de mídia, já com o nome do padrão. */
+export interface ArquivoMidia {
   id: string;
   /** o nome com que chegou */
   original: string;
-  /** o nome no OneDrive: evento, data e sequência */
+  /** o nome no OneDrive: nome da pasta, data e sequência */
   nome: string;
   tipo: 'foto' | 'video';
   bytes: number;
@@ -326,23 +329,61 @@ export interface ArquivoEvento {
   familia?: MidiaInfo['familia'];
 }
 
-/** Os direitos de imagem da pasta, declarados na abertura. */
+/** A situação de um termo de autorização de uso de imagem na data de hoje. */
+export type SituacaoTermo = 'aguardando' | 'valida' | 'a-vencer' | 'vencida' | 'revogada';
+
+/** Termo de autorização de uso de imagem: um registro NRO-MKT-006-N por
+    pessoa, para divulgação em geral, sem vínculo com pasta, evento ou
+    situação. Vale cinco anos a contar da assinatura. */
+export interface AutorizacaoImagem {
+  codigo: string;
+  /** a pessoa retratada; ausente na via em branco até o registro da assinatura */
+  pessoa?: string;
+  /** emitido sem nome: o nome veio no registro da assinatura, a folha não o imprime */
+  emBranco?: true;
+  verificador: string;
+  controle: string;
+  emitidaEm: string;
+  emitidaPor: string;
+  /** a folha assinada, recebida e arquivada */
+  assinatura?: { data: string; registradaPor: string; registradaEm: string };
+  /** o pedido de revogação da pessoa retratada */
+  revogacao?: { data: string; nota: string; registradaPor: string; registradaEm: string };
+  /** calculada na leitura, pela data de hoje */
+  situacao: SituacaoTermo;
+  /** o último dia de validade: cinco anos depois da assinatura */
+  validaAte?: string;
+  /** as pastas em que a pessoa aparece, quando este é o termo que a cobre */
+  pastas: string[];
+}
+
+/** O termo que cobre uma pessoa da pasta hoje. */
+export type TermoDaPessoa = Pick<AutorizacaoImagem, 'codigo' | 'situacao' | 'validaAte' | 'verificador' | 'controle'>;
+
+/** Uma pessoa identificável numa pasta e o termo dela, do cadastro de autorizações. */
+export interface Retratado {
+  nome: string;
+  /** o termo válido de validade mais longa; sem ele, o mais recente; ausente se nunca houve */
+  termo?: TermoDaPessoa;
+}
+
+/** Os direitos de imagem da pasta: a declaração da abertura e as pessoas identificáveis. */
 export interface DireitosImagem {
   /** há pessoas identificáveis nas imagens? */
   pessoas: boolean;
-  /** autorizado: termos assinados por todas as pessoas; pendente: termos a coletar */
+  /** autorizado: termo válido de todas as pessoas listadas; calculada na leitura */
   situacao: 'sem-pessoas' | 'autorizado' | 'pendente';
   /** a declaração de quem abriu a pasta */
   declaracao: { pessoa: string; em: string; texto: string };
-  /** o termo de autorização emitido para o evento (um registro da série NRO-MKT-006) */
-  termo?: { codigo: string; verificador: string; controle: string; emitidoEm: string; emitidoPor: string; participantes: string[]; vias: number };
-  /** quantos termos assinados chegaram */
-  assinados: number;
+  /** as pessoas identificáveis nas imagens, uma por nome */
+  retratados: Retratado[];
 }
 
-export interface PastaEvento {
+export interface PastaMidia {
   id: string;
+  tipo: TipoPasta;
   nome: string;
+  /** a data da captação: do evento, da sessão ou da gravação */
   data: string;
   local: string;
   espaco: string;
@@ -351,5 +392,5 @@ export interface PastaEvento {
   /** o caminho da pasta no OneDrive */
   onedrive: string;
   direitos: DireitosImagem;
-  arquivos: ArquivoEvento[];
+  arquivos: ArquivoMidia[];
 }

@@ -22,6 +22,7 @@ export const chaves = {
   avisos: ['avisos'] as const,
   pastas: ['pastas'] as const,
   pasta: (id: string) => ['pasta', id] as const,
+  autorizacoes: ['autorizacoes'] as const,
   visualizar: (item: string, revisao: string) => ['visualizar', item, revisao] as const,
   previa: (p: PedidoEmissao) => ['previa', p] as const,
 };
@@ -145,6 +146,12 @@ export function usePasta(id: string) {
   return useQuery({ queryKey: chaves.pasta(id), queryFn: () => api.pasta(id), retry: false });
 }
 
+/** O cadastro de autorizações de uso de imagem, na data de hoje. */
+export function useAutorizacoes() {
+  const api = useApi();
+  return useQuery({ queryKey: chaves.autorizacoes, queryFn: () => api.autorizacoes() });
+}
+
 /** Depois de qualquer mudança no acervo, tudo o que pode ter mudado. */
 function useRecarregarTudo() {
   const qc = useQueryClient();
@@ -257,21 +264,33 @@ export function useEtiquetar(pasta: string) {
   });
 }
 
-export function useEmitirTermo() {
+export function useDefinirRetratados(pasta: string) {
   const api = useApi();
   const recarregar = useRecarregarTudo();
-  return useMutation({ mutationFn: (t: { pasta: string; participantes: string[]; vias: number }) => api.emitirTermo(t.pasta, { participantes: t.participantes, vias: t.vias }), onSuccess: recarregar });
+  return useMutation({ mutationFn: (nomes: string[]) => api.definirRetratados(pasta, nomes), onSuccess: recarregar });
+}
+
+export function useEmitirTermos() {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: (t: { pessoas: string[]; vias: number }) => api.emitirTermos(t), onSuccess: recarregar });
 }
 
 export function usePdfDoTermo() {
   const api = useApi();
-  return useMutation({ mutationFn: (pasta: string) => api.pdfDoTermo(pasta) });
+  return useMutation({ mutationFn: (codigo: string) => api.pdfDoTermo(codigo) });
 }
 
-export function useRegistrarAssinados(pasta: string) {
+export function useRegistrarAssinatura() {
   const api = useApi();
   const recarregar = useRecarregarTudo();
-  return useMutation({ mutationFn: (n: number) => api.registrarAssinados(pasta, n), onSuccess: recarregar });
+  return useMutation({ mutationFn: (r: { codigo: string; data: string; pessoa?: string }) => api.registrarAssinatura(r.codigo, { data: r.data, ...(r.pessoa ? { pessoa: r.pessoa } : {}) }), onSuccess: recarregar });
+}
+
+export function useRevogarAutorizacao() {
+  const api = useApi();
+  const recarregar = useRecarregarTudo();
+  return useMutation({ mutationFn: (r: { codigo: string; data: string; nota: string }) => api.revogarAutorizacao(r.codigo, { data: r.data, nota: r.nota }), onSuccess: recarregar });
 }
 
 export function useTrocarPessoa() {

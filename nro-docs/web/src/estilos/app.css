@@ -153,7 +153,7 @@ a.link-quieto:hover{text-decoration:underline;text-underline-offset:3px;text-dec
 .quadro-midia.grande .cod-q{left:14px;bottom:12px;font-size:12px}
 .tile-midia.bloqueada .quadro-midia,.quadro-midia.bloqueada{filter:grayscale(1) brightness(.55)}
 
-/* ---------- pastas de evento ---------- */
+/* ---------- pastas de mídia ---------- */
 .tabela.trabalho.pastas td{vertical-align:middle}
 .tabela.trabalho.pastas th:nth-child(1),.tabela.trabalho.pastas td:nth-child(1){width:132px}
 .tabela.trabalho.pastas th:nth-child(3),.tabela.trabalho.pastas td:nth-child(3){width:104px}
@@ -176,6 +176,7 @@ a.link-quieto:hover{text-decoration:underline;text-underline-offset:3px;text-dec
 .marcar.declaracao{padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-sm);background:rgba(var(--tom),.03)}
 .bloco-termo{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s4);margin:0 0 var(--s5);border:1px solid var(--line);border-radius:var(--r-md);background:rgba(var(--tom),.02)}
 .bloco-termo .sub-tit{display:flex;align-items:center;gap:4px;margin-top:0}
+.bloco-termo .sub-tit:not(:first-child){margin-top:var(--s3)}
 .bloco-termo .linha-acao{margin-top:0}
 .bloco-termo .fld{margin-bottom:var(--s2)}
 .previa-pasta{margin:0 0 var(--s6)}
@@ -240,10 +241,49 @@ a.link-quieto:hover{text-decoration:underline;text-underline-offset:3px;text-dec
 @media (max-width:640px){.arq-nome .ini{display:none}.arq-nome .fim{margin-left:-.3em}}
 .arq-orig{font-size:11px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arq-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
-.assinados{display:flex;align-items:center;gap:var(--s2)}
-.fld .assinados input{width:88px;flex:none}
 .situacao-direitos{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s2) var(--s3);margin-bottom:var(--s3)}
 .card .linha-acao+.fld{margin-top:var(--s4)}
+/* pessoas identificáveis: a situação de cada uma no cadastro de autorizações */
+.pessoas-cadastro,.retratados{list-style:none;display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.pessoas-cadastro li{display:flex;align-items:center;flex-wrap:wrap;gap:4px var(--s2);padding:7px 0;border-bottom:1px solid var(--line)}
+.pessoas-cadastro .r-nome{flex:1 1 160px}
+.r-nome{min-width:0;font-size:var(--fs-sm);font-weight:500;color:var(--ink);overflow-wrap:anywhere}
+.r-meta{font-size:11.5px;color:var(--dim)}
+.r-meta.mono{font-family:var(--fm)}
+.retratados li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px var(--s2);padding:8px 0;border-bottom:1px solid var(--line)}
+.retratados .r-sit{grid-column:1 / -1;display:flex;align-items:center;flex-wrap:wrap;gap:4px var(--s2)}
+.retratados .r-acoes{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.incluir-pessoa{display:flex;align-items:center;gap:6px;margin:var(--s3) 0 var(--s4)}
+.incluir-pessoa input{flex:1 1 auto;min-width:0;height:32px;padding:0 10px;font:inherit;font-size:12.5px;color:var(--ink);
+  background:rgba(var(--tom),.05);border:1px solid var(--line2);border-radius:9px}
+.incluir-pessoa input:focus{outline:2px solid var(--foco);outline-offset:1px}
+.dlg .pessoas-cadastro{max-height:220px;overflow:auto}
+.dlg .pessoas-cadastro .r-nome{flex-basis:100%}
+@media (max-width:640px){.pessoas-cadastro .r-nome{flex-basis:100%}}
+/* o cadastro de autorizações: um termo por linha */
+.tabela.trabalho.termos th:nth-child(1),.tabela.trabalho.termos td:nth-child(1){width:150px}
+.tabela.trabalho.termos th:nth-child(3),.tabela.trabalho.termos td:nth-child(3){width:120px}
+.tabela.trabalho.termos th:nth-child(4),.tabela.trabalho.termos td:nth-child(4){width:250px}
+.tabela.trabalho.termos th:nth-child(5),.tabela.trabalho.termos td:nth-child(5){width:236px}
+.tabela.trabalho.termos td:nth-child(2){white-space:normal}
+.tabela.trabalho.termos .cod{display:block;font-family:var(--fm);font-size:12px;color:var(--ink)}
+.tabela.trabalho.termos .t-meta{overflow:hidden;text-overflow:ellipsis}
+.tabela.trabalho.termos .t-meta .link{white-space:nowrap}
+.tabela.trabalho.termos .t-cod,.tabela.trabalho.termos .t-dir{display:none}
+.tabela.trabalho.termos .t-cod{font-family:var(--fm)}
+.t-acoes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+/* ação rara da linha (revogar): texto discreto, sem peso de botão */
+.t-acoes .link{padding:6px 4px;font-size:12px;color:var(--muted)}
+.t-acoes .link:hover{color:var(--bad-tx);text-decoration-color:currentColor}
+@media (max-width:760px){
+  .tabela.trabalho.termos th:nth-child(1),.tabela.trabalho.termos td:nth-child(1),
+  .tabela.trabalho.termos th:nth-child(3),.tabela.trabalho.termos td:nth-child(3),
+  .tabela.trabalho.termos th:nth-child(4),.tabela.trabalho.termos td:nth-child(4){display:none}
+  .tabela.trabalho.termos th:nth-child(5),.tabela.trabalho.termos td:nth-child(5){width:136px;white-space:normal}
+  .tabela.trabalho.termos .t-cod{display:inline}
+  .tabela.trabalho.termos .t-dir{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:6px}
+  .t-acoes{flex-direction:column;align-items:flex-end}
+}
 
 /* ---------- documento ---------- */
 .sha{display:flex;align-items:center;gap:6px;min-width:0}

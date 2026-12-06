@@ -8,7 +8,7 @@ import { ESTADOS } from '../dominio/estados';
 import { FINALIDADES } from '../dominio/carimbo';
 import { HOST_VALIDACAO, normalizarVerificador } from '../dominio/codigos';
 import { data, dataHora } from '../dominio/datas';
-import { SITUACAO_DIREITOS } from '../dominio/midia';
+import { SITUACAO_TERMO } from '../dominio/midia';
 import { Alerta, Botao, Cabecalho, Campo, Cartao, Esqueleto, PillDef, Spec } from '../ui/base';
 
 /* A validação pública, como o authenticator do SOMA (auth.neurodynamics.dev):
@@ -110,22 +110,22 @@ function Resultado({ r, nome }: { r: Validacao; nome: (id?: string) => string })
 
   if (r.termo) {
     const t = r.termo;
-    const s = SITUACAO_DIREITOS[t.situacao];
+    const s = SITUACAO_TERMO[t.situacao];
     return (
       <>
         <Alerta tom={s.uso ? 'nominal' : 'caution'} titulo={`Termo autêntico: ${t.codigo}`}>
-          Termo de autorização de uso de imagem emitido pelo NRO Docs. Situação da pasta: {s.rotulo}.
+          Termo de autorização de uso de imagem emitido pelo NRO Docs, para divulgação em geral. {r.situacao}.
         </Alerta>
-        <Cartao titulo="Registro da emissão">
+        <Cartao titulo="Registro do termo">
           <Spec
             pares={[
               ['Termo', <span className="mono">{t.codigo}</span>],
-              ['Evento', t.evento],
-              ['Data do evento', data(t.data)],
-              ['Pasta', <span className="mono">{t.pasta}</span>],
-              ['Emitido por', nome(t.emitidoPor)],
-              ['Emitido em', dataHora(t.emitidoEm)],
-              ['Termos assinados', `${t.assinados} de ${t.pessoas}`],
+              ['Pessoa retratada', t.pessoa ?? <span className="quieto">Via em branco, sem registro de assinatura</span>],
+              ['Emitido por', nome(t.emitidaPor)],
+              ['Emitido em', dataHora(t.emitidaEm)],
+              ['Assinatura', t.assinadaEm ? data(t.assinadaEm) : 'Sem registro'],
+              !!t.validaAte && ['Validade', `Até ${data(t.validaAte)}`],
+              !!t.revogadaEm && ['Revogação', data(t.revogadaEm)],
               [
                 'Situação',
                 <PillDef tom={s.tom} define={s.define}>

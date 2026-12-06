@@ -1,7 +1,8 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { comoHttp, SimuladaApi } from '../api/simulada/SimuladaApi';
-import { DECLARACAO_COM_PESSOAS, DECLARACAO_SEM_PESSOAS } from '../dominio/midia';
+import { DECLARACAO_COM_PESSOAS, DECLARACAO_SEM_PESSOAS, precisaDeTermo } from '../dominio/midia';
+import type { NovaPasta } from '../api/DocsApi';
 import { propostaNaOrdem } from '../dominio/edicao';
 
 let api: SimuladaApi;
@@ -185,21 +186,32 @@ describe('Início', () => {
   });
 });
 
-describe('mídia: pasta de evento', () => {
-  const nova = { nome: 'Semana de ciência: LABBIO aberto', data: '2026-12-10', local: 'LABBIO', espaco: 'comunicacao', pessoas: true, declaracao: true };
+describe('mídia: pasta de mídia e termo de imagem por pessoa', () => {
+  const nova: NovaPasta = {
+    tipo: 'sessao',
+    nome: 'Sessão de fotos: LABBIO aberto',
+    data: '2026-12-10',
+    local: 'LABBIO',
+    espaco: 'comunicacao',
+    pessoas: true,
+    declaracao: true,
+    retratados: [],
+  };
 
-  it('abertura: evento, data até 365 dias à frente, local e declaração de direitos de imagem', async () => {
-    await expect(api.criarPasta({ ...nova, nome: 'Fei' })).rejects.toThrow('Evento: mínimo de quatro caracteres.');
-    await expect(api.criarPasta({ ...nova, data: '2028-01-10' })).rejects.toThrow('Data do evento: no máximo 365 dias após a data atual.');
-    await expect(api.criarPasta({ ...nova, local: ' ' })).rejects.toThrow('Local do evento obrigatório.');
+  it('abertura: tipo, nome, data até 365 dias à frente, local e declaração de direitos de imagem', async () => {
+    await expect(api.criarPasta({ ...nova, tipo: 'festa' as NovaPasta['tipo'] })).rejects.toThrow('Tipo da pasta obrigatório.');
+    await expect(api.criarPasta({ ...nova, nome: 'Fei' })).rejects.toThrow('Nome: mínimo de quatro caracteres.');
+    await expect(api.criarPasta({ ...nova, data: '2028-01-10' })).rejects.toThrow('Data: no máximo 365 dias após a data atual.');
+    await expect(api.criarPasta({ ...nova, local: ' ' })).rejects.toThrow('Local obrigatório.');
     await expect(api.criarPasta({ ...nova, declaracao: false })).rejects.toThrow('Declaração de direitos de imagem obrigatória para abrir a pasta.');
 
     const p = await api.criarPasta(nova);
-    expect(p.id).toBe('EVT-2026-0022');
-    expect(p.nome).toBe('Semana de ciência LABBIO aberto');
-    expect(p.onedrive).toBe('Mídia/2026/2026-12-10 Semana de ciência LABBIO aberto');
-    expect(p.direitos).toMatchObject({ pessoas: true, situacao: 'pendente', assinados: 0, declaracao: { pessoa: 'carla', texto: DECLARACAO_COM_PESSOAS } });
-    await expect(api.criarPasta(nova)).rejects.toThrow('Pasta já existente no OneDrive: Mídia/2026/2026-12-10 Semana de ciência LABBIO aberto.');
+    expect(p.id).toBe('PAS-2026-0022');
+    expect(p.tipo).toBe('sessao');
+    expect(p.nome).toBe('Sessão de fotos LABBIO aberto');
+    expect(p.onedrive).toBe('Mídia/2026/2026-12-10 Sessão de fotos LABBIO aberto');
+    expect(p.direitos).toMatchObject({ pessoas: true, situacao: 'pendente', retratados: [], declaracao: { pessoa: 'carla', texto: DECLARACAO_COM_PESSOAS } });
+    await expect(api.criarPasta(nova)).rejects.toThrow('Pasta já existente no OneDrive: Mídia/2026/2026-12-10 Sessão de fotos LABBIO aberto.');
   });
 
   it('upload: renomeação no padrão da pasta, sequência contínua entre envios', async () => {
@@ -212,10 +224,10 @@ describe('mídia: pasta de evento', () => {
     ]);
     const depois = await api.enviarArquivos(p.id, [{ original: 'IMG_0099.jpg', tipo: 'foto', bytes: 5_000_000 }]);
     expect(depois.arquivos.map(a => a.nome)).toEqual([
-      'Semana de ciência LABBIO aberto 2026-12-10 001.jpg',
-      'Semana de ciência LABBIO aberto 2026-12-10 002.heic',
-      'Semana de ciência LABBIO aberto 2026-12-10 003.mov',
-      'Semana de ciência LABBIO aberto 2026-12-10 004.jpg',
+      'Sessão de fotos LABBIO aberto 2026-12-10 001.jpg',
+      'Sessão de fotos LABBIO aberto 2026-12-10 002.heic',
+      'Sessão de fotos LABBIO aberto 2026-12-10 003.mov',
+      'Sessão de fotos LABBIO aberto 2026-12-10 004.jpg',
     ]);
     expect(depois.arquivos[0]).toMatchObject({ original: 'IMG_0001.JPEG', enviadoPor: 'carla', tags: [] });
   });
@@ -236,48 +248,128 @@ describe('mídia: pasta de evento', () => {
     await expect(api.etiquetar(p.id, ids, { incluir: ['x'.repeat(41)] })).rejects.toThrow('Tag: máximo de 40 caracteres.');
   });
 
-  it('termo NRO-MKT-006: registro controlado, uma folha por pessoa, conferível na validação', async () => {
-    const p = await api.criarPasta(nova);
-    await expect(api.emitirTermo(p.id, { participantes: [], vias: 0 })).rejects.toThrow('Termo: participantes ou vias em branco obrigatórios.');
-    await expect(api.emitirTermo(p.id, { participantes: [], vias: 201 })).rejects.toThrow('Termo: máximo de 200 folhas por emissão.');
-    const { pasta, pdf } = await api.emitirTermo(p.id, { participantes: [' Ana Souza ', 'Bruno  Lima', ''], vias: 3 });
-    const t = pasta.direitos.termo!;
-    expect(t.codigo).toBe('NRO-MKT-006-5');
-    expect(t.participantes).toEqual(['Ana Souza', 'Bruno Lima']);
-    expect(t.controle).toMatch(/^[0-9A-F]{8}$/);
-    expect(pasta.direitos.situacao).toBe('pendente');
+  it('um termo por pessoa: quem já assinou não precisa de termo novo noutra pasta', async () => {
+    const p = await api.criarPasta({
+      ...nova,
+      retratados: ['Carla Mendes', ' bruno  carvalho', 'Ana Souza', 'Marcos Vieira', 'Tiago Moreira', 'Lucas Fernandes', 'ana souza'],
+    });
+    expect(p.direitos.retratados.map(r => [r.nome, r.termo?.codigo ?? null, r.termo?.situacao ?? null])).toEqual([
+      ['Carla Mendes', 'NRO-MKT-006-3', 'valida'],
+      ['Bruno Carvalho', 'NRO-MKT-006-2', 'a-vencer'], // a grafia do cadastro
+      ['Ana Souza', null, null],
+      ['Marcos Vieira', 'NRO-MKT-006-1', 'vencida'],
+      ['Tiago Moreira', 'NRO-MKT-006-11', 'aguardando'],
+      ['Lucas Fernandes', 'NRO-MKT-006-13', 'revogada'],
+    ]);
+    expect(p.direitos.situacao).toBe('pendente');
+    // pela pasta, termo novo só para quem não tem termo ou tem o termo vencido
+    expect(p.direitos.retratados.filter(precisaDeTermo).map(r => r.nome)).toEqual(['Ana Souza', 'Marcos Vieira']);
+  });
+
+  it('termo NRO-MKT-006: um registro por folha, conferível na validação; a assinatura libera a pasta', async () => {
+    await expect(api.emitirTermos({ pessoas: [], vias: 0 })).rejects.toThrow('Termos: pessoas ou vias em branco obrigatórias.');
+    await expect(api.emitirTermos({ pessoas: [], vias: 201 })).rejects.toThrow('Termos: máximo de 200 folhas por emissão.');
+    await expect(api.emitirTermos({ pessoas: ['Carla Mendes'], vias: 0 })).rejects.toThrow(
+      'Carla Mendes: autorização válida até 15/05/2028, NRO-MKT-006-3. Termo novo a partir de 90 dias do vencimento.',
+    );
+    await expect(api.emitirTermos({ pessoas: ['tiago moreira'], vias: 0 })).rejects.toThrow('Tiago Moreira: termo NRO-MKT-006-11 aguardando assinatura.');
+
+    const p = await api.criarPasta({ ...nova, retratados: ['Ana Souza', 'Carla Mendes'] });
+    const { termos, pdf } = await api.emitirTermos({ pessoas: [' Ana  Souza ', 'Marcos Vieira', 'Bruno Carvalho'], vias: 2 });
+    expect(termos.map(t => [t.codigo, t.pessoa ?? null, t.situacao])).toEqual([
+      ['NRO-MKT-006-21', 'Ana Souza', 'aguardando'],
+      ['NRO-MKT-006-22', 'Marcos Vieira', 'aguardando'],
+      ['NRO-MKT-006-23', 'Bruno Carvalho', 'aguardando'],
+      ['NRO-MKT-006-24', null, 'aguardando'],
+      ['NRO-MKT-006-25', null, 'aguardando'],
+    ]);
+    expect(new Set(termos.map(t => t.verificador)).size).toBe(5);
+    expect(termos.every(t => /^[0-9A-F]{8}$/.test(t.controle))).toBe(true);
 
     const doc = await PDFDocument.load(pdf);
     expect(doc.getPageCount()).toBe(5);
-    expect(doc.getTitle()).toBe('NRO-MKT-006-5 Termo de autorização de uso de imagem, Semana de ciência LABBIO aberto');
-    expect(doc.getSubject()).toBe(`Código verificador ${t.verificador}, código de controle ${t.controle}`);
+    expect(doc.getTitle()).toBe('NRO-MKT-006-21 a NRO-MKT-006-25 Termos de autorização de uso de imagem');
+    const um = await PDFDocument.load(await api.pdfDoTermo('NRO-MKT-006-21'));
+    expect(um.getPageCount()).toBe(1);
+    expect(um.getTitle()).toBe('NRO-MKT-006-21 Termo de autorização de uso de imagem, Ana Souza');
+    expect(um.getSubject()).toBe(`Código verificador ${termos[0]!.verificador}, código de controle ${termos[0]!.controle}`);
 
-    const v = await api.validar(t.verificador, t.controle);
-    expect(v).toMatchObject({ controle: true, situacao: 'Autorização pendente', termo: { codigo: 'NRO-MKT-006-5', pasta: p.id, pessoas: 5, assinados: 0 } });
+    const v = await api.validar(termos[0]!.verificador, termos[0]!.controle);
+    expect(v).toMatchObject({ controle: true, vale: false, situacao: 'Aguardando assinatura', termo: { codigo: 'NRO-MKT-006-21', pessoa: 'Ana Souza', situacao: 'aguardando' } });
 
-    await expect(api.registrarAssinados(p.id, 6)).rejects.toThrow('Termos assinados: de 0 a 5.');
-    expect((await api.registrarAssinados(p.id, 4)).direitos.situacao).toBe('pendente');
-    expect((await api.registrarAssinados(p.id, 5)).direitos.situacao).toBe('autorizado');
+    await expect(api.registrarAssinatura('NRO-MKT-006-21', { data: '2026-11-30' })).rejects.toThrow('Data da assinatura: a partir da emissão do termo, 04/12/2026.');
+    await expect(api.registrarAssinatura('NRO-MKT-006-21', { data: '2026-12-05' })).rejects.toThrow('Data da assinatura: no máximo a data atual.');
+    const a = await api.registrarAssinatura('NRO-MKT-006-21', { data: '2026-12-04' });
+    expect(a).toMatchObject({ pessoa: 'Ana Souza', situacao: 'valida', validaAte: '2031-12-04', pastas: [p.id] });
+    await expect(api.registrarAssinatura('NRO-MKT-006-21', { data: '2026-12-04' })).rejects.toThrow('NRO-MKT-006-21: assinatura já registrada, de 04/12/2026.');
+    // Ana, com o termo novo, e Carla, com o termo de 2023: a pasta fica autorizada sem termo novo para Carla
+    expect((await api.pasta(p.id)).direitos.situacao).toBe('autorizado');
+    expect(await api.validar(a.verificador)).toMatchObject({ controle: null, vale: true, situacao: 'Autorização válida até 04/12/2031' });
+
+    // via em branco: o nome chega com a assinatura; a folha continua a que foi emitida
+    await expect(api.registrarAssinatura('NRO-MKT-006-24', { data: '2026-12-04' })).rejects.toThrow(
+      'Via em branco: nome da pessoa retratada obrigatório, mínimo de três caracteres.',
+    );
+    const b = await api.registrarAssinatura('NRO-MKT-006-24', { data: '2026-12-04', pessoa: ' Joana  Dias ' });
+    expect(b).toMatchObject({ pessoa: 'Joana Dias', emBranco: true, situacao: 'valida' });
+    expect((await PDFDocument.load(await api.pdfDoTermo('NRO-MKT-006-24'))).getTitle()).toBe('NRO-MKT-006-24 Termo de autorização de uso de imagem');
   });
 
-  it('pasta sem pessoas identificáveis: uso liberado, termo não aplicável', async () => {
-    const p = await api.criarPasta({ ...nova, nome: 'Protótipo C na bancada', pessoas: false });
-    expect(p.direitos).toMatchObject({ situacao: 'sem-pessoas', declaracao: { texto: DECLARACAO_SEM_PESSOAS } });
-    await expect(api.emitirTermo(p.id, { participantes: ['Ana Souza'], vias: 0 })).rejects.toThrow('Pasta sem pessoas identificáveis: termo não aplicável.');
+  it('revogação: o pedido da pessoa bloqueia o uso em todas as pastas', async () => {
+    await expect(api.revogarAutorizacao('NRO-MKT-006-11', { data: '2026-12-04', nota: 'Pedido por e-mail à Comunicação.' })).rejects.toThrow(
+      'NRO-MKT-006-11: revogação somente de termo assinado.',
+    );
+    await expect(api.revogarAutorizacao('NRO-MKT-006-3', { data: '2026-12-04', nota: 'Pedido.' })).rejects.toThrow('Registro do pedido: mínimo de dez caracteres.');
+    expect((await api.pasta('PAS-2026-0017')).direitos.situacao).toBe('autorizado');
+    const t = await api.revogarAutorizacao('NRO-MKT-006-3', { data: '2026-12-04', nota: 'Pedido por e-mail à Comunicação.' });
+    expect(t).toMatchObject({ pessoa: 'Carla Mendes', situacao: 'revogada', pastas: ['PAS-2026-0017'] });
+    expect((await api.pasta('PAS-2026-0017')).direitos.situacao).toBe('pendente');
+    expect(await api.validar(t.verificador)).toMatchObject({ vale: false, situacao: 'Autorização revogada em 04/12/2026' });
+    await expect(api.revogarAutorizacao('NRO-MKT-006-3', { data: '2026-12-04', nota: 'Pedido por e-mail à Comunicação.' })).rejects.toThrow(
+      'NRO-MKT-006-3: revogação já registrada, em 04/12/2026.',
+    );
+  });
+
+  it('pessoas da pasta: lista inteira, sem repetição; pasta sem pessoas não tem lista', async () => {
+    const p = await api.criarPasta(nova);
+    const r = await api.definirRetratados(p.id, ['Gabriela Lima', 'gabriela  lima', 'Henrique Souza']);
+    expect(r.direitos.retratados.map(x => x.nome)).toEqual(['Gabriela Lima', 'Henrique Souza']);
+    expect(r.direitos.situacao).toBe('autorizado');
+    await expect(api.definirRetratados(p.id, ['Al'])).rejects.toThrow('Nome "Al": mínimo de três caracteres.');
+    const sem = await api.criarPasta({ ...nova, nome: 'Protótipo C na bancada', pessoas: false, retratados: ['Ana Souza'] });
+    expect(sem.direitos).toMatchObject({ situacao: 'sem-pessoas', retratados: [], declaracao: { texto: DECLARACAO_SEM_PESSOAS } });
+    await expect(api.definirRetratados(sem.id, ['Ana Souza'])).rejects.toThrow('Pasta sem pessoas identificáveis: lista de pessoas não aplicável.');
+  });
+
+  it('a história em 04/12/2026: pastas e cadastro de autorizações', async () => {
+    const pastas = await api.pastas();
+    expect(pastas.map(p => [p.id, p.tipo, p.direitos.situacao])).toEqual([
+      ['PAS-2026-0019', 'sessao', 'sem-pessoas'],
+      ['PAS-2026-0017', 'sessao', 'autorizado'],
+      ['PAS-2026-0014', 'evento', 'autorizado'],
+      ['PAS-2026-0013', 'evento', 'pendente'],
+      ['PAS-2026-0011', 'evento', 'pendente'],
+    ]);
+    const termos = await api.autorizacoes();
+    expect(termos[0]?.codigo).toBe('NRO-MKT-006-20');
+    const conta = (s: string) => termos.filter(t => t.situacao === s).length;
+    expect([conta('valida'), conta('a-vencer'), conta('vencida'), conta('aguardando'), conta('revogada')]).toEqual([13, 1, 1, 4, 1]);
+    // um termo, duas pastas
+    expect(termos.find(t => t.pessoa === 'Larissa Costa')?.pastas).toEqual(['PAS-2026-0014', 'PAS-2026-0011']);
   });
 });
 
 describe('respostas da demonstração como API HTTP', () => {
   it('cada resposta é uma cópia: alterar uma não muda o mundo nem as outras', async () => {
     const http = comoHttp(new SimuladaApi(null, false));
-    const a = await http.pasta('EVT-2026-0014');
+    const a = await http.pasta('PAS-2026-0014');
     a.nome = 'alterado';
-    const b = await http.pasta('EVT-2026-0014');
+    const b = await http.pasta('PAS-2026-0014');
     expect(b.nome).toBe('Oficina de neurociência na escola');
     expect(b).not.toBe(a);
     const n = b.arquivos.length;
-    await http.enviarArquivos('EVT-2026-0014', [{ original: 'x.jpg', tipo: 'foto', bytes: 1 }]);
+    await http.enviarArquivos('PAS-2026-0014', [{ original: 'x.jpg', tipo: 'foto', bytes: 1 }]);
     expect(b.arquivos).toHaveLength(n);
-    expect((await http.pasta('EVT-2026-0014')).arquivos).toHaveLength(n + 1);
+    expect((await http.pasta('PAS-2026-0014')).arquivos).toHaveLength(n + 1);
   });
 });

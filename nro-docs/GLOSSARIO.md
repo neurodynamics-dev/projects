@@ -11,6 +11,7 @@ linguagem do SOMA.
 | **Acervo** | Itens da NeuroDynamics em cinco naturezas: documento controlado, registro, documento não controlado, mídia e documento externo |
 | **Análise de impacto** | Efeito da mudança em segurança, produto, requisito regulatório, documentos relacionados, cópias controladas e treinamento |
 | **Assinatura eletrônica** | Confirmação por senha do SOMA, com registro de nome, data, hora e significado |
+| **Autorizações de imagem** | Cadastro dos termos de autorização de uso de imagem, um por pessoa: busca, situação, registro da assinatura, revogação e emissão |
 | **Aviso de revisão** | Resumo das alterações de uma revisão Released, enviado aos usuários do documento no release (ECN, *engineering change notice*) |
 | **Baseline** | Registro das revisões em vigor numa data, para comparação e investigação |
 | **Branch** | Linha de trabalho de uma Change Order sobre o item, a partir da revisão Released |
@@ -42,7 +43,8 @@ linguagem do SOMA.
 | **Natureza** | Tipo do item. Define o ciclo de vida, a aprovação e a emissão de cópias |
 | **Nonconformance** (`NCR`) | Registro de resultado, produto ou processo fora do especificado. Análise de causa; CAPA quando a causa exige |
 | **Owner** | Responsável pelo documento e pela Change Order |
-| **Pasta de evento** (`EVT`) | Fotos e vídeos de um evento, em `Mídia/AAAA/AAAA-MM-DD Evento` no OneDrive, com os arquivos nomeados `Evento AAAA-MM-DD NNN` |
+| **Pasta de mídia** (`PAS`) | Fotos e vídeos de um evento, de uma sessão de fotos, de uma gravação ou de outra captação, em `Mídia/AAAA/AAAA-MM-DD Nome` no OneDrive, com os arquivos nomeados `Nome AAAA-MM-DD NNN` |
+| **Pessoa identificável** | Pessoa reconhecível na imagem pelo rosto, pela voz, pelo nome ou por outro traço. Uso da imagem condicionado a termo em vigor da pessoa |
 | **Proposed** | Revisão proposta numa Change Order aberta, na cópia de trabalho do branch. Sem letra consumida até o release |
 | **Qualidade** | Conformidade com o procedimento de controle de mudanças (NRO-PUB-005); release |
 | **Registro** | Evidência de uma atividade executada. Imutável depois de aprovado; correção por outro registro ligado |
@@ -50,13 +52,15 @@ linguagem do SOMA.
 | **Reviewer** | Revisor técnico. Parecer sobre o conteúdo antes das aprovações |
 | **Revisão** | Letra (A, B, C...) de cada release de um documento controlado. Depois de Z, AA |
 | **Revisão periódica** | Confirmação do conteúdo pelo Owner a cada 24 meses, ou Change Request |
+| **Revogação** | Registro do pedido da pessoa retratada de encerrar a autorização de uso de imagem (LGPD, art. 8º, § 5º). Uso bloqueado em todas as pastas a partir do registro; usos anteriores preservados |
 | **Série** | Sequência de documentos de um emissor, como `NRO-PRO-004`, com o seu template |
 | **Tag** | Palavra-chave de busca, por arquivo ou por grupo de arquivos |
-| **Termo de autorização de uso de imagem** | Registro controlado da série NRO-MKT-006, com código verificador e código de controle. Uma folha por pessoa: participantes listados e vias em branco |
+| **Termo de autorização de uso de imagem** | Registro controlado da série NRO-MKT-006, um por pessoa, com código verificador e código de controle. Divulgação em geral, sem vínculo com pasta, evento ou situação. Validade de 5 anos a contar da assinatura, em qualquer pasta |
 | **Triage** | Avaliação do Change Request pela Qualidade e pelo Owner do item, com confirmação do workflow |
 | **Undo check-out** | Descarte da edição da cópia de trabalho; forçado pela Qualidade quando necessário |
 | **Unlock** | Reabertura do branch para check-out: na devolução da Change Order ou pela Qualidade |
 | **Validação** | Confirmação da origem de uma cópia ou de um termo emitido pelo Docs, pelo código verificador e pelo código de controle. Situação da data da consulta |
+| **Via em branco** | Folha do termo emitida sem nome, para pessoa não listada. Nome da pessoa no registro da assinatura |
 | **Workflow** | Peso do processo de uma Change Order: Editorial, Standard ou Critical |
 
 ## Estados
@@ -71,7 +75,8 @@ linguagem do SOMA.
 | Change Order | Draft, In Review, In Approval, Released, Cancelled |
 | Nonconformance | Open, Investigation, Action, Closed |
 | CAPA | In Progress, Effectiveness Check, Effective |
-| Direitos de imagem da pasta de evento | Sem pessoas, Autorizado, Autorização pendente |
+| Direitos de imagem da pasta de mídia | Sem pessoas, Autorizado, Autorização pendente |
+| Termo de autorização de uso de imagem | Aguardando assinatura, Autorização válida, Autorização a vencer (90 dias ou menos), Autorização vencida, Autorização revogada |
 | Direitos de imagem da mídia catalogada | Sem pessoas, Autorização válida, Autorização a vencer, Sem autorização |
 
 ## Workflows

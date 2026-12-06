@@ -13,6 +13,7 @@ import type {
 } from '../DocsApi';
 import { ErroDocs } from '../DocsApi';
 import type {
+  AutorizacaoImagem,
   Aviso,
   Ciencia,
   Emissao,
@@ -23,9 +24,10 @@ import type {
   Ligacao,
   Natureza,
   OrdemMudanca,
-  PastaEvento,
+  PastaMidia,
   PedidoMudanca,
   Pessoa,
+  Retratado,
   Revisao,
 } from '../../dominio/tipos';
 import { calcularControle, gerarVerificador, normalizarVerificador, proximaLetra, proximoNumero } from '../../dominio/codigos';
@@ -37,16 +39,22 @@ import { ESTADOS, ESTADOS_ORDEM, ORDEM_NATUREZAS } from '../../dominio/estados';
 import { propostaNaOrdem, semCheckin, semCheckout, semSubmissao } from '../../dominio/edicao';
 import {
   ANTECEDENCIA_MAXIMA,
+  AVISO_VENCIMENTO,
   caminhoOneDrive,
   conteudoDoTermo,
   DECLARACAO_COM_PESSOAS,
   DECLARACAO_SEM_PESSOAS,
+  MAXIMO_FOLHAS,
   nomeDoArquivo,
+  grafiaDoCadastro,
   nomeSeguro,
-  pessoasDoTermo,
+  ORDEM_TIPOS,
+  pessoasDaLista,
   situacaoDireitos,
-  SITUACAO_DIREITOS,
+  situacaoDoTermo,
+  SITUACAO_TERMO,
   TERMO_IMAGEM,
+  termoDaPessoa,
   ultimaSequencia,
 } from '../../dominio/midia';
 import * as D from './dados';
@@ -57,10 +65,10 @@ import * as D from './dados';
    carimbo diz, quem faz check-out) são as mesmas que o módulo
    cascadia-nro aplica no servidor. */
 
-const CHAVE = 'nro-docs.simulada.v2';
+const CHAVE = 'nro-docs.simulada.v3';
 
 interface Mundo {
-  versao: 2;
+  versao: 3;
   inicioReal: number;
   pessoaAtual: string;
   itens: Item[];
@@ -77,7 +85,8 @@ interface Mundo {
   avisos: Aviso[];
   projetos: typeof D.PROJETOS;
   vistos: Record<string, string[]>;
-  pastas: PastaEvento[];
+  pastas: D.PastaGuardada[];
+  autorizacoes: D.TermoGuardado[];
 }
 
 function mundoInicial(): Mundo {
@@ -87,7 +96,7 @@ function mundoInicial(): Mundo {
     if (it.natureza === 'controlado' && !revisoes[it.codigo]) revisoes[it.codigo] = trilhaSimples(it);
   }
   return {
-    versao: 2,
+    versao: 3,
     inicioReal: Date.now(),
     pessoaAtual: 'carla',
     itens,
@@ -105,6 +114,7 @@ function mundoInicial(): Mundo {
     projetos: structuredClone(D.PROJETOS),
     vistos: structuredClone(D.VISTOS),
     pastas: structuredClone(D.PASTAS),
+    autorizacoes: structuredClone(D.AUTORIZACOES),
   };
 }
 
@@ -144,9 +154,10 @@ function semAcento(s: string) {
 
 const espera = (ms = 140 + Math.random() * 160) => new Promise(r => setTimeout(r, ms));
 const aberta = (o: OrdemMudanca) => o.estado !== 'liberada' && o.estado !== 'cancelada';
-/* A numeração das pastas de evento é da organização inteira: a
-   EVT-2026-0020 e a 0021 são de espaços fora da demonstração. */
-const EVT_DE_OUTROS_ESPACOS = ['EVT-2026-0020', 'EVT-2026-0021'];
+/* A numeração das pastas de mídia é da organização inteira: a
+   PAS-2026-0020 e a 0021 são de espaços fora da demonstração. */
+const PAS_DE_OUTROS_ESPACOS = ['PAS-2026-0020', 'PAS-2026-0021'];
+const numeroDoTermo = (codigo: string) => Number(codigo.split('-').pop());
 
 /** A demonstração responde como uma API HTTP: cada resposta é uma cópia,
     nunca o objeto vivo do mundo simulado. Sem isso, o cache de consultas
@@ -177,11 +188,11 @@ export class SimuladaApi implements DocsApi {
 
   private carregar(): Mundo {
     try {
-      this.armazenamento?.removeItem('nro-docs.simulada.v1');
+      for (const v of ['v1', 'v2']) this.armazenamento?.removeItem(`nro-docs.simulada.${v}`);
       const salvo = this.armazenamento?.getItem(CHAVE);
       if (salvo) {
         const m = JSON.parse(salvo) as Mundo;
-        if (m.versao === 2) return m;
+        if (m.versao === 3) return m;
       }
     } catch {
       /* dados corrompidos: a história recomeça */
@@ -917,25 +928,30 @@ export class SimuladaApi implements DocsApi {
       };
     }
 
-    const pasta = this.mundo.pastas.find(p => p.direitos.termo?.verificador === v);
-    if (pasta?.direitos.termo) {
-      const t = pasta.direitos.termo;
-      const s = pasta.direitos.situacao;
+    const termo = this.mundo.autorizacoes.find(a => a.verificador === v);
+    if (termo) {
+      const t = this.termoHoje(termo);
+      const s = SITUACAO_TERMO[t.situacao];
+      const situacao =
+        t.situacao === 'revogada'
+          ? `${s.rotulo} em ${data(t.revogacao?.data)}`
+          : t.situacao === 'aguardando'
+            ? s.rotulo
+            : `${s.rotulo} ${t.situacao === 'valida' ? 'até' : 'em'} ${data(t.validaAte)}`;
       return {
         verificador: v,
         controle: ctl ? ctl === t.controle : null,
-        situacao: SITUACAO_DIREITOS[s].rotulo,
-        vale: true,
+        situacao,
+        vale: s.uso,
         termo: {
           codigo: t.codigo,
-          pasta: pasta.id,
-          evento: pasta.nome,
-          data: pasta.data,
-          emitidoEm: t.emitidoEm,
-          emitidoPor: t.emitidoPor,
-          pessoas: pessoasDoTermo(t),
-          assinados: pasta.direitos.assinados,
-          situacao: s,
+          ...(t.pessoa ? { pessoa: t.pessoa } : {}),
+          emitidaEm: t.emitidaEm,
+          emitidaPor: t.emitidaPor,
+          ...(t.assinatura ? { assinadaEm: t.assinatura.data } : {}),
+          ...(t.validaAte ? { validaAte: t.validaAte } : {}),
+          ...(t.revogacao ? { revogadaEm: t.revogacao.data } : {}),
+          situacao: t.situacao,
         },
       };
     }
@@ -1022,39 +1038,87 @@ export class SimuladaApi implements DocsApi {
     return a;
   }
 
-  // ---------- mídia: pastas de evento ----------
+  // ---------- mídia: pastas e autorizações de imagem ----------
 
-  private pastaDe(id: string): PastaEvento {
+  /** O termo com a situação da data de hoje. */
+  private termoHoje(t: D.TermoGuardado): AutorizacaoImagem {
+    const { situacao, validaAte } = situacaoDoTermo(t, this.hoje());
+    return { ...t, situacao, ...(validaAte ? { validaAte } : {}), pastas: [] };
+  }
+
+  /** O cadastro na data de hoje, com as pastas de cada pessoa no termo que a cobre. */
+  private termosHoje(): AutorizacaoImagem[] {
+    const termos = this.mundo.autorizacoes.map(t => this.termoHoje(t));
+    for (const p of this.mundo.pastas) {
+      if (!p.direitos.pessoas) continue;
+      for (const nome of p.direitos.retratados) {
+        const t = termoDaPessoa(nome, termos);
+        if (t && !t.pastas.includes(p.id)) t.pastas.push(p.id);
+      }
+    }
+    return termos;
+  }
+
+  /** A pasta com o termo de cada pessoa e a situação dos direitos na data de hoje. */
+  private pastaHoje(p: D.PastaGuardada, termos = this.termosHoje()): PastaMidia {
+    const retratados: Retratado[] = p.direitos.retratados.map(nome => {
+      const t = termoDaPessoa(nome, termos);
+      if (!t) return { nome };
+      return { nome, termo: { codigo: t.codigo, situacao: t.situacao, verificador: t.verificador, controle: t.controle, ...(t.validaAte ? { validaAte: t.validaAte } : {}) } };
+    });
+    return { ...p, direitos: { ...p.direitos, retratados, situacao: situacaoDireitos({ pessoas: p.direitos.pessoas, retratados }) } };
+  }
+
+  private pastaDe(id: string): D.PastaGuardada {
     const p = this.mundo.pastas.find(x => x.id === id.toUpperCase());
     if (!p) throw new ErroDocs(`${id}: pasta de mídia não encontrada.`, 'nao-encontrado');
     return p;
   }
 
-  async pastas(): Promise<PastaEvento[]> {
-    await this.pausa();
-    return [...this.mundo.pastas].sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id));
+  private termoDe(codigo: string): D.TermoGuardado {
+    const t = this.mundo.autorizacoes.find(x => x.codigo === codigo.trim().toUpperCase());
+    if (!t) throw new ErroDocs(`${codigo}: termo de autorização não encontrado.`, 'nao-encontrado');
+    return t;
   }
 
-  async pasta(id: string): Promise<PastaEvento> {
-    await this.pausa();
-    return this.pastaDe(id);
+  /** Os nomes de uma lista de pessoas: sem repetição, com três caracteres ou mais e na grafia do cadastro. */
+  private nomesValidos(nomes: string[]): string[] {
+    const lista = pessoasDaLista(nomes);
+    const curto = lista.find(n => n.length < 3);
+    if (curto) throw new ErroDocs(`Nome "${curto}": mínimo de três caracteres.`);
+    const cadastro = this.termosHoje();
+    return lista.map(n => grafiaDoCadastro(n, cadastro));
   }
 
-  async criarPasta(n: NovaPasta): Promise<PastaEvento> {
+  async pastas(): Promise<PastaMidia[]> {
+    await this.pausa();
+    const termos = this.termosHoje();
+    return [...this.mundo.pastas].sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id)).map(p => this.pastaHoje(p, termos));
+  }
+
+  async pasta(id: string): Promise<PastaMidia> {
+    await this.pausa();
+    return this.pastaHoje(this.pastaDe(id));
+  }
+
+  async criarPasta(n: NovaPasta): Promise<PastaMidia> {
     await this.pausa();
     const eu = this.eu();
     const nome = nomeSeguro(n.nome);
-    if (nome.length < 4) throw new ErroDocs('Evento: mínimo de quatro caracteres.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(n.data)) throw new ErroDocs('Data do evento obrigatória.');
-    if (diasEntre(this.hoje(), n.data) > ANTECEDENCIA_MAXIMA) throw new ErroDocs(`Data do evento: no máximo ${ANTECEDENCIA_MAXIMA} dias após a data atual.`);
-    if (!n.local.trim()) throw new ErroDocs('Local do evento obrigatório.');
+    if (!ORDEM_TIPOS.includes(n.tipo)) throw new ErroDocs('Tipo da pasta obrigatório.');
+    if (nome.length < 4) throw new ErroDocs('Nome: mínimo de quatro caracteres.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(n.data)) throw new ErroDocs('Data obrigatória.');
+    if (diasEntre(this.hoje(), n.data) > ANTECEDENCIA_MAXIMA) throw new ErroDocs(`Data: no máximo ${ANTECEDENCIA_MAXIMA} dias após a data atual.`);
+    if (!n.local.trim()) throw new ErroDocs('Local obrigatório.');
     if (!n.declaracao) throw new ErroDocs('Declaração de direitos de imagem obrigatória para abrir a pasta.', 'proibido');
+    const retratados = n.pessoas ? this.nomesValidos(n.retratados) : [];
     const onedrive = caminhoOneDrive(nome, n.data);
     if (this.mundo.pastas.some(p => p.onedrive === onedrive)) throw new ErroDocs(`Pasta já existente no OneDrive: ${onedrive}.`, 'invalido');
     const ano = n.data.slice(0, 4);
     const em = this.agora();
-    const pasta: PastaEvento = {
-      id: proximoNumero(`EVT-${ano}`, this.mundo.pastas.map(p => p.id).concat(EVT_DE_OUTROS_ESPACOS)),
+    const pasta: D.PastaGuardada = {
+      id: proximoNumero(`PAS-${ano}`, this.mundo.pastas.map(p => p.id).concat(PAS_DE_OUTROS_ESPACOS)),
+      tipo: n.tipo,
       nome,
       data: n.data,
       local: n.local.trim(),
@@ -1064,18 +1128,17 @@ export class SimuladaApi implements DocsApi {
       onedrive,
       direitos: {
         pessoas: n.pessoas,
-        situacao: n.pessoas ? 'pendente' : 'sem-pessoas',
         declaracao: { pessoa: eu.id, em, texto: n.pessoas ? DECLARACAO_COM_PESSOAS : DECLARACAO_SEM_PESSOAS },
-        assinados: 0,
+        retratados,
       },
       arquivos: [],
     };
     this.mundo.pastas.unshift(pasta);
     this.salvar();
-    return pasta;
+    return this.pastaHoje(pasta);
   }
 
-  async enviarArquivos(id: string, arquivos: ArquivoEnviado[]): Promise<PastaEvento> {
+  async enviarArquivos(id: string, arquivos: ArquivoEnviado[]): Promise<PastaMidia> {
     await this.pausa();
     const p = this.pastaDe(id);
     const eu = this.eu();
@@ -1097,10 +1160,10 @@ export class SimuladaApi implements DocsApi {
       });
     }
     this.salvar();
-    return p;
+    return this.pastaHoje(p);
   }
 
-  async etiquetar(id: string, arquivos: string[], m: { incluir?: string[]; remover?: string[] }): Promise<PastaEvento> {
+  async etiquetar(id: string, arquivos: string[], m: { incluir?: string[]; remover?: string[] }): Promise<PastaMidia> {
     await this.pausa();
     const p = this.pastaDe(id);
     const incluir = (m.incluir ?? []).map(t => t.trim().replace(/\s+/g, ' ')).filter(Boolean);
@@ -1115,72 +1178,104 @@ export class SimuladaApi implements DocsApi {
       a.tags = tags;
     }
     this.salvar();
-    return p;
+    return this.pastaHoje(p);
   }
 
-  private dadosDoTermo(p: PastaEvento) {
-    const t = p.direitos.termo!;
-    return {
-      codigo: t.codigo,
-      revisao: TERMO_IMAGEM.revisao,
-      verificador: t.verificador,
-      controle: t.controle,
-      emitidoEm: t.emitidoEm,
-      emitidoPor: this.nomeDe(t.emitidoPor),
-      evento: p.nome,
-      data: p.data,
-      local: p.local,
-      pasta: p.id,
-      participantes: t.participantes,
-      vias: t.vias,
-    };
-  }
-
-  async emitirTermo(id: string, t: { participantes: string[]; vias: number }): Promise<{ pasta: PastaEvento; pdf: Uint8Array }> {
+  async definirRetratados(id: string, nomes: string[]): Promise<PastaMidia> {
     await this.pausa();
     const p = this.pastaDe(id);
-    const eu = this.eu();
-    if (!p.direitos.pessoas) throw new ErroDocs('Pasta sem pessoas identificáveis: termo não aplicável.', 'invalido');
-    const participantes = t.participantes.map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
-    const vias = Math.max(0, Math.floor(t.vias || 0));
-    if (!participantes.length && !vias) throw new ErroDocs('Termo: participantes ou vias em branco obrigatórios.');
-    if (participantes.length + vias > 200) throw new ErroDocs('Termo: máximo de 200 folhas por emissão.');
-    const existentes = this.mundo.pastas.flatMap(x => (x.direitos.termo ? [x.direitos.termo.codigo] : []));
-    const n = existentes.reduce((m, c) => Math.max(m, Number(c.split('-').pop())), 4) + 1;
-    const codigo = `${TERMO_IMAGEM.serie}-${n}`;
-    const verificador = gerarVerificador();
-    const emitidoEm = this.agora();
-    const controle = await calcularControle(
-      conteudoDoTermo({ codigo, pasta: p.id, evento: p.nome, data: p.data, participantes, vias, emitidoPor: eu.nome, emitidoEm, verificador }),
+    if (!p.direitos.pessoas) throw new ErroDocs('Pasta sem pessoas identificáveis: lista de pessoas não aplicável.', 'invalido');
+    p.direitos.retratados = this.nomesValidos(nomes);
+    this.salvar();
+    return this.pastaHoje(p);
+  }
+
+  async autorizacoes(): Promise<AutorizacaoImagem[]> {
+    await this.pausa();
+    return this.termosHoje().sort((a, b) => numeroDoTermo(b.codigo) - numeroDoTermo(a.codigo));
+  }
+
+  private async pdfDe(termos: D.TermoGuardado[]): Promise<Uint8Array> {
+    const { gerarTermos } = await import('../../exportacao/termoImagem');
+    return gerarTermos(
+      termos.map(t => ({
+        codigo: t.codigo,
+        revisao: TERMO_IMAGEM.revisao,
+        verificador: t.verificador,
+        controle: t.controle,
+        emitidaEm: t.emitidaEm,
+        emitidaPor: this.nomeDe(t.emitidaPor),
+        // a via em branco sai como foi emitida: o nome registrado depois não entra na folha
+        ...(t.pessoa && !t.emBranco ? { pessoa: t.pessoa } : {}),
+      })),
     );
-    p.direitos.termo = { codigo, verificador, controle, emitidoEm, emitidoPor: eu.id, participantes, vias };
-    p.direitos.assinados = 0;
-    p.direitos.situacao = situacaoDireitos(p.direitos);
-    this.salvar();
-    const { gerarTermoImagem } = await import('../../exportacao/termoImagem');
-    const pdf = await gerarTermoImagem(this.dadosDoTermo(p));
-    return { pasta: p, pdf };
   }
 
-  async pdfDoTermo(id: string): Promise<Uint8Array> {
+  async emitirTermos(t: { pessoas: string[]; vias: number }): Promise<{ termos: AutorizacaoImagem[]; pdf: Uint8Array }> {
     await this.pausa();
-    const p = this.pastaDe(id);
-    if (!p.direitos.termo) throw new ErroDocs(`${p.id}: termo de autorização não emitido.`, 'nao-encontrado');
-    const { gerarTermoImagem } = await import('../../exportacao/termoImagem');
-    return gerarTermoImagem(this.dadosDoTermo(p));
+    const eu = this.eu();
+    const pessoas = this.nomesValidos(t.pessoas);
+    const vias = Math.max(0, Math.floor(Number(t.vias) || 0));
+    if (!pessoas.length && !vias) throw new ErroDocs('Termos: pessoas ou vias em branco obrigatórias.');
+    if (pessoas.length + vias > MAXIMO_FOLHAS) throw new ErroDocs(`Termos: máximo de ${MAXIMO_FOLHAS} folhas por emissão.`);
+    const cadastro = this.termosHoje();
+    for (const nome of pessoas) {
+      const atual = termoDaPessoa(nome, cadastro);
+      if (atual?.situacao === 'valida')
+        throw new ErroDocs(`${nome}: autorização válida até ${data(atual.validaAte)}, ${atual.codigo}. Termo novo a partir de ${AVISO_VENCIMENTO} dias do vencimento.`);
+      if (atual?.situacao === 'aguardando') throw new ErroDocs(`${nome}: termo ${atual.codigo} aguardando assinatura.`);
+    }
+    let n = this.mundo.autorizacoes.reduce((m, a) => Math.max(m, numeroDoTermo(a.codigo)), 0);
+    const emitidaEm = this.agora();
+    const novos: D.TermoGuardado[] = [];
+    for (const pessoa of [...pessoas, ...Array.from({ length: vias }, () => null)]) {
+      const codigo = `${TERMO_IMAGEM.serie}-${++n}`;
+      const verificador = gerarVerificador();
+      const controle = await calcularControle(conteudoDoTermo({ codigo, ...(pessoa ? { pessoa } : {}), emitidaPor: eu.nome, emitidaEm, verificador }));
+      novos.push({ codigo, ...(pessoa ? { pessoa } : { emBranco: true as const }), verificador, controle, emitidaEm, emitidaPor: eu.id });
+    }
+    this.mundo.autorizacoes.push(...novos);
+    this.salvar();
+    const pdf = await this.pdfDe(novos);
+    const hoje = this.termosHoje();
+    return { termos: novos.map(x => hoje.find(h => h.codigo === x.codigo)!), pdf };
   }
 
-  async registrarAssinados(id: string, n: number): Promise<PastaEvento> {
+  async pdfDoTermo(codigo: string): Promise<Uint8Array> {
     await this.pausa();
-    const p = this.pastaDe(id);
-    const t = p.direitos.termo;
-    if (!t) throw new ErroDocs('Registro de termos assinados após a emissão do termo.', 'invalido');
-    const total = pessoasDoTermo(t);
-    const novo = Math.floor(n);
-    if (novo < 0 || novo > total) throw new ErroDocs(`Termos assinados: de 0 a ${total}.`);
-    p.direitos.assinados = novo;
-    p.direitos.situacao = situacaoDireitos(p.direitos);
+    return this.pdfDe([this.termoDe(codigo)]);
+  }
+
+  async registrarAssinatura(codigo: string, r: { data: string; pessoa?: string }): Promise<AutorizacaoImagem> {
+    await this.pausa();
+    const t = this.termoDe(codigo);
+    if (t.assinatura) throw new ErroDocs(`${t.codigo}: assinatura já registrada, de ${data(t.assinatura.data)}.`, 'invalido');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.data)) throw new ErroDocs('Data da assinatura obrigatória.');
+    if (r.data < t.emitidaEm.slice(0, 10)) throw new ErroDocs(`Data da assinatura: a partir da emissão do termo, ${data(t.emitidaEm)}.`);
+    if (r.data > this.hoje()) throw new ErroDocs('Data da assinatura: no máximo a data atual.');
+    let pessoa = t.pessoa;
+    if (!pessoa) {
+      pessoa = grafiaDoCadastro(r.pessoa ?? '', this.termosHoje());
+      if (pessoa.length < 3) throw new ErroDocs('Via em branco: nome da pessoa retratada obrigatório, mínimo de três caracteres.');
+    }
+    t.pessoa = pessoa;
+    t.assinatura = { data: r.data, registradaPor: this.eu().id, registradaEm: this.agora() };
     this.salvar();
-    return p;
+    return this.termosHoje().find(x => x.codigo === t.codigo)!;
+  }
+
+  async revogarAutorizacao(codigo: string, r: { data: string; nota: string }): Promise<AutorizacaoImagem> {
+    await this.pausa();
+    const t = this.termoDe(codigo);
+    if (t.revogacao) throw new ErroDocs(`${t.codigo}: revogação já registrada, em ${data(t.revogacao.data)}.`, 'invalido');
+    if (!t.assinatura) throw new ErroDocs(`${t.codigo}: revogação somente de termo assinado.`, 'invalido');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.data)) throw new ErroDocs('Data do pedido obrigatória.');
+    if (r.data < t.assinatura.data) throw new ErroDocs(`Data do pedido: a partir da assinatura, ${data(t.assinatura.data)}.`);
+    if (r.data > this.hoje()) throw new ErroDocs('Data do pedido: no máximo a data atual.');
+    const nota = r.nota.trim().replace(/\s+/g, ' ');
+    if (nota.length < 10) throw new ErroDocs('Registro do pedido: mínimo de dez caracteres.');
+    t.revogacao = { data: r.data, nota, registradaPor: this.eu().id, registradaEm: this.agora() };
+    this.salvar();
+    return this.termosHoje().find(x => x.codigo === t.codigo)!;
   }
 }

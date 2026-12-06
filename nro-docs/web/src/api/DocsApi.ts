@@ -1,8 +1,8 @@
 import type {
+  AutorizacaoImagem,
   Aviso,
   Capa,
   CopiaControlada,
-  DireitosImagem,
   Emissao,
   Espaco,
   Estado,
@@ -12,12 +12,14 @@ import type {
   Natureza,
   NaoConformidade,
   OrdemMudanca,
-  PastaEvento,
+  PastaMidia,
   PedidoMudanca,
   Pessoa,
   Projeto,
   RespostaImpacto,
   Revisao,
+  SituacaoTermo,
+  TipoPasta,
 } from '../dominio/tipos';
 
 /* O contrato entre a casca NRO e o motor. Hoje há duas implementações:
@@ -93,19 +95,21 @@ export interface Validacao {
   copia?: { emissao: Emissao; recolhimento?: string };
   termo?: {
     codigo: string;
-    pasta: string;
-    evento: string;
-    data: string;
-    emitidoEm: string;
-    emitidoPor: string;
-    pessoas: number;
-    assinados: number;
-    situacao: DireitosImagem['situacao'];
+    /** ausente na via em branco ainda sem registro de assinatura */
+    pessoa?: string;
+    emitidaEm: string;
+    emitidaPor: string;
+    assinadaEm?: string;
+    validaAte?: string;
+    revogadaEm?: string;
+    situacao: SituacaoTermo;
   };
 }
 
 export interface NovaPasta {
+  tipo: TipoPasta;
   nome: string;
+  /** a data da captação */
   data: string;
   local: string;
   espaco: string;
@@ -113,6 +117,8 @@ export interface NovaPasta {
   pessoas: boolean;
   /** a declaração de direitos de imagem, confirmada por quem abre a pasta */
   declaracao: boolean;
+  /** as pessoas identificáveis, uma por nome */
+  retratados: string[];
 }
 
 export interface ArquivoEnviado {
@@ -189,17 +195,26 @@ export interface DocsApi {
   avisos(): Promise<Aviso[]>;
   tomarCiencia(avisoId: string): Promise<Aviso>;
 
-  pastas(): Promise<PastaEvento[]>;
-  pasta(id: string): Promise<PastaEvento>;
-  criarPasta(p: NovaPasta): Promise<PastaEvento>;
-  /** Renomeia no padrão do evento e envia à pasta do OneDrive. */
-  enviarArquivos(pasta: string, arquivos: ArquivoEnviado[]): Promise<PastaEvento>;
-  etiquetar(pasta: string, arquivos: string[], m: { incluir?: string[]; remover?: string[] }): Promise<PastaEvento>;
-  /** Emite o termo de autorização de uso de imagem do evento (registro NRO-MKT-006-N). */
-  emitirTermo(pasta: string, t: { participantes: string[]; vias: number }): Promise<{ pasta: PastaEvento; pdf: Uint8Array }>;
-  /** O PDF do termo já emitido, com os mesmos códigos. */
-  pdfDoTermo(pasta: string): Promise<Uint8Array>;
-  registrarAssinados(pasta: string, n: number): Promise<PastaEvento>;
+  /** As pastas de mídia, com a situação dos direitos de imagem na data de hoje. */
+  pastas(): Promise<PastaMidia[]>;
+  pasta(id: string): Promise<PastaMidia>;
+  criarPasta(p: NovaPasta): Promise<PastaMidia>;
+  /** Renomeia no padrão da pasta e envia à pasta do OneDrive. */
+  enviarArquivos(pasta: string, arquivos: ArquivoEnviado[]): Promise<PastaMidia>;
+  etiquetar(pasta: string, arquivos: string[], m: { incluir?: string[]; remover?: string[] }): Promise<PastaMidia>;
+  /** As pessoas identificáveis da pasta: a lista inteira, sem repetição. */
+  definirRetratados(pasta: string, nomes: string[]): Promise<PastaMidia>;
+
+  /** O cadastro de autorizações de uso de imagem: os termos NRO-MKT-006-N, um por pessoa. */
+  autorizacoes(): Promise<AutorizacaoImagem[]>;
+  /** Emite um termo por pessoa e as vias em branco: um registro por folha, num PDF só. */
+  emitirTermos(t: { pessoas: string[]; vias: number }): Promise<{ termos: AutorizacaoImagem[]; pdf: Uint8Array }>;
+  /** O PDF de um termo já emitido, com os mesmos códigos. */
+  pdfDoTermo(codigo: string): Promise<Uint8Array>;
+  /** A folha assinada, recebida e arquivada: a data da assinatura e, na via em branco, o nome. */
+  registrarAssinatura(codigo: string, r: { data: string; pessoa?: string }): Promise<AutorizacaoImagem>;
+  /** A revogação pedida pela pessoa retratada: uso bloqueado a partir do registro. */
+  revogarAutorizacao(codigo: string, r: { data: string; nota: string }): Promise<AutorizacaoImagem>;
 
   /** só na demonstração: volta os dados ao começo da história */
   restaurar?(): Promise<void>;

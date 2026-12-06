@@ -2,8 +2,8 @@
 
 As telas do Docs em funcionamento no navegador: acervo, documento, Change
 Request e Change Order, check-out, check-in e lock, cópia carimbada com
-verificador, validação, qualidade, projeto, pastas de mídia por evento e
-avisos de revisão. É a casca NRO da [ARQUITETURA.md](../ARQUITETURA.md)
+verificador, validação, qualidade, projeto, pastas de mídia (evento, sessão
+de fotos, gravação) com termo de imagem por pessoa e avisos de revisão. É a casca NRO da [ARQUITETURA.md](../ARQUITETURA.md)
 (opção B). A execução atual usa uma API simulada no próprio navegador, com
 a mesma história fictícia do canvas. O adaptador do Cascadia existe, ainda
 parcial.
@@ -45,7 +45,7 @@ As telas seguem o PADROES §9 do SOMA:
 
 - **Registro impessoal e técnico.** Sem slogans, sem descrição de tela,
   sem tratamento próximo. Estado vazio em uma linha ("Nenhuma pasta de
-  evento.").
+  mídia.").
 - **Definições no ícone de informação** (`src/ui/dica.tsx`), ao lado do
   termo. A instrução entra no ícone somente quando nenhuma definição
   resolve; em último caso, em forma de pergunta.
@@ -73,7 +73,8 @@ o desenha (`membro/doc-nro.js`):
   com o nome de quem baixou nos confidenciais; folha de controle antes do
   documento, quando pedida.
 - `src/exportacao/termoImagem.ts`: o termo de autorização de uso de
-  imagem (série NRO-MKT-006).
+  imagem (série NRO-MKT-006), um registro por pessoa e uma folha por
+  registro, cada uma com o seu código verificador.
 - `src/exportacao/texto.ts`: o nome dos arquivos ("NRO-XXX-000 TÍTULO
   REV. B.pdf") e o conjunto de caracteres da Helvetica do PDF.
 - `src/ui/VisorPdf.tsx`: a prévia desenha as folhas do próprio arquivo
@@ -99,25 +100,42 @@ branches (linha principal com os releases, um branch por CO com as
 iterações, o check-out e o lock), ciclo de vida com o estado atual e
 workflow da Change Order e do Change Request.
 
-## Mídia por pasta de evento
+## Mídia por pasta e termo de imagem por pessoa
 
 Regras em `src/dominio/midia.ts`; telas em `src/telas/Midia.tsx`.
 
-1. **Nova pasta**: evento, data (até 365 dias à frente), local e espaço.
-   Código `EVT-AAAA-NNNN`.
+1. **Nova pasta**: tipo (evento, sessão de fotos, gravação de vídeo ou
+   outro), nome, data (até 365 dias à frente), local e espaço. Código
+   `PAS-AAAA-NNNN`.
 2. **Direitos de imagem**: "Pessoas identificáveis nas imagens?" (Sim ou
-   Não) e a declaração de direitos, obrigatória para abrir a pasta.
-3. **Termo de autorização de uso de imagem**: registro controlado da série
-   NRO-MKT-006, com código verificador e código de controle; uma folha por
-   participante listado, mais as vias em branco pedidas.
+   Não) e a declaração de direitos, obrigatória para abrir a pasta. Com
+   pessoas identificáveis, a lista de nomes, um por linha, com a situação
+   de cada pessoa no cadastro de autorizações enquanto se digita.
+3. **Termo de autorização de uso de imagem**: um registro controlado da
+   série NRO-MKT-006 por pessoa, para divulgação em geral, sem vínculo com
+   pasta, evento ou situação. Vale 5 anos a contar da assinatura, em
+   qualquer pasta. A pasta emite termo só para quem não tem termo ou tem o
+   termo vencido: uma folha por registro, num PDF só, mais as vias em
+   branco pedidas (nome da pessoa no registro da assinatura).
 4. **Upload** de fotos e vídeos. Cada arquivo recebe o nome
-   `Evento AAAA-MM-DD NNN.ext`, com a sequência continuada entre envios, e
-   vai para `Mídia/AAAA/AAAA-MM-DD Evento` no OneDrive. Caracteres não
+   `Nome AAAA-MM-DD NNN.ext`, com a sequência continuada entre envios, e
+   vai para `Mídia/AAAA/AAAA-MM-DD Nome` no OneDrive. Caracteres não
    aceitos pelo OneDrive (`" * : < > ? / \ |`) são removidos.
 5. **Tags** por arquivo ou por grupo de arquivos selecionados, com filtro.
-6. **Termos assinados**: com pessoas identificáveis, a pasta fica em
-   "Autorização pendente" (uso e envio externo bloqueados) até o registro
-   de todos os termos assinados; então, "Autorizado".
+6. **Situação da pasta**, calculada pelo cadastro: "Autorizado" quando
+   todas as pessoas listadas têm termo em vigor; senão, "Autorização
+   pendente" (uso e envio externo bloqueados), com o nome de quem falta.
+   Inclusão e remoção de pessoas na própria pasta.
+7. **Autorizações de imagem** (`/midia/autorizacoes`): o cadastro dos
+   termos, com busca por pessoa ou código, filtro por situação (aguardando
+   assinatura, válida, a vencer, vencida, revogada), registro da
+   assinatura, revogação a pedido da pessoa (LGPD, art. 8º, § 5º) e
+   emissão de termos sem pasta. Termo a vencer: renovação a partir de 90
+   dias do vencimento.
+
+Nome digitado com caixa, acento ou espaço diferente encontra a pessoa no
+cadastro ("marcos  vieira" é Marcos Vieira), e o registro usa a grafia do
+cadastro.
 
 ## A demonstração
 
@@ -155,8 +173,10 @@ Dados fictícios: pessoas, documentos, ordens e números.
    Ana: Undo check-out forçado em NRO-PRO-016, Lock e Unlock do branch.
 8. **Novo Change Request**: quatro etapas, workflow sugerido pelas
    respostas de impacto, submissão para Triage.
-9. **Mídia**, "Nova pasta": declaração, termo de autorização, upload com os
-   nomes novos, tags e registro dos termos assinados.
+9. **Mídia**, "Nova pasta" do tipo sessão de fotos: lista de pessoas com a
+   situação de cada uma no cadastro, termo só para quem não tem, upload com
+   os nomes novos e tags. Em **Autorizações de imagem**: registro da
+   assinatura, revogação e emissão de termos.
 10. Carla, **Avisos**: registro de ciência da revisão nova.
 
 ## Organização do código
@@ -179,7 +199,8 @@ não percebia a mudança.
 Rotas em `src/rotas.tsx`: `/`, `/acervo`, `/acervo/:codigo`,
 `/acervo/:codigo/copia`, `/mudancas/pedidos`, `/mudancas/pedidos/novo`,
 `/mudancas/ordens`, `/mudancas/ordens/:codigo`, `/qualidade`,
-`/projetos/:id`, `/midia`, `/midia/nova`, `/midia/:id`, `/avisos` e
+`/projetos/:id`, `/midia`, `/midia/nova`, `/midia/autorizacoes`,
+`/midia/:id`, `/avisos` e
 `/validar/:verificador`. Deviations, séries e espaços, e pessoas e funções
 têm uma página provisória.
 
@@ -198,7 +219,7 @@ executado contra um servidor real.
 | Sessão, pessoas e espaços (designs) | Início, Change Requests e avisos com ciência |
 | Acervo, busca e detalhe do item | Cópia carimbada, validação e recolhimento de cópias |
 | Change Orders: leitura, aprovação, devolução e release | Painel da Qualidade e arquivo de projeto |
-| | Pastas de mídia, upload para o OneDrive e termo de autorização |
+| | Pastas de mídia, upload para o OneDrive e autorizações de imagem |
 
 O que responde "não implementado" depende do módulo `cascadia-nro`, a etapa
 1 da ARQUITETURA.md: naturezas novas, carimbo e verificador no servidor,

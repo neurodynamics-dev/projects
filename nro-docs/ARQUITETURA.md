@@ -41,8 +41,8 @@ O que ele **não** tem e o Docs precisa:
   legenda de autenticação (QR Code, código verificador e código de controle)
   e o registro de quem, quando e para quê: o Cascadia carimba o arquivo
   guardado, gerando versão nova, não a cópia que sai;
-- pastas de mídia por evento no OneDrive, com termo de autorização de uso de
-  imagem;
+- pastas de mídia (evento, sessão de fotos, gravação) no OneDrive e o
+  cadastro de autorizações de uso de imagem, um termo por pessoa;
 - CAPA, revisão periódica e prazo de guarda;
 - o login e os grupos do SOMA.
 
@@ -107,7 +107,7 @@ Reescrever o modelo no Supabase do SOMA, como evolução do módulo Arquivos.
 | Sincronia de grupos e funções do SOMA | módulo | tarefa periódica (`registerMaintenanceJobType`) |
 | Conversão de `.docx` e `.xlsx` para PDF de leitura | módulo | tarefa nova (LibreOffice sem tela num *worker*) ou PDF obrigatório no release |
 | Lock manual do branch e undo check-out forçado, pela Qualidade | módulo | a confirmar: o núcleo tem o lock de escopo na saída de Draft e o check-out do cofre |
-| Pastas de evento no OneDrive, termo de autorização de uso de imagem | módulo | rota nova + Microsoft Graph (criação da pasta, sessão de upload) |
+| Pastas de mídia no OneDrive, cadastro de autorizações de uso de imagem (um termo por pessoa) | módulo | rota nova + Microsoft Graph (criação da pasta, sessão de upload) |
 | Naturezas como tipos de item (registro, não controlado, mídia, externo), CAPA | **núcleo** | tipos de item se declaram em 8 pontos do núcleo (`docs/development/adding-item-types.md`); manter como patch pequeno e isolado |
 | Numeração `NRO-XXX-YYY-Z` | **núcleo** | `cascadia-api/src/items/numbering` |
 
@@ -142,9 +142,9 @@ Reescrever o modelo no Supabase do SOMA, como evolução do módulo Arquivos.
 - **Arquivos**: o módulo do SOMA vira uma vitrine (o rol de cada projeto,
   com link para o Docs) até sair de cena.
 - **Banco de imagens**: o Studio pode ler as fotos aprovadas do Docs.
-- **OneDrive**: as pastas de evento ficam no OneDrive da NeuroDynamics
-  (Microsoft Graph); o Docs guarda o índice, as tags e a situação dos
-  direitos de imagem.
+- **OneDrive**: as pastas de mídia ficam no OneDrive da NeuroDynamics
+  (Microsoft Graph); o Docs guarda o índice, as tags, as pessoas de cada
+  pasta e o cadastro de autorizações de uso de imagem.
 
 ### Migração do SOMA › Arquivos
 

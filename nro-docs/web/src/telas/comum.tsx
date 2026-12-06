@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { Box, Film, ImageIcon } from 'lucide-react';
 import { useApi } from '../api/contexto';
 import type { MidiaInfo } from '../dominio/tipos';
+import { TERMO_IMAGEM } from '../dominio/midia';
 import { Esqueleto } from '../ui/base';
 
 /* Peças que várias telas usam: o relógio da história, os códigos que
@@ -31,9 +32,9 @@ export function useMidia(consulta: string): boolean {
   );
 }
 
-const CODIGOS = /\b(CO-\d{4}|CR-\d{4}|NCR-\d{4}|CAPA-\d{4}|AV-\d{4}|NRO-[A-Z]{3}-\d{3}(?:-\d{1,3})?|MID-\d{4}-\d{4}|ARQ-\d{4}-\d{4}|REF-\d{4}|EVT-\d{4}-\d{4})\b/;
+const CODIGOS = /\b(CO-\d{4}|CR-\d{4}|NCR-\d{4}|CAPA-\d{4}|AV-\d{4}|NRO-[A-Z]{3}-\d{3}(?:-\d{1,3})?|MID-\d{4}-\d{4}|ARQ-\d{4}-\d{4}|REF-\d{4}|PAS-\d{4}-\d{4})\b/;
 
-/** Um código que leva ao que ele nomeia: Change Order, Change Request, NCR, CAPA, aviso, pasta de evento ou item do acervo. */
+/** Um código que leva ao que ele nomeia: Change Order, Change Request, NCR, CAPA, aviso, pasta de mídia, termo de imagem ou item do acervo. */
 export function LinkCodigo({ codigo, children, className = 'link mono' }: { codigo: string; children?: ReactNode; className?: string }) {
   const c = codigo.trim();
   const dentro = children ?? c;
@@ -61,9 +62,16 @@ export function LinkCodigo({ codigo, children, className = 'link mono' }: { codi
         {dentro}
       </Link>
     );
-  if (c.startsWith('EVT-'))
+  if (c.startsWith('PAS-'))
     return (
       <Link className={className} to="/midia/$id" params={{ id: c }}>
+        {dentro}
+      </Link>
+    );
+  /* um termo de imagem (NRO-MKT-006-N) é registro do cadastro de autorizações, não item do acervo */
+  if (c.startsWith(`${TERMO_IMAGEM.serie}-`))
+    return (
+      <Link className={className} to="/midia/autorizacoes" search={{ q: c }}>
         {dentro}
       </Link>
     );

@@ -1,6 +1,6 @@
 import type { DocsApi, FiltroAcervo, Mesa, NovoPedido, PainelQualidade, PedidoEmissao, ResultadoAcervo, Sessao, Validacao } from '../DocsApi';
 import { ErroDocs } from '../DocsApi';
-import type { Aviso, Emissao, Espaco, EstadoControlado, Item, ItemDetalhe, Natureza, OrdemMudanca, PastaEvento, PedidoMudanca, Pessoa, Projeto } from '../../dominio/tipos';
+import type { AutorizacaoImagem, Aviso, Emissao, Espaco, EstadoControlado, Item, ItemDetalhe, Natureza, OrdemMudanca, PastaMidia, PedidoMudanca, Pessoa, Projeto } from '../../dominio/tipos';
 import { ORDEM_NATUREZAS } from '../../dominio/estados';
 
 /* Adaptador do Cascadia PLM (API v1, docs/api/openapi.v1.json).
@@ -357,29 +357,39 @@ export class CascadiaApi implements DocsApi {
 
   /* As pastas de mídia moram no OneDrive (Microsoft Graph): o módulo
      cascadia-nro cria a pasta, recebe o envio em sessão de upload e
-     renomeia no padrão do evento. */
-  async pastas(): Promise<PastaEvento[]> {
+     renomeia no padrão da pasta. O cadastro de autorizações de imagem
+     (termos NRO-MKT-006-N, um por pessoa) é do mesmo módulo. */
+  async pastas(): Promise<PastaMidia[]> {
     return this.naoAinda('Pastas de mídia');
   }
-  async pasta(_: string): Promise<PastaEvento> {
+  async pasta(_: string): Promise<PastaMidia> {
     return this.naoAinda('Pastas de mídia');
   }
-  async criarPasta(): Promise<PastaEvento> {
+  async criarPasta(): Promise<PastaMidia> {
     return this.naoAinda('Abertura de pasta de mídia');
   }
-  async enviarArquivos(): Promise<PastaEvento> {
+  async enviarArquivos(): Promise<PastaMidia> {
     return this.naoAinda('Envio ao OneDrive');
   }
-  async etiquetar(): Promise<PastaEvento> {
+  async etiquetar(): Promise<PastaMidia> {
     return this.naoAinda('Tags de mídia');
   }
-  async emitirTermo(): Promise<{ pasta: PastaEvento; pdf: Uint8Array }> {
+  async definirRetratados(): Promise<PastaMidia> {
+    return this.naoAinda('Pessoas identificáveis da pasta');
+  }
+  async autorizacoes(): Promise<AutorizacaoImagem[]> {
+    return this.naoAinda('Autorizações de imagem');
+  }
+  async emitirTermos(): Promise<{ termos: AutorizacaoImagem[]; pdf: Uint8Array }> {
     return this.naoAinda('Termo de autorização de uso de imagem');
   }
   async pdfDoTermo(): Promise<Uint8Array> {
     return this.naoAinda('Termo de autorização de uso de imagem');
   }
-  async registrarAssinados(): Promise<PastaEvento> {
-    return this.naoAinda('Registro de termos assinados');
+  async registrarAssinatura(): Promise<AutorizacaoImagem> {
+    return this.naoAinda('Registro de assinatura do termo');
+  }
+  async revogarAutorizacao(): Promise<AutorizacaoImagem> {
+    return this.naoAinda('Revogação de autorização de imagem');
   }
 }

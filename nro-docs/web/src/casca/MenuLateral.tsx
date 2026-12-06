@@ -79,8 +79,9 @@ const SECOES: Secao[] = [
     to: '/midia',
     prefixo: '/midia',
     filhos: [
-      { rotulo: 'Pastas de evento', to: '/midia', pf: 'EVT', ativo: c => c === '/midia' || /^\/midia\/EVT-/.test(c) },
+      { rotulo: 'Pastas de mídia', to: '/midia', pf: 'PAS', ativo: c => c === '/midia' || /^\/midia\/PAS-/.test(c) },
       { rotulo: 'Nova pasta', to: '/midia/nova' },
+      { rotulo: 'Autorizações de imagem', to: '/midia/autorizacoes' },
     ],
   },
   {

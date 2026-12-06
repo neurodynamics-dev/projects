@@ -14,7 +14,7 @@ import { Projeto } from './telas/Projeto';
 import { Avisos } from './telas/Avisos';
 import { Validar } from './telas/Validar';
 import { EmBreve } from './telas/EmBreve';
-import { NovaPasta, Pasta, Pastas } from './telas/Midia';
+import { Autorizacoes, NovaPasta, Pasta, Pastas } from './telas/Midia';
 import { Vazio } from './ui/base';
 import type { Estado, Finalidade, Natureza } from './dominio/tipos';
 import { ORDEM_NATUREZAS } from './dominio/estados';
@@ -147,10 +147,20 @@ const validarVazio = createRoute({ getParentRoute: () => raiz, path: '/validar',
 export const rotaValidar = createRoute({ getParentRoute: () => raiz, path: '/validar/$verificador', validateSearch: buscaValidar, component: Validar });
 const pastas = createRoute({ getParentRoute: () => raiz, path: '/midia', component: Pastas });
 const novaPasta = createRoute({ getParentRoute: () => raiz, path: '/midia/nova', component: NovaPasta });
+export const rotaAutorizacoes = createRoute({
+  getParentRoute: () => raiz,
+  path: '/midia/autorizacoes',
+  /* q: a busca já preenchida (uma pessoa ou um termo, vindo da pasta) */
+  validateSearch: (s: Record<string, unknown>): { q?: string } => {
+    const q = texto(s.q);
+    return q ? { q } : {};
+  },
+  component: Autorizacoes,
+});
 export const rotaPasta = createRoute({ getParentRoute: () => raiz, path: '/midia/$id', component: Pasta });
 export const rotaGestao = createRoute({ getParentRoute: () => raiz, path: '/gestao/$pagina', component: () => <EmBreve /> });
 
-const arvore = raiz.addChildren([inicio, rotaAcervo, rotaItem, rotaExportar, rotaPedidos, rotaNovoPedido, ordens, rotaOrdem, desvios, rotaQualidade, rotaProjeto, rotaAvisos, pastas, novaPasta, rotaPasta, validarVazio, rotaValidar, rotaGestao]);
+const arvore = raiz.addChildren([inicio, rotaAcervo, rotaItem, rotaExportar, rotaPedidos, rotaNovoPedido, ordens, rotaOrdem, desvios, rotaQualidade, rotaProjeto, rotaAvisos, pastas, novaPasta, rotaAutorizacoes, rotaPasta, validarVazio, rotaValidar, rotaGestao]);
 
 export function criarRouter(queryClient: QueryClient) {
   return createRouter({ routeTree: arvore, context: { queryClient }, defaultPreload: 'intent', scrollRestoration: true });

@@ -1,9 +1,11 @@
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
-import { Film, FolderOpen, ImageIcon, Plus, Upload, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { Film, FolderOpen, ImageIcon, Plus, Upload, UserRoundCheck, X } from 'lucide-react';
 import {
+  useAutorizacoes,
   useCriarPasta,
-  useEmitirTermo,
+  useDefinirRetratados,
+  useEmitirTermos,
   useEnviarArquivos,
   useEspacos,
   useEtiquetar,
@@ -11,55 +13,80 @@ import {
   usePasta,
   usePastas,
   usePdfDoTermo,
-  useRegistrarAssinados,
+  useRegistrarAssinatura,
+  useRevogarAutorizacao,
 } from '../api/consultas';
 import type { ArquivoEnviado } from '../api/DocsApi';
-import type { ArquivoEvento, PastaEvento } from '../dominio/tipos';
+import type { ArquivoMidia, AutorizacaoImagem, PastaMidia, Retratado, SituacaoTermo, TermoDaPessoa, TipoPasta } from '../dominio/tipos';
 import {
   ANTECEDENCIA_MAXIMA,
+  AVISO_VENCIMENTO,
   caminhoOneDrive,
+  chavePessoa,
   DECLARACAO_COM_PESSOAS,
   DECLARACAO_SEM_PESSOAS,
   familiaDe,
+  grafiaDoCadastro,
+  MAXIMO_FOLHAS,
   nomeDoArquivo,
+  nomePessoa,
   nomeSeguro,
-  pessoasDoTermo,
+  ORDEM_TIPOS,
+  pessoasDaLista,
+  precisaDeTermo,
+  SEM_TERMO,
   SITUACAO_DIREITOS,
+  SITUACAO_TERMO,
   tagsDa,
   tamanhoArquivo,
   TERMO_IMAGEM,
+  termoDaPessoa,
   tipoDoArquivo,
+  TIPOS_PASTA,
   ultimaSequencia,
+  VALIDADE_ANOS,
 } from '../dominio/midia';
 import { data, dataHora, diasEntre } from '../dominio/datas';
 import { nomeDoTermo } from '../exportacao/texto';
 import { Alerta, Botao, Cabecalho, Campo, Cartao, Codigo, cx, ErroTela, PillDef, Segmented, Spec, Vazio } from '../ui/base';
 import { Dica } from '../ui/dica';
-import { Selecao, useToast } from '../ui/sobreposicoes';
+import { Dialogo, Selecao, useToast } from '../ui/sobreposicoes';
 import { baixarArquivo, Carregando, contar, useAgora } from './comum';
 
-/* Mídia por pasta de evento. A pasta nasce com a declaração de direitos
-   de imagem e, havendo pessoas identificáveis, com o termo de
-   autorização (registro controlado NRO-MKT-006-N). O upload renomeia
-   cada arquivo no padrão "Evento AAAA-MM-DD NNN" e grava na pasta do
-   OneDrive; as tags valem por arquivo ou por grupo de arquivos. */
+/* Mídia por pasta: evento, sessão de fotos, gravação ou outra captação.
+   A pasta nasce com a declaração de direitos de imagem e, havendo
+   pessoas identificáveis, com a lista delas. O termo de autorização de
+   uso de imagem é da pessoa, não da pasta: um registro NRO-MKT-006-N
+   por pessoa, para divulgação em geral, válido em qualquer pasta por
+   cinco anos. A pasta só emite termo para quem não tem. O upload
+   renomeia cada arquivo no padrão "Nome AAAA-MM-DD NNN" e grava na
+   pasta do OneDrive; as tags valem por arquivo ou por grupo. */
 
 const DEFINE_PASTA =
-  'Pasta de evento: fotos e vídeos de um evento. Arquivos renomeados no padrão "Evento AAAA-MM-DD NNN" e gravados no OneDrive, em Mídia/AAAA/AAAA-MM-DD Evento. Tags por arquivo ou por grupo de arquivos.';
+  'Pasta de mídia: fotos e vídeos de um evento, de uma sessão de fotos, de uma gravação ou de outra captação. Arquivos renomeados no padrão "Nome AAAA-MM-DD NNN" e gravados no OneDrive, em Mídia/AAAA/AAAA-MM-DD Nome. Tags por arquivo ou por grupo de arquivos.';
+const DEFINE_TIPO = 'Tipo da pasta: evento, sessão de fotos, gravação de vídeo ou outra captação. Classificação e busca; sem efeito no nome dos arquivos.';
 const DEFINE_DIREITOS =
-  'Direitos de imagem: autorização de uso da imagem de pessoas identificáveis (Código Civil, art. 20; LGPD). Sem termo assinado por todas as pessoas, uso e envio externo bloqueados.';
-const DEFINE_TERMO = `Termo de autorização de uso de imagem: registro controlado da série ${TERMO_IMAGEM.serie} (modelo Rev. ${TERMO_IMAGEM.revisao}, ${TERMO_IMAGEM.departamento}), com código verificador e código de controle. Uma folha por pessoa: participantes listados e vias em branco.`;
+  'Direitos de imagem: autorização de uso da imagem de pessoas identificáveis (Código Civil, art. 20; LGPD). Uso e envio externo somente com termo válido de todas as pessoas identificáveis da pasta.';
+const DEFINE_TERMO = `Termo de autorização de uso de imagem: registro controlado da série ${TERMO_IMAGEM.serie} (modelo Rev. ${TERMO_IMAGEM.revisao}, ${TERMO_IMAGEM.departamento}), um por pessoa, para divulgação em geral, sem vínculo com pasta, evento ou situação. Válido por ${VALIDADE_ANOS} anos a contar da assinatura, em qualquer pasta.`;
+const DEFINE_RETRATADOS =
+  'Pessoas identificáveis: rosto, voz, nome ou outro traço que permita reconhecer a pessoa. Situação de cada uma pelo cadastro de autorizações de imagem.';
+const DEFINE_CADASTRO = `Autorizações de imagem: cadastro dos termos ${TERMO_IMAGEM.serie}-N, um por pessoa. Termo assinado: uso da imagem da pessoa em qualquer pasta, por ${VALIDADE_ANOS} anos, sem termo novo por evento.`;
+const DEFINE_VIAS = 'Vias em branco: folhas sem nome, para pessoas não listadas. Nome da pessoa no registro da assinatura.';
 const DEFINE_UPLOAD =
-  'Upload: fotos e vídeos do evento, por seleção ou arrastando os arquivos para a área. Renomeação automática no padrão da pasta, na ordem do upload, e gravação no OneDrive. Outros formatos: ignorados.';
+  'Upload: fotos e vídeos da pasta, por seleção ou arrastando os arquivos para a área. Renomeação automática no padrão da pasta, na ordem do upload, e gravação no OneDrive. Outros formatos: ignorados.';
 const DEFINE_TAGS = 'Tag: palavra-chave de busca. Inclusão e remoção em grupo (arquivos selecionados) ou por arquivo. Filtro por tag na barra da lista.';
-const DEFINE_ONEDRIVE = 'Pasta no OneDrive da NeuroDynamics: Mídia/AAAA/AAAA-MM-DD Evento. Nome dos arquivos: Evento AAAA-MM-DD NNN, na ordem de upload.';
+const DEFINE_ONEDRIVE = 'Pasta no OneDrive da NeuroDynamics: Mídia/AAAA/AAAA-MM-DD Nome. Nome dos arquivos: Nome AAAA-MM-DD NNN, na ordem de upload.';
 
-/** As linhas do campo de participantes: um nome por linha. */
-const nomesDe = (texto: string) =>
-  texto
-    .split(/\r?\n/)
-    .map(x => x.trim().replace(/\s+/g, ' '))
-    .filter(Boolean);
+/** As linhas de um campo de nomes: um por linha, sem repetição. */
+const nomesDe = (texto: string) => pessoasDaLista(texto.split(/\r?\n/));
+
+const erroDasFolhas = (n: number) => (n > MAXIMO_FOLHAS ? `Termos: máximo de ${MAXIMO_FOLHAS} folhas por emissão.` : null);
+
+/** "Termo emitido: NRO-MKT-006-21." ou "Termos emitidos: NRO-MKT-006-21 a NRO-MKT-006-24." */
+function avisoDeEmissao(termos: Array<{ codigo: string }>): string {
+  if (termos.length === 1) return `Termo emitido: ${termos[0]!.codigo}.`;
+  return `Termos emitidos: ${termos[0]!.codigo} a ${termos.at(-1)!.codigo}.`;
+}
 
 /* ------------------------------------------------------------------ */
 /* lista                                                               */
@@ -80,7 +107,7 @@ export function Pastas() {
     <>
       <Cabecalho
         eyebrow="Mídia"
-        titulo="Pastas de evento"
+        titulo="Pastas de mídia"
         dica={DEFINE_PASTA}
         meta={
           <span>
@@ -89,21 +116,26 @@ export function Pastas() {
           </span>
         }
         acoes={
-          <Link className="btn solid" to="/midia/nova">
-            Nova pasta
-          </Link>
+          <>
+            <Link className="btn ghost" to="/midia/autorizacoes">
+              Autorizações de imagem
+            </Link>
+            <Link className="btn solid" to="/midia/nova">
+              Nova pasta
+            </Link>
+          </>
         }
       />
       {pastas.length === 0 ? (
-        <Vazio glyph={<FolderOpen className="ic" strokeWidth={1.4} />} titulo="Nenhuma pasta de evento." />
+        <Vazio glyph={<FolderOpen className="ic" strokeWidth={1.4} />} titulo="Nenhuma pasta de mídia." />
       ) : (
         <div className="wrap borda">
           <table className="tabela trabalho fixa pastas">
-            <caption className="sr">Pastas de evento, {pastas.length}.</caption>
+            <caption className="sr">Pastas de mídia, {pastas.length}.</caption>
             <thead>
               <tr>
                 <th scope="col">Código</th>
-                <th scope="col">Evento</th>
+                <th scope="col">Pasta</th>
                 <th scope="col">Data</th>
                 <th scope="col">Arquivos</th>
                 <th scope="col">Direitos de imagem</th>
@@ -125,7 +157,7 @@ export function Pastas() {
                       <span className="t-tit">{p.nome}</span>
                       <span className="t-meta">
                         <span className="t-cod">{p.id}, </span>
-                        {p.local}, {nomeEspaco(p.espaco)}
+                        {TIPOS_PASTA[p.tipo].rotulo}, {p.local}, {nomeEspaco(p.espaco)}
                       </span>
                       <span className="t-dir">
                         <PillDef tom={s.tom} define={s.define}>
@@ -142,6 +174,7 @@ export function Pastas() {
                       <PillDef tom={s.tom} define={s.define}>
                         {s.rotulo}
                       </PillDef>
+                      {p.direitos.pessoas && <span className="t-meta">{contar(p.direitos.retratados.length, 'pessoa', 'pessoas')}</span>}
                     </td>
                   </tr>
                 );
@@ -165,37 +198,41 @@ export function NovaPasta() {
   const agora = useAgora();
   const hoje = agora.slice(0, 10);
   const { data: espacos } = useEspacos();
+  const cadastro = useAutorizacoes();
   const criar = useCriarPasta();
-  const emitir = useEmitirTermo();
+  const emitir = useEmitirTermos();
   const toast = useToast();
+  const [tipo, setTipo] = useState<TipoPasta | undefined>(undefined);
   const [nome, setNome] = useState('');
-  const [dataEv, setDataEv] = useState(hoje);
+  const [dataP, setDataP] = useState(hoje);
   const [local, setLocal] = useState('');
   const [espaco, setEspaco] = useState('comunicacao');
   const [pessoas, setPessoas] = useState<Pessoas | undefined>(undefined);
   const [declaracao, setDeclaracao] = useState(false);
-  const [participantes, setParticipantes] = useState('');
+  const [lista, setLista] = useState('');
   const [vias, setVias] = useState('0');
   const [tentou, setTentou] = useState(false);
-  const [tentouTermo, setTentouTermo] = useState(false);
 
-  const evento = nomeSeguro(nome);
+  const nomePasta = nomeSeguro(nome);
   const erros = {
-    nome: evento.length < 4 ? 'Evento: mínimo de quatro caracteres.' : null,
-    data: !/^\d{4}-\d{2}-\d{2}$/.test(dataEv) ? 'Data obrigatória.' : diasEntre(hoje, dataEv) > ANTECEDENCIA_MAXIMA ? `Data: no máximo ${ANTECEDENCIA_MAXIMA} dias após a data atual.` : null,
+    tipo: !tipo ? 'Tipo da pasta obrigatório.' : null,
+    nome: nomePasta.length < 4 ? 'Nome: mínimo de quatro caracteres.' : null,
+    data: !/^\d{4}-\d{2}-\d{2}$/.test(dataP) ? 'Data obrigatória.' : diasEntre(hoje, dataP) > ANTECEDENCIA_MAXIMA ? `Data: no máximo ${ANTECEDENCIA_MAXIMA} dias após a data atual.` : null,
     local: !local.trim() ? 'Local obrigatório.' : null,
     pessoas: !pessoas ? 'Pessoas identificáveis: resposta obrigatória.' : null,
     declaracao: !declaracao ? 'Declaração obrigatória para abrir a pasta.' : null,
   };
   const valida = Object.values(erros).every(e => !e);
-  const lista = nomesDe(participantes);
+  const termos = cadastro.data ?? [];
+  const nomes = pessoas === 'sim' ? nomesDe(lista).map(n => grafiaDoCadastro(n, termos)) : [];
+  const aEmitir = nomes.filter(n => precisaDeTermo({ termo: termoDaPessoa(n, termos) }));
   const nVias = Math.max(0, Math.floor(Number(vias) || 0));
-  const erroTermo = !lista.length && !nVias ? 'Termo: participantes ou vias em branco obrigatórios.' : lista.length + nVias > 200 ? 'Termo: máximo de 200 folhas por emissão.' : null;
+  const erroFolhas = erroDasFolhas(aEmitir.length + nVias);
   const ocupado = criar.isPending || emitir.isPending;
-  const previa = evento.length >= 4 && !erros.data;
+  const previa = nomePasta.length >= 4 && !erros.data;
 
   const novaPasta = () =>
-    criar.mutateAsync({ nome: evento, data: dataEv, local: local.trim(), espaco, pessoas: pessoas === 'sim', declaracao });
+    criar.mutateAsync({ tipo: tipo!, nome: nomePasta, data: dataP, local: local.trim(), espaco, pessoas: pessoas === 'sim', declaracao, retratados: nomes });
 
   const criarPasta = async () => {
     setTentou(true);
@@ -209,26 +246,25 @@ export function NovaPasta() {
     }
   };
 
-  const gerarTermo = async () => {
+  const gerarTermos = async () => {
     setTentou(true);
-    setTentouTermo(true);
-    if (!valida || erroTermo) return;
+    if (!valida || erroFolhas || !(aEmitir.length + nVias)) return;
     let id: string | null = null;
     try {
       const p = await novaPasta();
       id = p.id;
-      const r = await emitir.mutateAsync({ pasta: p.id, participantes: lista, vias: nVias });
-      const t = r.pasta.direitos.termo!;
-      baixarArquivo(r.pdf, nomeDoTermo({ codigo: t.codigo, evento: r.pasta.nome }));
-      toast(`Pasta ${p.id} criada. Termo emitido: ${t.codigo}.`, 'ok');
+      const r = await emitir.mutateAsync({ pessoas: aEmitir, vias: nVias });
+      baixarArquivo(r.pdf, nomeDoTermo(r.termos));
+      toast(`Pasta ${p.id} criada. ${avisoDeEmissao(r.termos)}`, 'ok');
       void navegar({ to: '/midia/$id', params: { id: p.id } });
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Falha na emissão do termo.', 'erro');
+      toast(e instanceof Error ? e.message : 'Falha na emissão dos termos.', 'erro');
       if (id) void navegar({ to: '/midia/$id', params: { id } });
     }
   };
 
   const declaracaoTexto = pessoas === 'nao' ? DECLARACAO_SEM_PESSOAS : DECLARACAO_COM_PESSOAS;
+  const exemplo = TIPOS_PASTA[tipo ?? 'evento'].exemplo;
 
   return (
     <>
@@ -238,22 +274,34 @@ export function NovaPasta() {
             <span className="s" aria-hidden="true">
               ←
             </span>
-            Pastas de evento
+            Pastas de mídia
           </Link>
         }
         eyebrow="Mídia"
-        titulo="Nova pasta de evento"
+        titulo="Nova pasta de mídia"
         dica={DEFINE_PASTA}
       />
       <div className="fluxo-grade">
         <div className="fluxo-corpo">
-          <h2>Evento</h2>
-          <Campo rotulo="Evento" dica="Evento: nome da pasta e base do nome dos arquivos. Mínimo de quatro caracteres; sem os caracteres \ / : * ? &quot; < > |." erro={tentou ? erros.nome : undefined}>
-            {id => <input id={id} value={nome} maxLength={80} onChange={e => setNome(e.target.value)} placeholder="Oficina de neurociência na escola" />}
+          <h2>Pasta</h2>
+          <div className="opcao">
+            <div className="fld-rot">
+              <span className="rotulo">Tipo</span>
+              <Dica texto={DEFINE_TIPO} rotulo="Definição: tipo da pasta" />
+            </div>
+            <Segmented<TipoPasta> rotulo="Tipo da pasta" valor={tipo} opcoes={ORDEM_TIPOS.map(t => ({ chave: t, rotulo: TIPOS_PASTA[t].rotulo }))} aoMudar={setTipo} />
+            {tentou && erros.tipo && <span className="mini erro-msg">{erros.tipo}</span>}
+          </div>
+          <Campo rotulo="Nome" dica="Nome: nome da pasta e base do nome dos arquivos. Mínimo de quatro caracteres; sem os caracteres \ / : * ? &quot; < > |." erro={tentou ? erros.nome : undefined}>
+            {id => <input id={id} value={nome} maxLength={80} onChange={e => setNome(e.target.value)} placeholder={exemplo} />}
           </Campo>
           <div className="dois-campos">
-            <Campo rotulo="Data" dica={`Data do evento: AAAA-MM-DD no nome dos arquivos. Até ${ANTECEDENCIA_MAXIMA} dias à frente, para emissão do termo antes do evento.`} erro={tentou ? erros.data : undefined}>
-              {id => <input id={id} type="date" value={dataEv} onChange={e => setDataEv(e.target.value)} />}
+            <Campo
+              rotulo="Data"
+              dica={`Data da captação (evento, sessão ou gravação): AAAA-MM-DD no nome dos arquivos. Até ${ANTECEDENCIA_MAXIMA} dias à frente, para abertura da pasta e emissão dos termos antes da captação.`}
+              erro={tentou ? erros.data : undefined}
+            >
+              {id => <input id={id} type="date" value={dataP} onChange={e => setDataP(e.target.value)} />}
             </Campo>
             <Campo rotulo="Local" erro={tentou ? erros.local : undefined}>
               {id => <input id={id} value={local} maxLength={80} onChange={e => setLocal(e.target.value)} placeholder="LABBIO" />}
@@ -265,15 +313,15 @@ export function NovaPasta() {
           <Spec
             className="previa-pasta"
             pares={[
-              ['Pasta no OneDrive', previa ? <span className="mono quebra">{caminhoOneDrive(evento, dataEv)}</span> : <span className="quieto">Evento e data pendentes</span>],
+              ['Pasta no OneDrive', previa ? <span className="mono quebra">{caminhoOneDrive(nomePasta, dataP)}</span> : <span className="quieto">Nome e data pendentes</span>],
               [
                 'Nome dos arquivos',
                 previa ? (
                   <span className="mono quebra">
-                    {nomeDoArquivo(evento, dataEv, 1, 'IMG_0001.JPG')}, {nomeDoArquivo(evento, dataEv, 2, 'VID_0002.MOV')}
+                    {nomeDoArquivo(nomePasta, dataP, 1, 'IMG_0001.JPG')}, {nomeDoArquivo(nomePasta, dataP, 2, 'VID_0002.MOV')}
                   </span>
                 ) : (
-                  <span className="quieto">Evento e data pendentes</span>
+                  <span className="quieto">Nome e data pendentes</span>
                 ),
               ],
             ]}
@@ -312,17 +360,38 @@ export function NovaPasta() {
           )}
 
           {pessoas === 'sim' && (
-            <section className="bloco-termo" aria-label="Termo de autorização de uso de imagem">
+            <section className="bloco-termo" aria-label="Pessoas identificáveis e termos de autorização">
               <h3 className="sub-tit">
-                Termo de autorização de uso de imagem <Dica texto={DEFINE_TERMO} rotulo="Definição: termo de autorização" />
+                Pessoas identificáveis <Dica texto={DEFINE_RETRATADOS} rotulo="Definição: pessoas identificáveis" />
               </h3>
-              <CamposTermo participantes={participantes} setParticipantes={setParticipantes} vias={vias} setVias={setVias} erro={tentouTermo ? erroTermo : null} />
+              <Campo
+                rotulo="Nomes (um por linha)"
+                dica="Nome completo de cada pessoa identificável. Consulta ao cadastro de autorizações: pessoa com termo válido dispensa termo novo."
+                nota={nomes.length ? `${contar(nomes.length, 'pessoa', 'pessoas')}.` : 'Lista vazia: autorização pendente até a inclusão das pessoas.'}
+              >
+                {id => <textarea id={id} rows={5} value={lista} onChange={e => setLista(e.target.value)} placeholder={'Ana Souza\nBruno Carvalho'} />}
+              </Campo>
+              {nomes.length > 0 && <SituacaoDasPessoas nomes={nomes} termos={termos} carregando={cadastro.isPending} />}
+
+              <h3 className="sub-tit">
+                Termos de autorização de uso de imagem <Dica texto={DEFINE_TERMO} rotulo="Definição: termo de autorização" />
+              </h3>
+              <p className="peq">
+                {aEmitir.length
+                  ? `Termos a emitir: ${aEmitir.length}, para ${aEmitir.join(', ')}.`
+                  : nomes.length
+                    ? 'Nenhum termo a emitir para as pessoas listadas.'
+                    : 'Termos a emitir: somente vias em branco.'}
+              </p>
+              <Campo rotulo="Vias em branco" dica={DEFINE_VIAS} erro={tentou ? (erroFolhas ?? undefined) : undefined}>
+                {id => <input id={id} type="number" min={0} max={MAXIMO_FOLHAS} inputMode="numeric" value={vias} onChange={e => setVias(e.target.value)} className="curto" />}
+              </Campo>
               <div className="linha-acao">
-                <Botao onClick={() => void gerarTermo()} disabled={ocupado}>
-                  {emitir.isPending ? 'Emitindo termo...' : 'Gerar termo de autorização de uso de imagem'}
+                <Botao onClick={() => void gerarTermos()} disabled={ocupado || !(aEmitir.length + nVias)}>
+                  {emitir.isPending ? 'Emitindo termos...' : 'Gerar termos de autorização'}
                 </Botao>
               </div>
-              <p className="peq quieto">Criação da pasta e emissão do registro {TERMO_IMAGEM.serie}-N, com download do PDF.</p>
+              <p className="peq quieto">Criação da pasta e emissão de um registro {TERMO_IMAGEM.serie}-N por folha, com download do PDF. Pessoa com termo válido ou aguardando assinatura: sem termo novo.</p>
             </section>
           )}
 
@@ -333,25 +402,37 @@ export function NovaPasta() {
           </div>
         </div>
 
-        <aside className="ajuda" aria-label="Fluxo da pasta de evento">
+        <aside className="ajuda" aria-label="Fluxo da pasta de mídia">
           <Cartao titulo="Fluxo da pasta" dica={DEFINE_PASTA}>
             <ol className="depois">
               <li data-n="01">
-                <span>Pasta: evento, data, local e declaração de direitos de imagem.</span>
+                <span>Pasta: tipo, nome, data, local e declaração de direitos de imagem.</span>
               </li>
               <li data-n="02">
-                <span>Termo {TERMO_IMAGEM.serie}-N: pessoas identificáveis.</span>
+                <span>Pessoas identificáveis: consulta ao cadastro de autorizações.</span>
               </li>
               <li data-n="03">
-                <span>Upload: renomeação e gravação no OneDrive.</span>
+                <span>Termo {TERMO_IMAGEM.serie}-N: somente para quem não tem termo válido.</span>
               </li>
               <li data-n="04">
-                <span>Tags: por arquivo ou por grupo.</span>
+                <span>Upload: renomeação e gravação no OneDrive.</span>
               </li>
               <li data-n="05">
-                <span>Termos assinados: uso liberado.</span>
+                <span>Tags: por arquivo ou por grupo.</span>
+              </li>
+              <li data-n="06">
+                <span>Assinatura registrada: uso liberado, nesta e em outras pastas.</span>
               </li>
             </ol>
+          </Cartao>
+          <Cartao titulo="Um termo por pessoa" dica={DEFINE_CADASTRO}>
+            <p className="peq">
+              Termo assinado vale {VALIDADE_ANOS} anos, em qualquer pasta, para divulgação em geral. Situação de cada pessoa no{' '}
+              <Link className="link" to="/midia/autorizacoes">
+                cadastro de autorizações
+              </Link>
+              .
+            </p>
           </Cartao>
         </aside>
       </div>
@@ -359,34 +440,31 @@ export function NovaPasta() {
   );
 }
 
-function CamposTermo({
-  participantes,
-  setParticipantes,
-  vias,
-  setVias,
-  erro,
-}: {
-  participantes: string;
-  setParticipantes: (v: string) => void;
-  vias: string;
-  setVias: (v: string) => void;
-  erro: string | null;
-}) {
-  const n = nomesDe(participantes).length + Math.max(0, Math.floor(Number(vias) || 0));
+/** A situação de cada nome no cadastro, enquanto se digita a lista. */
+function SituacaoDasPessoas({ nomes, termos, carregando }: { nomes: string[]; termos: AutorizacaoImagem[]; carregando?: boolean }) {
   return (
-    <>
-      <Campo
-        rotulo="Participantes (um por linha)"
-        dica="Participantes: nomes impressos nas folhas do termo, uma folha por pessoa. Menor de idade: assinatura do responsável legal."
-        nota={`Folhas do termo: ${n}.`}
-        erro={erro ?? undefined}
-      >
-        {id => <textarea id={id} rows={5} value={participantes} onChange={e => setParticipantes(e.target.value)} placeholder={'Ana Souza\nBruno Lima'} />}
-      </Campo>
-      <Campo rotulo="Vias em branco" dica="Vias em branco: folhas sem nome, para pessoas não listadas.">
-        {id => <input id={id} type="number" min={0} max={200} inputMode="numeric" value={vias} onChange={e => setVias(e.target.value)} className="curto" />}
-      </Campo>
-    </>
+    <ul className="pessoas-cadastro" aria-label="Situação das pessoas no cadastro de autorizações">
+      {nomes.map(nome => {
+        const t = termoDaPessoa(nome, termos);
+        return (
+          <li key={chavePessoa(nome)}>
+            <span className="r-nome">{nome}</span>
+            {carregando ? <span className="peq quieto">Consultando...</span> : <PillTermo termo={t} />}
+            {t && <span className="r-meta mono">{t.codigo}</span>}
+            {t?.validaAte && t.situacao !== 'revogada' && <span className="r-meta">até {data(t.validaAte)}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function PillTermo({ termo }: { termo?: Pick<TermoDaPessoa, 'situacao'> | undefined }) {
+  const s = termo ? SITUACAO_TERMO[termo.situacao] : SEM_TERMO;
+  return (
+    <PillDef tom={s.tom} define={s.define}>
+      {s.rotulo}
+    </PillDef>
   );
 }
 
@@ -402,10 +480,13 @@ function VoltarPastas() {
       <span className="s" aria-hidden="true">
         ←
       </span>
-      Pastas de evento
+      Pastas de mídia
     </Link>
   );
 }
+
+/** "sem termo", "aguardando assinatura", "autorização vencida"... */
+const rotuloDa = (r: Retratado) => (r.termo ? SITUACAO_TERMO[r.termo.situacao].rotulo : SEM_TERMO.rotulo).toLowerCase();
 
 export function Pasta() {
   const { id } = rotaPasta.useParams();
@@ -422,7 +503,7 @@ export function Pasta() {
           erro={q.error}
           acao={
             <Link className="btn ghost" to="/midia">
-              Pastas de evento
+              Pastas de mídia
             </Link>
           }
         />
@@ -430,15 +511,18 @@ export function Pasta() {
     );
 
   const p = q.data;
-  const s = SITUACAO_DIREITOS[p.direitos.situacao];
+  const d = p.direitos;
+  const s = SITUACAO_DIREITOS[d.situacao];
   const fotos = p.arquivos.filter(a => a.tipo === 'foto').length;
   const total = p.arquivos.reduce((t, a) => t + a.bytes, 0);
+  const semValido = d.retratados.filter(r => !(r.termo && SITUACAO_TERMO[r.termo.situacao].uso));
+  const aVencer = d.retratados.filter(r => r.termo?.situacao === 'a-vencer');
 
   return (
     <>
       <Cabecalho
         voltar={<VoltarPastas />}
-        eyebrow="Pasta de evento"
+        eyebrow={TIPOS_PASTA[p.tipo].rotulo}
         titulo={p.nome}
         dica={DEFINE_PASTA}
         meta={
@@ -454,9 +538,14 @@ export function Pasta() {
         }
       />
       <div className="avisos-topo">
-        {p.direitos.situacao === 'pendente' && (
+        {d.situacao === 'pendente' && (
           <Alerta tom="critical" titulo="Autorização pendente: uso e envio externo bloqueados">
-            {p.direitos.termo ? `Termos assinados: ${p.direitos.assinados} de ${pessoasDoTermo(p.direitos.termo)}.` : `Termo ${TERMO_IMAGEM.serie} não emitido.`}
+            {d.retratados.length ? `Sem termo válido: ${semValido.map(r => `${r.nome} (${rotuloDa(r)})`).join('; ')}.` : 'Pessoas identificáveis não listadas.'}
+          </Alerta>
+        )}
+        {aVencer.length > 0 && (
+          <Alerta tom="caution" titulo={`Autorização a vencer: ${contar(aVencer.length, 'pessoa', 'pessoas')}`}>
+            {aVencer.map(r => `${r.nome}, até ${data(r.termo?.validaAte)}`).join('; ')}. Após o vencimento, uso condicionado a termo novo.
           </Alerta>
         )}
       </div>
@@ -509,7 +598,7 @@ async function miniaturaDe(f: File, lado = 160): Promise<string | undefined> {
 
 let contadorFila = 0;
 
-function Envio({ pasta }: { pasta: PastaEvento }) {
+function Envio({ pasta }: { pasta: PastaMidia }) {
   const enviar = useEnviarArquivos(pasta.id);
   const toast = useToast();
   const [fila, setFila] = useState<NaFila[]>([]);
@@ -648,7 +737,7 @@ function Envio({ pasta }: { pasta: PastaEvento }) {
 
 /* ---------- arquivos e tags ---------- */
 
-function Arquivos({ pasta }: { pasta: PastaEvento }) {
+function Arquivos({ pasta }: { pasta: PastaMidia }) {
   const etiquetar = useEtiquetar(pasta.id);
   const toast = useToast();
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -799,7 +888,7 @@ function TileArquivo({
   aplicar,
   ocupado,
 }: {
-  a: ArquivoEvento;
+  a: ArquivoMidia;
   sel: boolean;
   aoAlternar: () => void;
   aplicar: (m: { incluir?: string[]; remover?: string[] }, arquivos: string[]) => Promise<boolean>;
@@ -875,7 +964,7 @@ function TileArquivo({
   );
 }
 
-/** O nome no padrão da pasta: o evento cede espaço; a data e a sequência, não. */
+/** O nome no padrão da pasta: o nome da pasta cede espaço; a data e a sequência, não. */
 function NomeArquivo({ nome }: { nome: string }) {
   const m = / (\d{4}-\d{2}-\d{2} \d{3,}(?:\.[a-z0-9]{1,5})?)$/i.exec(nome);
   return (
@@ -886,62 +975,57 @@ function NomeArquivo({ nome }: { nome: string }) {
   );
 }
 
-/* ---------- direitos de imagem ---------- */
+/* ---------- direitos de imagem da pasta ---------- */
 
-function Direitos({ pasta }: { pasta: PastaEvento }) {
+function Direitos({ pasta }: { pasta: PastaMidia }) {
   const d = pasta.direitos;
   const s = SITUACAO_DIREITOS[d.situacao];
   const { nome } = useNomes();
-  const pdf = usePdfDoTermo();
-  const emitir = useEmitirTermo();
-  const registrar = useRegistrarAssinados(pasta.id);
+  const definir = useDefinirRetratados(pasta.id);
+  const emitir = useEmitirTermos();
+  const termo = useBaixarTermo();
   const toast = useToast();
-  const [assinados, setAssinados] = useState(String(d.assinados));
-  const [participantes, setParticipantes] = useState('');
+  const [nova, setNova] = useState('');
   const [vias, setVias] = useState('0');
-  const [tentou, setTentou] = useState(false);
-  useEffect(() => setAssinados(String(d.assinados)), [d.assinados]);
+  const [assinar, setAssinar] = useState<{ codigo: string; pessoa: string } | null>(null);
 
-  const total = pessoasDoTermo(d.termo);
-  const lista = nomesDe(participantes);
+  const aEmitir = d.retratados.filter(precisaDeTermo).map(r => r.nome);
   const nVias = Math.max(0, Math.floor(Number(vias) || 0));
-  const erroTermo = !lista.length && !nVias ? 'Termo: participantes ou vias em branco obrigatórios.' : lista.length + nVias > 200 ? 'Termo: máximo de 200 folhas por emissão.' : null;
-  const nAssinados = Math.floor(Number(assinados));
-  const assinadosValido = Number.isFinite(nAssinados) && nAssinados >= 0 && nAssinados <= total;
+  const erroFolhas = erroDasFolhas(aEmitir.length + nVias);
+  const nomes = d.retratados.map(r => r.nome);
 
-  const baixar = async () => {
-    if (!d.termo) return;
+  const incluir = async () => {
+    const n = nomePessoa(nova);
+    if (!n) return;
+    if (n.length < 3) return toast('Nome: mínimo de três caracteres.', 'erro');
+    if (nomes.some(x => chavePessoa(x) === chavePessoa(n))) return toast(`${n}: pessoa já listada na pasta.`, 'info');
     try {
-      const bytes = await pdf.mutateAsync(pasta.id);
-      baixarArquivo(bytes, nomeDoTermo({ codigo: d.termo.codigo, evento: pasta.nome }));
+      const p = await definir.mutateAsync([...nomes, n]);
+      toast(`Pessoa incluída: ${p.direitos.retratados.find(r => chavePessoa(r.nome) === chavePessoa(n))?.nome ?? n}.`, 'ok');
+      setNova('');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Falha no download do termo.', 'erro');
+      toast(e instanceof Error ? e.message : 'Falha na inclusão da pessoa.', 'erro');
+    }
+  };
+
+  const remover = async (n: string) => {
+    try {
+      await definir.mutateAsync(nomes.filter(x => x !== n));
+      toast(`Pessoa removida da pasta: ${n}.`, 'info');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Falha na remoção da pessoa.', 'erro');
     }
   };
 
   const gerar = async () => {
-    setTentou(true);
-    if (erroTermo) return;
+    if (erroFolhas || !(aEmitir.length + nVias)) return;
     try {
-      const r = await emitir.mutateAsync({ pasta: pasta.id, participantes: lista, vias: nVias });
-      const t = r.pasta.direitos.termo!;
-      baixarArquivo(r.pdf, nomeDoTermo({ codigo: t.codigo, evento: r.pasta.nome }));
-      toast(`Termo emitido: ${t.codigo}.`, 'ok');
-      setParticipantes('');
+      const r = await emitir.mutateAsync({ pessoas: aEmitir, vias: nVias });
+      baixarArquivo(r.pdf, nomeDoTermo(r.termos));
+      toast(avisoDeEmissao(r.termos), 'ok');
       setVias('0');
-      setTentou(false);
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Falha na emissão do termo.', 'erro');
-    }
-  };
-
-  const gravarAssinados = async () => {
-    if (!assinadosValido) return;
-    try {
-      const p = await registrar.mutateAsync(nAssinados);
-      toast(`Termos assinados: ${nAssinados} de ${total}. ${SITUACAO_DIREITOS[p.direitos.situacao].rotulo}.`, p.direitos.situacao === 'autorizado' ? 'ok' : 'info');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Falha no registro dos termos assinados.', 'erro');
+      toast(e instanceof Error ? e.message : 'Falha na emissão dos termos.', 'erro');
     }
   };
 
@@ -955,63 +1039,461 @@ function Direitos({ pasta }: { pasta: PastaEvento }) {
       </div>
       <Spec
         pares={[
-          ['Pessoas identificáveis', d.pessoas ? 'Sim' : 'Não'],
+          ['Pessoas identificáveis', d.pessoas ? contar(d.retratados.length, 'pessoa listada', 'pessoas listadas') : 'Não'],
           [
             'Declaração',
             <>
               {nome(d.declaracao.pessoa)}, {dataHora(d.declaracao.em)} <Dica texto={d.declaracao.texto} rotulo="Texto da declaração" />
             </>,
           ],
-          !!d.termo && [
-            'Termo',
-            <Link className="link mono" to="/validar/$verificador" params={{ verificador: d.termo.verificador }} search={{ k: d.termo.controle }}>
-              {d.termo.codigo}
-            </Link>,
-          ],
-          !!d.termo && ['Código verificador', <span className="mono">{d.termo.verificador}</span>],
-          !!d.termo && ['Código de controle', <span className="mono">{d.termo.controle}</span>],
-          !!d.termo && ['Emissão', `${nome(d.termo.emitidoPor)}, ${dataHora(d.termo.emitidoEm)}`],
-          !!d.termo && ['Folhas', `${d.termo.participantes.length} nominais, ${d.termo.vias} em branco`],
-          !!d.termo && ['Termos assinados', `${d.assinados} de ${total}`],
         ]}
       />
 
-      {d.termo && (
+      {d.pessoas && (
         <>
-          <div className="linha-acao">
-            <Botao mini onClick={() => void baixar()} disabled={pdf.isPending}>
-              {pdf.isPending ? 'Gerando...' : 'Baixar termo'}
+          <h3 className="sub-tit">
+            Pessoas identificáveis <Dica texto={DEFINE_RETRATADOS} rotulo="Definição: pessoas identificáveis" />
+          </h3>
+          {d.retratados.length ? (
+            <ul className="retratados" aria-label="Pessoas identificáveis da pasta">
+              {d.retratados.map(r => (
+                <li key={chavePessoa(r.nome)}>
+                  <span className="r-nome">{r.nome}</span>
+                  <button type="button" className="icbtn sm r-tirar" aria-label={`Remover ${r.nome} da pasta`} onClick={() => void remover(r.nome)} disabled={definir.isPending}>
+                    <X className="ic" strokeWidth={1.8} aria-hidden />
+                  </button>
+                  <span className="r-sit">
+                    <PillTermo termo={r.termo} />
+                    {r.termo && (
+                      <Link className="link mono r-meta" to="/midia/autorizacoes" search={{ q: r.termo.codigo }}>
+                        {r.termo.codigo}
+                      </Link>
+                    )}
+                    {r.termo?.validaAte && r.termo.situacao !== 'revogada' && <span className="r-meta">até {data(r.termo.validaAte)}</span>}
+                  </span>
+                  {r.termo?.situacao === 'aguardando' && (
+                    <span className="r-acoes">
+                      <Botao mini onClick={() => setAssinar({ codigo: r.termo!.codigo, pessoa: r.nome })}>
+                        Registrar assinatura
+                      </Botao>
+                      <Botao mini onClick={() => void termo.baixar({ codigo: r.termo!.codigo, pessoa: r.nome })} disabled={termo.ocupado}>
+                        Baixar termo
+                      </Botao>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="peq quieto">Nenhuma pessoa listada: autorização pendente.</p>
+          )}
+          <div className="incluir-pessoa">
+            <label className="sr" htmlFor="incluir-pessoa">
+              Pessoa identificável
+            </label>
+            <input id="incluir-pessoa" value={nova} maxLength={80} placeholder="Nome completo" onChange={e => setNova(e.target.value)} onKeyDown={e => e.key === 'Enter' && void incluir()} />
+            <Botao mini onClick={() => void incluir()} disabled={!nova.trim() || definir.isPending}>
+              Incluir pessoa
             </Botao>
           </div>
-          <Campo
-            rotulo="Termos assinados recebidos"
-            dica="Termos assinados: folhas assinadas recebidas e arquivadas. Autorizado: todas as folhas do termo assinadas."
-            erro={!assinadosValido ? `Termos assinados: de 0 a ${total}.` : undefined}
-          >
-            {id => (
-              <span className="assinados">
-                <input id={id} type="number" min={0} max={total} inputMode="numeric" value={assinados} onChange={e => setAssinados(e.target.value)} />
-                <span className="peq quieto">de {total}</span>
-                <Botao onClick={() => void gravarAssinados()} disabled={!assinadosValido || nAssinados === d.assinados || registrar.isPending}>
-                  Registrar
-                </Botao>
-              </span>
-            )}
-          </Campo>
+
+          <section className="bloco-termo" aria-label="Termos de autorização de uso de imagem">
+            <h3 className="sub-tit">
+              Termos de autorização <Dica texto={DEFINE_TERMO} rotulo="Definição: termo de autorização" />
+            </h3>
+            <p className="peq">{aEmitir.length ? `Termos a emitir: ${aEmitir.length}, para ${aEmitir.join(', ')}.` : 'Nenhum termo a emitir para as pessoas listadas.'}</p>
+            <Campo rotulo="Vias em branco" dica={DEFINE_VIAS} erro={erroFolhas ?? undefined}>
+              {id => <input id={id} type="number" min={0} max={MAXIMO_FOLHAS} inputMode="numeric" value={vias} onChange={e => setVias(e.target.value)} className="curto" />}
+            </Campo>
+            <div className="linha-acao">
+              <Botao variante={aEmitir.length ? 'solid' : 'ghost'} onClick={() => void gerar()} disabled={emitir.isPending || !(aEmitir.length + nVias) || !!erroFolhas}>
+                {emitir.isPending ? 'Emitindo termos...' : 'Gerar termos de autorização'}
+              </Botao>
+            </div>
+            <p className="peq quieto">
+              Um registro {TERMO_IMAGEM.serie}-N por pessoa, válido em qualquer pasta. Cadastro completo em{' '}
+              <Link className="link" to="/midia/autorizacoes">
+                Autorizações de imagem
+              </Link>
+              .
+            </p>
+          </section>
         </>
       )}
-
-      {d.pessoas && !d.termo && (
-        <section className="bloco-termo" aria-label="Termo de autorização de uso de imagem">
-          <h3 className="sub-tit">
-            Termo de autorização de uso de imagem <Dica texto={DEFINE_TERMO} rotulo="Definição: termo de autorização" />
-          </h3>
-          <CamposTermo participantes={participantes} setParticipantes={setParticipantes} vias={vias} setVias={setVias} erro={tentou ? erroTermo : null} />
-          <Botao variante="solid" onClick={() => void gerar()} disabled={emitir.isPending}>
-            {emitir.isPending ? 'Emitindo termo...' : 'Gerar termo de autorização de uso de imagem'}
-          </Botao>
-        </section>
-      )}
+      <DialogoAssinatura termo={assinar} aoFechar={() => setAssinar(null)} />
     </Cartao>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* autorizações de imagem: o cadastro dos termos                       */
+/* ------------------------------------------------------------------ */
+
+const rotaCadastro = getRouteApi('/midia/autorizacoes');
+
+const ORDEM_SITUACOES: SituacaoTermo[] = ['aguardando', 'valida', 'a-vencer', 'vencida', 'revogada'];
+
+export function Autorizacoes() {
+  const busca = rotaCadastro.useSearch();
+  const q = useAutorizacoes();
+  const termo = useBaixarTermo();
+  const [texto, setTexto] = useState(busca.q ?? '');
+  const [filtro, setFiltro] = useState<SituacaoTermo | null>(null);
+  const [assinar, setAssinar] = useState<AutorizacaoImagem | null>(null);
+  const [revogar, setRevogar] = useState<AutorizacaoImagem | null>(null);
+  const [emitindo, setEmitindo] = useState(false);
+  useEffect(() => setTexto(busca.q ?? ''), [busca.q]);
+
+  const termos = useMemo(() => q.data ?? [], [q.data]);
+  const k = chavePessoa(texto);
+  const achados = termos.filter(t => !k || t.codigo.toLowerCase().includes(k) || (!!t.pessoa && chavePessoa(t.pessoa).includes(k)));
+  const visiveis = filtro ? achados.filter(t => t.situacao === filtro) : achados;
+
+  if (q.isPending) return <Carregando />;
+  if (q.error) return <ErroTela erro={q.error} />;
+
+  const validas = termos.filter(t => SITUACAO_TERMO[t.situacao].uso).length;
+  const aguardando = termos.filter(t => t.situacao === 'aguardando').length;
+
+  return (
+    <>
+      <Cabecalho
+        eyebrow="Mídia"
+        titulo="Autorizações de imagem"
+        dica={DEFINE_CADASTRO}
+        meta={
+          <span>
+            {contar(termos.length, 'termo', 'termos')}, {validas} com autorização em vigor, {aguardando} aguardando assinatura
+          </span>
+        }
+        acoes={
+          <>
+            <Link className="btn ghost" to="/midia">
+              Pastas de mídia
+            </Link>
+            <Botao variante="solid" onClick={() => setEmitindo(true)}>
+              Emitir termos
+            </Botao>
+          </>
+        }
+      />
+      <div className="coluna">
+        <div className="ferramentas">
+          <div className="fld busca">
+            <label htmlFor="termos-busca">Busca</label>
+            <input id="termos-busca" type="search" autoComplete="off" placeholder="Pessoa ou termo" value={texto} onChange={e => setTexto(e.target.value)} />
+          </div>
+        </div>
+        <div className="filtro-tags" role="group" aria-label="Filtro por situação">
+          <button type="button" className={cx('chip', !filtro && 'on')} aria-pressed={!filtro} onClick={() => setFiltro(null)}>
+            Todas <span className="n">{achados.length}</span>
+          </button>
+          {ORDEM_SITUACOES.map(s => (
+            <button key={s} type="button" className={cx('chip', filtro === s && 'on')} aria-pressed={filtro === s} onClick={() => setFiltro(filtro === s ? null : s)}>
+              {SITUACAO_TERMO[s].rotulo} <span className="n">{achados.filter(t => t.situacao === s).length}</span>
+            </button>
+          ))}
+        </div>
+        {visiveis.length === 0 ? (
+          <Vazio glyph={<UserRoundCheck className="ic" strokeWidth={1.4} />} titulo="Nenhum termo nesta busca." />
+        ) : (
+          <div className="wrap borda">
+            <table className="tabela trabalho fixa termos">
+              <caption className="sr">Termos de autorização de uso de imagem, {visiveis.length}.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Termo</th>
+                  <th scope="col">Pessoa</th>
+                  <th scope="col">Assinatura</th>
+                  <th scope="col">Situação</th>
+                  <th scope="col">
+                    <span className="sr">Ações</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visiveis.map(t => {
+                  const s = SITUACAO_TERMO[t.situacao];
+                  const pill = (
+                    <PillDef tom={s.tom} define={s.define}>
+                      {s.rotulo}
+                    </PillDef>
+                  );
+                  return (
+                    <tr key={t.codigo}>
+                      <td>
+                        <span className="cod">{t.codigo}</span>
+                        <span className="t-meta">emissão {data(t.emitidaEm)}</span>
+                      </td>
+                      <td>
+                        <span className="t-tit">{t.pessoa ?? <span className="quieto">Via em branco</span>}</span>
+                        <span className="t-meta">
+                          <span className="t-cod">{t.codigo}, </span>
+                          {t.pastas.length
+                            ? t.pastas.map((id, i) => (
+                                <span key={id}>
+                                  {i > 0 && ', '}
+                                  <Link className="link mono" to="/midia/$id" params={{ id }}>
+                                    {id}
+                                  </Link>
+                                </span>
+                              ))
+                            : t.pessoa
+                              ? 'sem pasta'
+                              : 'nome no registro da assinatura'}
+                        </span>
+                        <span className="t-dir">
+                          {pill}
+                          {t.validaAte && !t.revogacao && <span className="r-meta">até {data(t.validaAte)}</span>}
+                        </span>
+                      </td>
+                      <td>
+                        {t.assinatura ? data(t.assinatura.data) : <span className="quieto">Sem registro</span>}
+                        {t.revogacao ? (
+                          <span className="t-meta">revogada em {data(t.revogacao.data)}</span>
+                        ) : (
+                          t.validaAte && <span className="t-meta">até {data(t.validaAte)}</span>
+                        )}
+                      </td>
+                      <td>{pill}</td>
+                      <td>
+                        <span className="t-acoes">
+                          {t.situacao === 'aguardando' && (
+                            <>
+                              <Botao mini aria-label={`Registrar assinatura: ${t.codigo}`} onClick={() => setAssinar(t)}>
+                                Registrar assinatura
+                              </Botao>
+                              <Botao mini aria-label={`Baixar ${t.codigo}`} onClick={() => void termo.baixar(t)} disabled={termo.ocupado}>
+                                Baixar
+                              </Botao>
+                            </>
+                          )}
+                          {(t.situacao === 'valida' || t.situacao === 'a-vencer') && (
+                            <button type="button" className="link" aria-label={`Revogar ${t.codigo}, ${t.pessoa ?? ''}`} onClick={() => setRevogar(t)}>
+                              Revogar
+                            </button>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <DialogoEmissao aberto={emitindo} aoFechar={() => setEmitindo(false)} termos={termos} />
+      <DialogoAssinatura termo={assinar} aoFechar={() => setAssinar(null)} />
+      <DialogoRevogacao termo={revogar} aoFechar={() => setRevogar(null)} />
+    </>
+  );
+}
+
+/** A emissão pelo cadastro: pessoas sem termo, termos vencidos ou a vencer, revogações com pedido novo. */
+function DialogoEmissao({ aberto, aoFechar, termos }: { aberto: boolean; aoFechar: () => void; termos: AutorizacaoImagem[] }) {
+  const emitir = useEmitirTermos();
+  const toast = useToast();
+  const [lista, setLista] = useState('');
+  const [vias, setVias] = useState('0');
+  const [tentou, setTentou] = useState(false);
+  useEffect(() => {
+    if (!aberto) return;
+    setLista('');
+    setVias('0');
+    setTentou(false);
+  }, [aberto]);
+
+  const nomes = nomesDe(lista).map(n => grafiaDoCadastro(n, termos));
+  const dispensa = (n: string) => {
+    const t = termoDaPessoa(n, termos);
+    return t?.situacao === 'valida' || t?.situacao === 'aguardando';
+  };
+  const aceitos = nomes.filter(n => !dispensa(n));
+  const nVias = Math.max(0, Math.floor(Number(vias) || 0));
+  const folhas = aceitos.length + nVias;
+  const erro = !folhas ? 'Termos: pessoas ou vias em branco obrigatórias.' : erroDasFolhas(folhas);
+
+  const gerar = async () => {
+    setTentou(true);
+    if (erro) return;
+    try {
+      const r = await emitir.mutateAsync({ pessoas: aceitos, vias: nVias });
+      baixarArquivo(r.pdf, nomeDoTermo(r.termos));
+      toast(avisoDeEmissao(r.termos), 'ok');
+      aoFechar();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Falha na emissão dos termos.', 'erro');
+    }
+  };
+
+  return (
+    <Dialogo
+      aberto={aberto}
+      aoFechar={aoFechar}
+      titulo="Emitir termos de autorização"
+      acoes={
+        <>
+          <Botao onClick={aoFechar}>Cancelar</Botao>
+          <Botao variante="solid" onClick={() => void gerar()} disabled={emitir.isPending}>
+            {emitir.isPending ? 'Emitindo termos...' : folhas ? `Gerar ${contar(folhas, 'termo', 'termos')}` : 'Gerar termos'}
+          </Botao>
+        </>
+      }
+    >
+      <p className="peq">
+        Um registro {TERMO_IMAGEM.serie}-N por pessoa, para divulgação em geral, uma folha por registro, num PDF só. Uso liberado com a assinatura registrada.
+      </p>
+      <Campo
+        rotulo="Pessoas (uma por linha)"
+        dica={`Nome completo de cada pessoa. Termo válido ou aguardando assinatura: sem termo novo. Renovação a partir de ${AVISO_VENCIMENTO} dias do vencimento.`}
+        nota={nomes.length > aceitos.length ? `${contar(nomes.length - aceitos.length, 'pessoa', 'pessoas')} sem termo novo.` : undefined}
+      >
+        {id => <textarea id={id} rows={4} value={lista} onChange={e => setLista(e.target.value)} placeholder={'Ana Souza\nBruno Carvalho'} />}
+      </Campo>
+      {nomes.length > 0 && <SituacaoDasPessoas nomes={nomes} termos={termos} />}
+      <Campo rotulo="Vias em branco" dica={DEFINE_VIAS} erro={tentou ? (erro ?? undefined) : undefined}>
+        {id => <input id={id} type="number" min={0} max={MAXIMO_FOLHAS} inputMode="numeric" value={vias} onChange={e => setVias(e.target.value)} className="curto" />}
+      </Campo>
+    </Dialogo>
+  );
+}
+
+/* ---------- registro da assinatura e revogação ---------- */
+
+function useBaixarTermo() {
+  const pdf = usePdfDoTermo();
+  const toast = useToast();
+  const baixar = async (t: { codigo: string; pessoa?: string; emBranco?: true }) => {
+    try {
+      const bytes = await pdf.mutateAsync(t.codigo);
+      baixarArquivo(bytes, nomeDoTermo([{ codigo: t.codigo, ...(t.pessoa && !t.emBranco ? { pessoa: t.pessoa } : {}) }]));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Falha no download do termo.', 'erro');
+    }
+  };
+  return { baixar, ocupado: pdf.isPending };
+}
+
+function DialogoAssinatura({ termo, aoFechar }: { termo: { codigo: string; pessoa?: string } | null; aoFechar: () => void }) {
+  const hoje = useAgora().slice(0, 10);
+  const registrar = useRegistrarAssinatura();
+  const toast = useToast();
+  const [dia, setDia] = useState(hoje);
+  const [pessoa, setPessoa] = useState('');
+  const [tentou, setTentou] = useState(false);
+  const codigo = termo?.codigo;
+  useEffect(() => {
+    if (!codigo) return;
+    setDia(hoje);
+    setPessoa('');
+    setTentou(false);
+  }, [codigo]);
+
+  const branco = !!termo && !termo.pessoa;
+  const erroData = !/^\d{4}-\d{2}-\d{2}$/.test(dia) ? 'Data da assinatura obrigatória.' : dia > hoje ? 'Data da assinatura: no máximo a data atual.' : null;
+  const erroPessoa = branco && nomePessoa(pessoa).length < 3 ? 'Nome da pessoa retratada: mínimo de três caracteres.' : null;
+
+  const confirmar = async () => {
+    setTentou(true);
+    if (!termo || erroData || erroPessoa) return;
+    try {
+      const t = await registrar.mutateAsync({ codigo: termo.codigo, data: dia, ...(branco ? { pessoa: nomePessoa(pessoa) } : {}) });
+      toast(`Assinatura registrada: ${t.codigo}, ${t.pessoa ?? ''}. ${SITUACAO_TERMO[t.situacao].rotulo}${t.validaAte ? ` até ${data(t.validaAte)}` : ''}.`, 'ok');
+      aoFechar();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Falha no registro da assinatura.', 'erro');
+    }
+  };
+
+  return (
+    <Dialogo
+      aberto={!!termo}
+      aoFechar={aoFechar}
+      titulo={`Registrar assinatura: ${termo?.codigo ?? ''}`}
+      acoes={
+        <>
+          <Botao onClick={aoFechar}>Cancelar</Botao>
+          <Botao variante="solid" onClick={() => void confirmar()} disabled={registrar.isPending}>
+            {registrar.isPending ? 'Registrando...' : 'Registrar assinatura'}
+          </Botao>
+        </>
+      }
+    >
+      <p className="peq">Folha assinada recebida e arquivada. Validade de {VALIDADE_ANOS} anos a contar da assinatura, em qualquer pasta.</p>
+      {termo?.pessoa ? (
+        <Spec pares={[['Pessoa retratada', termo.pessoa]]} />
+      ) : (
+        <Campo rotulo="Pessoa retratada" dica="Via em branco: nome completo, como escrito na folha assinada." erro={tentou ? (erroPessoa ?? undefined) : undefined}>
+          {id => <input id={id} value={pessoa} maxLength={80} onChange={e => setPessoa(e.target.value)} placeholder="Nome completo" />}
+        </Campo>
+      )}
+      <Campo rotulo="Data da assinatura" dica="Data escrita na folha, junto da assinatura. Entre a emissão do termo e a data atual." erro={tentou ? (erroData ?? undefined) : undefined}>
+        {id => <input id={id} type="date" value={dia} max={hoje} onChange={e => setDia(e.target.value)} />}
+      </Campo>
+    </Dialogo>
+  );
+}
+
+function DialogoRevogacao({ termo, aoFechar }: { termo: AutorizacaoImagem | null; aoFechar: () => void }) {
+  const hoje = useAgora().slice(0, 10);
+  const revogar = useRevogarAutorizacao();
+  const toast = useToast();
+  const [dia, setDia] = useState(hoje);
+  const [nota, setNota] = useState('');
+  const [tentou, setTentou] = useState(false);
+  const codigo = termo?.codigo;
+  useEffect(() => {
+    if (!codigo) return;
+    setDia(hoje);
+    setNota('');
+    setTentou(false);
+  }, [codigo]);
+
+  const erroData = !/^\d{4}-\d{2}-\d{2}$/.test(dia) ? 'Data do pedido obrigatória.' : dia > hoje ? 'Data do pedido: no máximo a data atual.' : null;
+  const erroNota = nota.trim().length < 10 ? 'Registro do pedido: mínimo de dez caracteres.' : null;
+
+  const confirmar = async () => {
+    setTentou(true);
+    if (!termo || erroData || erroNota) return;
+    try {
+      const t = await revogar.mutateAsync({ codigo: termo.codigo, data: dia, nota });
+      toast(`Revogação registrada: ${t.codigo}, ${t.pessoa ?? ''}.`, 'info');
+      aoFechar();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Falha no registro da revogação.', 'erro');
+    }
+  };
+
+  return (
+    <Dialogo
+      aberto={!!termo}
+      aoFechar={aoFechar}
+      titulo={`Revogar autorização: ${termo?.codigo ?? ''}`}
+      acoes={
+        <>
+          <Botao onClick={aoFechar}>Cancelar</Botao>
+          <Botao variante="danger" onClick={() => void confirmar()} disabled={revogar.isPending}>
+            {revogar.isPending ? 'Registrando...' : 'Registrar revogação'}
+          </Botao>
+        </>
+      }
+    >
+      <p className="peq">
+        Pedido da pessoa retratada (Lei nº 13.709/2018, art. 8º, § 5º). Uso das imagens bloqueado a partir do registro, em todas as pastas; usos anteriores preservados.
+      </p>
+      <Spec
+        pares={[
+          ['Pessoa retratada', termo?.pessoa ?? ''],
+          ['Pastas', termo?.pastas.length ? termo.pastas.join(', ') : 'Nenhuma'],
+        ]}
+      />
+      <Campo rotulo="Data do pedido" erro={tentou ? (erroData ?? undefined) : undefined}>
+        {id => <input id={id} type="date" value={dia} max={hoje} onChange={e => setDia(e.target.value)} />}
+      </Campo>
+      <Campo rotulo="Registro do pedido" dica="Como e quando o pedido chegou: canal, data e quem recebeu." erro={tentou ? (erroNota ?? undefined) : undefined}>
+        {id => <textarea id={id} rows={3} value={nota} onChange={e => setNota(e.target.value)} placeholder="Pedido por e-mail à Comunicação em 04/12/2026." />}
+      </Campo>
+    </Dialogo>
   );
 }

@@ -4,18 +4,24 @@ import { etapaDaOrdem, prontaParaLiberar, resumoDaOrdem, vezDe } from '../domini
 import { estadoEdicao, rotuloIteracao, semCheckin, semCheckout, semSubmissao } from '../dominio/edicao';
 import {
   caminhoOneDrive,
+  chavePessoa,
   nomeDoArquivo,
   nomeSeguro,
+  pessoasDaLista,
+  precisaDeTermo,
   situacaoDireitos,
+  situacaoDoTermo,
   tagsDa,
   tamanhoArquivo,
+  termoDaPessoa,
   tipoDoArquivo,
   ultimaSequencia,
+  validadeDoTermo,
 } from '../dominio/midia';
 import { nomeDoTermo } from '../exportacao/texto';
 import { compararLetras } from '../dominio/codigos';
 import { porExtenso } from '../dominio/datas';
-import type { Aprovacao, ArquivoEvento, MidiaInfo, OrdemMudanca, Pessoa, Revisao } from '../dominio/tipos';
+import type { Aprovacao, ArquivoMidia, AutorizacaoImagem, MidiaInfo, OrdemMudanca, Pessoa, Retratado, Revisao, SituacaoTermo } from '../dominio/tipos';
 
 /* As regras que a tela e a API simulada dividem: o carimbo de cada
    natureza, a leitura da Change Order, o check-out e o lock do branch,
@@ -235,19 +241,19 @@ describe('check-out, check-in e lock do branch', () => {
 });
 
 describe('mídia: nomes, pasta no OneDrive e direitos de imagem', () => {
-  it('nome do evento sem os caracteres que o OneDrive recusa', () => {
+  it('nome da pasta sem os caracteres que o OneDrive recusa', () => {
     expect(nomeSeguro('Semana de ciência: LABBIO aberto')).toBe('Semana de ciência LABBIO aberto');
     expect(nomeSeguro('  Feira  "2026" / estande.  ')).toBe('Feira 2026 estande');
   });
 
-  it('arquivo renomeado: evento, data e sequência de três dígitos', () => {
+  it('arquivo renomeado: nome da pasta, data e sequência de três dígitos', () => {
     expect(nomeDoArquivo('Oficina de neurociência na escola', '2026-09-24', 3, 'IMG_7716.JPEG')).toBe('Oficina de neurociência na escola 2026-09-24 003.jpg');
-    expect(nomeDoArquivo('Oficina de neurociência na escola', '2026-09-24', 12, 'VID_20260924.MOV')).toBe('Oficina de neurociência na escola 2026-09-24 012.mov');
-    expect(caminhoOneDrive('Oficina de neurociência na escola', '2026-09-24')).toBe('Mídia/2026/2026-09-24 Oficina de neurociência na escola');
+    expect(nomeDoArquivo('Retratos da equipe Nebula', '2026-10-08', 12, 'VID_20261008.MOV')).toBe('Retratos da equipe Nebula 2026-10-08 012.mov');
+    expect(caminhoOneDrive('Retratos da equipe Nebula', '2026-10-08')).toBe('Mídia/2026/2026-10-08 Retratos da equipe Nebula');
   });
 
   it('upload novo continua a sequência da pasta', () => {
-    const arq = (nome: string) => ({ nome }) as Pick<ArquivoEvento, 'nome'>;
+    const arq = (nome: string) => ({ nome }) as Pick<ArquivoMidia, 'nome'>;
     expect(ultimaSequencia([])).toBe(0);
     expect(ultimaSequencia([arq('Feira 2026-08-15 001.jpg'), arq('Feira 2026-08-15 014.mp4'), arq('Feira 2026-08-15 003.jpg')])).toBe(14);
     expect(ultimaSequencia([arq('IMG_0001.jpg')])).toBe(0);
@@ -261,16 +267,54 @@ describe('mídia: nomes, pasta no OneDrive e direitos de imagem', () => {
     expect(tipoDoArquivo('notas.txt', 'text/plain')).toBeNull();
   });
 
-  it('direitos de imagem: autorizado somente com todas as folhas do termo assinadas', () => {
-    const termo = { codigo: 'NRO-MKT-006-5', verificador: 'Q3MV-2HCT-6KZD', controle: 'C7A7F30D', emitidoEm: '2026-12-04T09:10', emitidoPor: 'carla', participantes: ['Ana Souza', 'Bruno Lima'], vias: 3 };
-    expect(situacaoDireitos({ pessoas: false, assinados: 0 })).toBe('sem-pessoas');
-    expect(situacaoDireitos({ pessoas: true, assinados: 0 })).toBe('pendente');
-    expect(situacaoDireitos({ pessoas: true, termo, assinados: 4 })).toBe('pendente');
-    expect(situacaoDireitos({ pessoas: true, termo, assinados: 5 })).toBe('autorizado');
+  it('termo por pessoa: cinco anos a contar da assinatura, a vencer nos últimos 90 dias', () => {
+    const assinado = (d: string) => ({ assinatura: { data: d, registradaPor: 'larissa', registradaEm: `${d}T18:00` } });
+    expect(validadeDoTermo('2026-12-04')).toBe('2031-12-04');
+    expect(validadeDoTermo('2028-02-29')).toBe('2033-02-28');
+    expect(situacaoDoTermo({}, '2026-12-04')).toEqual({ situacao: 'aguardando' });
+    expect(situacaoDoTermo(assinado('2023-05-15'), '2026-12-04')).toEqual({ situacao: 'valida', validaAte: '2028-05-15' });
+    expect(situacaoDoTermo(assinado('2022-02-14'), '2026-12-04')).toEqual({ situacao: 'a-vencer', validaAte: '2027-02-14' });
+    expect(situacaoDoTermo(assinado('2021-12-04'), '2026-12-04').situacao).toBe('a-vencer');
+    expect(situacaoDoTermo(assinado('2021-08-30'), '2026-12-04')).toEqual({ situacao: 'vencida', validaAte: '2026-08-30' });
+    const revogado = { ...assinado('2026-08-15'), revogacao: { data: '2026-11-10', nota: 'Pedido por e-mail.', registradaPor: 'larissa', registradaEm: '2026-11-10T16:05' } };
+    expect(situacaoDoTermo(revogado, '2026-12-04')).toEqual({ situacao: 'revogada', validaAte: '2031-08-15' });
+  });
+
+  it('a pessoa pelo nome, sem acento nem caixa: o termo válido de validade mais longa; sem ele, o mais recente', () => {
+    expect(chavePessoa('  Felipe   ARAÚJO ')).toBe('felipe araujo');
+    expect(pessoasDaLista(['Ana Souza', ' ana  souza', '', 'Bruno  Lima'])).toEqual(['Ana Souza', 'Bruno Lima']);
+    const t = (n: number, pessoa: string, situacao: SituacaoTermo, emitidaEm: string, validaAte?: string): Pick<AutorizacaoImagem, 'codigo' | 'pessoa' | 'situacao' | 'validaAte' | 'emitidaEm'> => ({
+      codigo: `NRO-MKT-006-${n}`,
+      pessoa,
+      situacao,
+      emitidaEm,
+      ...(validaAte ? { validaAte } : {}),
+    });
+    const termos = [
+      t(1, 'Ana Souza', 'vencida', '2021-01-10T10:00', '2026-01-12'),
+      t(7, 'Ana Souza', 'aguardando', '2026-11-30T10:00'),
+      t(3, 'Bruno Lima', 'valida', '2024-01-10T10:00', '2029-01-12'),
+      t(5, 'Bruno Lima', 'a-vencer', '2022-01-10T10:00', '2027-01-12'),
+    ];
+    expect(termoDaPessoa('ana souza', termos)?.codigo).toBe('NRO-MKT-006-7');
+    expect(termoDaPessoa('Bruno Lima', termos)?.codigo).toBe('NRO-MKT-006-3');
+    expect(termoDaPessoa('Carla Mendes', termos)).toBeUndefined();
+  });
+
+  it('direitos da pasta: autorizado somente com termo válido de todas as pessoas listadas', () => {
+    const r = (situacao?: SituacaoTermo): Pick<Retratado, 'termo'> => (situacao ? { termo: { codigo: 'NRO-MKT-006-1', situacao, verificador: '', controle: '' } } : {});
+    expect(situacaoDireitos({ pessoas: false, retratados: [] })).toBe('sem-pessoas');
+    expect(situacaoDireitos({ pessoas: true, retratados: [] })).toBe('pendente');
+    expect(situacaoDireitos({ pessoas: true, retratados: [r('valida'), r('a-vencer')] })).toBe('autorizado');
+    expect(situacaoDireitos({ pessoas: true, retratados: [r('valida'), r('aguardando')] })).toBe('pendente');
+    expect(situacaoDireitos({ pessoas: true, retratados: [r('valida'), r()] })).toBe('pendente');
+    expect(situacaoDireitos({ pessoas: true, retratados: [r('revogada')] })).toBe('pendente');
+    // termo novo pela pasta: sem termo ou com o termo vencido
+    expect([r(), r('vencida'), r('aguardando'), r('revogada'), r('valida'), r('a-vencer')].map(precisaDeTermo)).toEqual([true, true, false, false, false, false]);
   });
 
   it('tags da pasta, da mais usada para a menos usada', () => {
-    const a = (tags: string[]) => ({ tags }) as ArquivoEvento;
+    const a = (tags: string[]) => ({ tags }) as ArquivoMidia;
     expect(tagsDa({ arquivos: [a(['Equipe', 'Abertura']), a(['Abertura']), a([])] })).toEqual([
       { tag: 'Abertura', n: 2 },
       { tag: 'Equipe', n: 1 },
@@ -278,8 +322,10 @@ describe('mídia: nomes, pasta no OneDrive e direitos de imagem', () => {
   });
 
   it('arquivo do termo no padrão do gerador; tamanho em unidades brasileiras', () => {
-    expect(nomeDoTermo({ codigo: 'NRO-MKT-006-5', evento: 'Semana de ciência LABBIO aberto' })).toBe(
-      'NRO-MKT-006-5 TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM - Semana de ciência LABBIO aberto.pdf',
+    expect(nomeDoTermo([{ codigo: 'NRO-MKT-006-21', pessoa: 'Ana Souza' }])).toBe('NRO-MKT-006-21 TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM - Ana Souza.pdf');
+    expect(nomeDoTermo([{ codigo: 'NRO-MKT-006-22' }])).toBe('NRO-MKT-006-22 TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM.pdf');
+    expect(nomeDoTermo([{ codigo: 'NRO-MKT-006-23' }, { codigo: 'NRO-MKT-006-21', pessoa: 'Ana Souza' }, { codigo: 'NRO-MKT-006-22' }])).toBe(
+      'NRO-MKT-006-21 a NRO-MKT-006-23 TERMOS DE AUTORIZAÇÃO DE USO DE IMAGEM.pdf',
     );
     expect(tamanhoArquivo(900)).toBe('900 B');
     expect(tamanhoArquivo(15_000)).toBe('15 KB');

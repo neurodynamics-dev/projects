@@ -52,7 +52,7 @@ aprovação.
 | **Documento controlado** | Define como uma atividade é executada ou como o produto é | Política, procedimento, manual, especificação (USRS), plano de validação, matriz de riscos, template | `NRO-PRO-004-2`, `Rev. C` | Somente por **Change Order**; cada release consome a letra seguinte | Draft, In Review, Released, Superseded, Obsolete |
 | **Registro** | Evidência de uma atividade executada | Ata, relatório de execução de teste, checklist preenchido, treinamento concluído, calibração | `NRO-PUB-003-12`, com a Rev. do template usado | **Imutável** depois de aprovado; correção por outro registro ligado | In Work, In Review, Approved, Void |
 | **Documento não controlado** | Material de trabalho e de consulta | Rascunhos de ideias, apresentações, estudos, planilhas de apoio, notas de reunião informal | `ARQ-2026-0841` | Livre; versões automáticas v1, v2, v3 | Active, Archived |
-| **Mídia** | Foto, vídeo, áudio, modelo 3D | Bancada montada, protótipo, evento, peça anatômica digitalizada | `MID-2026-0230`; pasta de evento `EVT-2026-0019` | Substituição em vez de edição; pode virar evidência de um registro | Active, Archived |
+| **Mídia** | Foto, vídeo, áudio, modelo 3D | Bancada montada, protótipo, evento, peça anatômica digitalizada | `MID-2026-0230`; pasta de mídia `PAS-2026-0019` | Substituição em vez de edição; pode virar evidência de um registro | Active, Archived |
 | **Documento externo** | Norma, regulamento ou manual de terceiros | Norma ABNT NBR IEC 60601-1, RDC da ANVISA, datasheet, manual de equipamento, artigo | `REF-0031`, com a edição de origem | Edição nova do publicador; o Docs registra a edição em uso | In Use, Superseded, Withdrawn |
 
 Duas fronteiras:
@@ -64,24 +64,32 @@ Duas fronteiras:
 - **Mídia pode virar evidência.** A foto da bancada anexada a um relatório de
   teste passa a fazer parte do registro e fica travada junto com ele.
 
-### Mídia por pasta de evento
+### Mídia por pasta e termo de imagem por pessoa
 
-Fotos e vídeos entram por **pastas de evento** (`EVT-AAAA-NNNN`):
+Fotos e vídeos entram por **pastas de mídia** (`PAS-AAAA-NNNN`), de qualquer
+captação: evento, sessão de fotos, gravação de vídeo ou outra.
 
-1. **Abertura**: evento, data, local e espaço.
+1. **Abertura**: tipo, nome, data, local e espaço.
 2. **Direitos de imagem**: resposta obrigatória a "Pessoas identificáveis nas
-   imagens?" e declaração de direitos de quem abre a pasta.
-3. **Termo de autorização de uso de imagem**: com pessoas identificáveis, o
-   Docs emite o termo da série NRO-MKT-006 (modelo controlado do
-   Departamento de Marketing), registro controlado com código verificador e
-   código de controle; uma folha por participante listado, mais as vias em
-   branco pedidas.
-4. **Upload**: cada arquivo recebe o nome `Evento AAAA-MM-DD NNN.ext` e vai
-   para `Mídia/AAAA/AAAA-MM-DD Evento` no OneDrive da NeuroDynamics.
+   imagens?", declaração de direitos de quem abre a pasta e, com pessoas
+   identificáveis, a lista de nomes.
+3. **Termo de autorização de uso de imagem**: um por pessoa, não por pasta.
+   Registro controlado da série NRO-MKT-006 (modelo do Departamento de
+   Marketing), com código verificador e código de controle, para
+   divulgação em geral, sem vínculo com evento ou situação. Vale 5 anos a
+   contar da assinatura, em qualquer pasta. A pasta consulta o cadastro e
+   emite termo só para quem não tem termo em vigor; vias em branco para
+   pessoas não listadas.
+4. **Upload**: cada arquivo recebe o nome `Nome AAAA-MM-DD NNN.ext` e vai
+   para `Mídia/AAAA/AAAA-MM-DD Nome` no OneDrive da NeuroDynamics.
 5. **Tags**: por arquivo ou por grupo de arquivos, para busca e filtro.
-6. **Situação dos direitos**: Sem pessoas (uso liberado), Autorizado (termos
-   assinados registrados, uso liberado) ou Autorização pendente (uso e envio
-   externo bloqueados).
+6. **Situação dos direitos**, calculada pelo cadastro: Sem pessoas (uso
+   liberado), Autorizado (todas as pessoas com termo em vigor) ou
+   Autorização pendente (uso e envio externo bloqueados).
+7. **Autorizações de imagem**: o cadastro dos termos. Registro da
+   assinatura, renovação a partir de 90 dias do vencimento e revogação a
+   pedido da pessoa (LGPD, art. 8º, § 5º), que bloqueia o uso em todas as
+   pastas a partir do registro.
 
 Imagem de participante de pesquisa ou paciente é dado pessoal sensível
 (LGPD, art. 11): classe confidencial, sempre, ligada ao termo de
@@ -133,7 +141,8 @@ Os outros objetos do Docs têm códigos curtos, sempre em Plex Mono na tela:
 | Corrective and Preventive Action | `CAPA-0000` | `CAPA-0005` |
 | Documento não controlado | `ARQ-AAAA-0000` | `ARQ-2026-0841` |
 | Mídia | `MID-AAAA-0000` | `MID-2026-0230` |
-| Pasta de evento | `EVT-AAAA-0000` | `EVT-2026-0019` |
+| Pasta de mídia | `PAS-AAAA-0000` | `PAS-2026-0019` |
+| Termo de autorização de uso de imagem | `NRO-MKT-006-N` | `NRO-MKT-006-21` |
 | Documento externo | `REF-0000` | `REF-0031` |
 
 **Revisão.** Letras A, B, C… (depois de Z, AA). A letra só é consumida no
@@ -392,7 +401,7 @@ Cada nível começa quando o anterior está em uso regular.
 | Nível | Nome | Escopo | Critério de conclusão |
 |---|---|---|---|
 | 0 | **Hoje** | Drive CTA e SOMA › Arquivos | (ponto de partida) |
-| 1 | **Acervo único** | As cinco naturezas, códigos, estados, busca, trilha de auditoria, exportação no modelo do gerador com QR e código verificador, pastas de evento com termo de uso de imagem | Nenhum documento oficial buscado no Drive; toda cópia emitida verificável |
+| 1 | **Acervo único** | As cinco naturezas, códigos, estados, busca, trilha de auditoria, exportação no modelo do gerador com QR e código verificador, pastas de mídia com termo de uso de imagem por pessoa | Nenhum documento oficial buscado no Drive; toda cópia emitida verificável |
 | 2 | **Mudança controlada** | CR, CO com branch (check-out, check-in e lock), workflows, análise de impacto, aprovação, aviso de revisão e ciência, marca SUPERSEDED, cópias controladas | Nenhuma revisão Released alterada fora de uma CO em 3 meses |
 | 3 | **Qualidade** | NCR, CAPA, Deviations, revisão periódica, prazos de guarda, indicadores, treinamento disparado pela CO | Toda NCR com decisão e toda CAPA com verificação de eficácia |
 | 4 | **Produto** | Itens do Cascadia: peças, estrutura (BOM), firmware, requisitos, riscos e testes ligados; DHF e rastreabilidade montados automaticamente; baselines | DHF de um projeto emitido pelo Docs sem montagem manual |
@@ -451,5 +460,8 @@ Decididas em dezembro de 2026:
 - Documentos emitidos no modelo do gerador DocNRO (NRO-PUB-002).
 - Check-out, check-in e lock no branch da Change Order, com visualização do
   processo.
-- Mídia por pasta de evento: nome padronizado, OneDrive como destino, tags e
-  termo de autorização de uso de imagem controlado.
+- Mídia por pasta de qualquer captação (evento, sessão de fotos, gravação):
+  nome padronizado, OneDrive como destino e tags.
+- Termo de autorização de uso de imagem por pessoa, para divulgação em
+  geral, válido 5 anos em qualquer pasta: um termo por pessoa, não um por
+  evento.

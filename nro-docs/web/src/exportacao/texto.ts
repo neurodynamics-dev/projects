@@ -31,5 +31,15 @@ export const nomeArq = (s: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** "NRO-MKT-006-5 TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM - Evento.pdf" */
-export const nomeDoTermo = (d: { codigo: string; evento: string }) => `${nomeArq(`${d.codigo} TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM - ${d.evento}`)}.pdf`;
+/** Um termo: "NRO-MKT-006-21 TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM - Ana Souza.pdf"
+    (sem o nome na via em branco). Uma emissão com várias folhas:
+    "NRO-MKT-006-21 a NRO-MKT-006-23 TERMOS DE AUTORIZAÇÃO DE USO DE IMAGEM.pdf". */
+export function nomeDoTermo(termos: Array<{ codigo: string; pessoa?: string }>): string {
+  const n = (c: string) => Number(c.split('-').pop());
+  const ord = [...termos].sort((a, b) => n(a.codigo) - n(b.codigo));
+  if (ord.length === 1) {
+    const t = ord[0]!;
+    return `${nomeArq(`${t.codigo} TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM${t.pessoa ? ` - ${t.pessoa}` : ''}`)}.pdf`;
+  }
+  return `${nomeArq(`${ord[0]?.codigo ?? ''} a ${ord.at(-1)?.codigo ?? ''} TERMOS DE AUTORIZAÇÃO DE USO DE IMAGEM`)}.pdf`;
+}

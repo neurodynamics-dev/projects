@@ -10,7 +10,7 @@
 
 | Arquivo | Conteúdo | Leitura |
 |---|---|---|
-| [CONCEITO.md](CONCEITO.md) | Cinco naturezas, código e estado, ciclos de vida, Change Request e Change Order, branch, check-out e lock, exportação no modelo do gerador, mídia por pasta de evento, qualidade, funções, níveis de maturidade e decisões | 20 min; o Resumo basta para começar |
+| [CONCEITO.md](CONCEITO.md) | Cinco naturezas, código e estado, ciclos de vida, Change Request e Change Order, branch, check-out e lock, exportação no modelo do gerador, mídia por pasta com termo de imagem por pessoa, qualidade, funções, níveis de maturidade e decisões | 20 min; o Resumo basta para começar |
 | [ARQUITETURA.md](ARQUITETURA.md) | O [Cascadia PLM](https://github.com/Cascadia-PLM/Cascadia-App) como estrutura: três opções, a recomendada, riscos e próximos passos | 10 min |
 | [GLOSSARIO.md](GLOSSARIO.md) | Termos da tela, com as definições dos ícones de informação | Consulta |
 | [web/](web/README.md) | Telas em funcionamento no navegador, com a história fictícia | 10 min de roteiro |
@@ -35,8 +35,9 @@ cd web && npm install && npm run dev
 Endereço: <http://localhost:5180>. O [roteiro](web/README.md#roteiro) cobre o
 Change Request, a aprovação e o release da CO-0042 com troca de pessoa, o
 check-out, o check-in e o lock do branch, a cópia em PDF no modelo do gerador
-com validação pelo código verificador e a pasta de evento com o termo de
-autorização de uso de imagem.
+com validação pelo código verificador, a pasta de mídia (evento, sessão de
+fotos, gravação) e o cadastro de autorizações de uso de imagem, um termo
+por pessoa.
 
 ## O canvas da primeira rodada
 
@@ -73,4 +74,5 @@ Em aberto, da [seção 15 do conceito](CONCEITO.md#15-decisões):
 
 Decididas: termos do PLM em inglês na tela; documentos no modelo do gerador
 DocNRO; check-out, check-in e lock no branch da Change Order; mídia por pasta
-de evento com termo de autorização de uso de imagem.
+de qualquer captação, com termo de autorização de uso de imagem por pessoa,
+para divulgação em geral e válido 5 anos em qualquer pasta.

@@ -21,10 +21,10 @@ describe('códigos e revisões', () => {
     expect(() => proximaLetra('c')).toThrow();
   });
 
-  it('numera Change Requests, Change Orders e pastas de evento em sequência', () => {
+  it('numera Change Requests, Change Orders e pastas de mídia em sequência', () => {
     expect(proximoNumero('CR', ['CR-0117', 'CR-0121', 'CO-0042'])).toBe('CR-0122');
     expect(proximoNumero('CO', [])).toBe('CO-0001');
-    expect(proximoNumero('EVT-2026', ['EVT-2026-0019', 'EVT-2025-0040'])).toBe('EVT-2026-0020');
+    expect(proximoNumero('PAS-2026', ['PAS-2026-0019', 'PAS-2025-0040'])).toBe('PAS-2026-0020');
   });
 
   it('código verificador: três grupos de quatro, alfabeto de Crockford (sem I, L, O, U)', () => {

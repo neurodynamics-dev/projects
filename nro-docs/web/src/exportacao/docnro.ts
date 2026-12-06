@@ -794,7 +794,8 @@ export class Escritor {
         p.fonte('bold', 6.8);
         return p.quebra(limpa(String(c.rotulo || '').toUpperCase()), wr - pad * 2);
       });
-      const h = Math.max(7.4, ...cels.map(l => l.length * lh + pad * 2), ...rots.map(l => l.length * 6.8 * 0.45 + pad * 2));
+      const lhR = 6.8 * 0.45;
+      const h = Math.max(7.4, ...cels.map(l => l.length * lh + pad * 2), ...rots.map(l => l.length * lhR + pad * 2));
       this.garante(h);
       let x = this.x0;
       ln.forEach((_c, i) => {
@@ -804,11 +805,16 @@ export class Escritor {
         p.ret(x, this.y, wr, h, 'FD');
         p.tinta(TINTA);
         p.fonte('bold', 6.8);
-        rots[i]!.forEach(l => p.texto(l, x + pad, this.y + h / 2 - ((rots[i]!.length - 1) * 6.8 * 0.45) / 2 + 1));
+        /* rótulo centrado na altura da linha, uma linha abaixo da outra quando quebra */
+        const r = rots[i]!;
+        r.forEach((l, k) => p.texto(l, x + pad, this.y + h / 2 - ((r.length - 1) * lhR) / 2 + 1 + k * lhR));
         x += wr;
         p.ret(x, this.y, larguras[i]!, h);
         p.fonte('normal', tam);
-        cels[i]!.forEach((l, k) => p.texto(l, x + pad, this.y + pad + lh * (k + 0.8)));
+        /* valor centrado na altura da linha, quando o rótulo ao lado é mais alto */
+        const v = cels[i]!;
+        const folga = (h - (v.length * lh + pad * 2)) / 2;
+        v.forEach((l, k) => p.texto(l, x + pad, this.y + folga + pad + lh * (k + 0.8)));
         x += larguras[i]!;
       });
       this.y += h;
@@ -916,12 +922,16 @@ export function certidao(emitidoEm: string, codigo: string, controle: string): s
 /* A LEGENDA DE AUTENTICAÇÃO, em toda folha de um documento emitido:
    o QR Code à esquerda e, ao lado, a certidão: quando e por quem foi
    emitido e como conferir. Embaixo, o código do documento e a página.
-   `limpar`: cobre antes a faixa da base (a cópia de um arquivo do cofre). */
-export function rodapeAutenticado(p: Pdf, a: Autenticacao, op: { limpar?: boolean } = {}) {
-  const total = p.paginas();
+   `limpar`: cobre antes a faixa da base (a cópia de um arquivo do cofre).
+   `paginas`: só estas folhas, numeradas entre elas (um PDF com vários
+   registros de uma folha, como os termos de uma emissão). */
+export function rodapeAutenticado(p: Pdf, a: Autenticacao, op: { limpar?: boolean; paginas?: number[] } = {}) {
+  const paginas = op.paginas ?? Array.from({ length: p.paginas() }, (_, k) => k + 1);
+  const total = paginas.length;
   const link = linkValidacao(a.codigo);
-  for (let i = 1; i <= total; i++) {
-    p.irPara(i);
+  for (const [k, pagina] of paginas.entries()) {
+    const i = k + 1;
+    p.irPara(pagina);
     // folha fora do A4 (um arquivo enviado ao cofre): a legenda acompanha a base dela
     const H = p.altura;
     const W = p.largura;
