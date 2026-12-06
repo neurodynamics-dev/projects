@@ -1,4 +1,4 @@
-/* NRO DS 3.0.0, gerado de brand/design-system/neuro.css. Não edite aqui: edite no brand e rode scripts/distribuir.mjs. */
+/* NRO DS 3.0.1, gerado de brand/design-system/neuro.css. Não edite aqui: edite no brand e rode scripts/distribuir.mjs. */
 /* ============================================================
    NeuroDynamics · Design System v3 · neuro.css
    Folha de componentes das interfaces, sobre tokens.css. Vale para
@@ -560,7 +560,11 @@ h1.title{font-size:var(--fs-h1);font-weight:600;line-height:var(--lh-display);le
 @media (prefers-reduced-motion:reduce){.blob{animation:none!important}}
 
 /* ---------- menu lateral  ---------- */
-body.lt-recolhida{--lt-w:var(--lt-trilho)}
+/* o trilho só existe acima de 900px: abaixo, o menu é gaveta e o
+   conteúdo começa na margem, mesmo com o body recolhido (lembrado do
+   computador). Fora da media query, body.lt-recolhida (0,1,1) venceria
+   o --lt-w:0px do celular (.lt-recolhida, 0,1,0). */
+@media (min-width:901px){body.lt-recolhida{--lt-w:var(--lt-trilho)}}
 .lt-topo{flex:none;display:flex;align-items:center;gap:8px;height:68px;padding:6px 12px 0 22px;overflow:hidden}
 /* a logo é o início; o botão ao lado recolhe. No trilho, o símbolo ocupa
    o lugar do botão e vira o ícone do painel ao passar o mouse */

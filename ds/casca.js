@@ -1,4 +1,4 @@
-/* NRO DS 3.0.0, gerado de brand/design-system/casca.js. Não edite aqui: edite no brand e rode scripts/distribuir.mjs. */
+/* NRO DS 3.0.1, gerado de brand/design-system/casca.js. Não edite aqui: edite no brand e rode scripts/distribuir.mjs. */
 /* ============================================================
    NeuroDynamics · Casca dos sites
    Cabeçalho flutuante, menu do celular e rodapé, iguais nos sites

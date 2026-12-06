@@ -1,4 +1,4 @@
-/* NRO DS 3.0.0, gerado de brand/design-system/select.css. Não edite aqui: edite no brand e rode scripts/distribuir.mjs. */
+/* NRO DS 3.0.1, gerado de brand/design-system/select.css. Não edite aqui: edite no brand e rode scripts/distribuir.mjs. */
 .nro-select{position:relative;display:inline-grid;min-width:0;max-width:100%;vertical-align:middle}
 .nro-select>.nro-select-button,.nro-select>.nro-select-medida{grid-area:1/1}
 .nro-select-medida{display:flex;flex-direction:column;height:0;overflow:hidden;visibility:hidden;padding:0 32px 0 11px;white-space:nowrap;font:inherit;pointer-events:none}
