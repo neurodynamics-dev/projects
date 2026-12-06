@@ -20,8 +20,8 @@ A migração `db/projects_1.0.0.sql` cria:
 - **O esquema `bi`** com as visões descritas [abaixo](#as-visões).
 - **O papel `bi_leitor`**, sem login. Ele tem:
   - uso do esquema `bi` e leitura das visões;
-  - execução das duas funções que as visões chamam (`pj_evm_em` e
-    `pj_carga_base`).
+  - execução das funções que as visões chamam (`pj_evm_em`,
+    `pj_carga_base`, `pj_sprint_cadencia` e `pj_sprint_de`).
 
   Nada nas tabelas de `public`, nenhuma escrita.
 - **O bloqueio da API:** os papéis `anon` e `authenticated` do Supabase
@@ -149,8 +149,8 @@ Acrescentar colunas não quebra nada.
 
 | Visão | Uma linha por | Para quê |
 | --- | --- | --- |
-| `bi.planos` | plano | a carteira: progresso, saúde, atrasos, desvio da linha de base |
-| `bi.itens` | item da EAP (fase, tarefa, marco) | atrasos, caminho crítico, desvio por tarefa |
+| `bi.planos` | plano | a carteira: progresso, saúde, atrasos, desvio da linha de base, sprint atual e do fim |
+| `bi.itens` | item da EAP (fase, tarefa, marco) | atrasos, caminho crítico, desvio por tarefa, entregas por sprint |
 | `bi.dependencias` | dependência | dependências entre planos |
 | `bi.alocacoes` | pessoa em uma tarefa | horas planejadas por pessoa e plano |
 | `bi.engajamentos` | engajamento (FTE por período) | quem está comprometido com cada plano |
@@ -160,6 +160,8 @@ Acrescentar colunas não quebra nada.
 | `bi.status_relatorios` | relatório de status | a saúde, o SPI e o CPI ao longo do tempo |
 | `bi.progresso_diario` | tarefa e dia em que o progresso mudou | o *burn-up* |
 | `bi.carga_semanal` | pessoa, semana e plano | o uso da capacidade da equipe |
+| `bi.carga_sprint` | pessoa, sprint e plano | a mesma carga, por sprint da equipe (para ler em FTE) |
+| `bi.sprints` | sprint da equipe | a dimensão das sprints: número, rótulo, início, fim e a atual |
 | `bi.evm_semanal` | plano e semana | a curva S: PV, EV e AC |
 | `bi.pessoas` | pessoa | a capacidade semanal de cada uma |
 | `bi.calendario` | dia | a dimensão de datas, com os feriados da equipe |
@@ -172,7 +174,15 @@ Acrescentar colunas não quebra nada.
 - `progresso`: a média das tarefas pesada pela duração.
 - Contagens: `tarefas`, `concluidas`, `atrasadas`, `criticas`, `marcos`.
 - Datas: `inicio_previsto`, `fim_previsto` e `fim_linha_base`.
-- `desvio_fim_dias`: positivo é atraso em relação à linha de base ativa.
+- `desvio_fim_dias`: positivo é atraso em relação à linha de base ativa,
+  em dias corridos. O app mostra o mesmo desvio em sprints, contado em
+  dias úteis do calendário do plano.
+- Sprints: `sprint_semanas` e `sprint_inicio` são a cadência que vale no
+  plano (a dele ou, sem ela, a da equipe); `sprint_atual` e
+  `sprint_fim_previsto` são números de sprint nessa cadência.
+- `lanca_horas`: se o plano lança horas. Nos que não lançam, não entra
+  hora nova em `bi.horas`, e o AC da curva S para de crescer: use o SPI,
+  não o CPI.
 
 **`bi.itens`**
 
@@ -183,6 +193,11 @@ Acrescentar colunas não quebra nada.
 - `passou_data_limite`.
 - `desvio_inicio_dias` e `desvio_fim_dias`, em relação à linha de base
   ativa.
+- `sprint_comeco` (a do início), `sprint` (a do prazo) e
+  `sprint_concluida` (a do dia em que o cartão foi concluído), na
+  cadência do plano. As entregas por sprint, como na visão geral do
+  app, são `count(*)` das folhas que não são marco, agrupado por
+  `sprint_concluida`.
 
 **`bi.carga_semanal`**
 
@@ -197,6 +212,29 @@ Acrescentar colunas não quebra nada.
   ```
 - A visão cobre de seis meses atrás a um ano à frente. `semana` é a
   segunda-feira.
+
+**`bi.carga_sprint`**
+
+- As mesmas linhas de `bi.carga_semanal` (capacidade com `plano_id` nulo,
+  e uma por plano), agrupadas pela sprint da **equipe** (`sprint`, e
+  `inicio_sprint`, o primeiro dia dela com carga). Planos com cadência
+  própria também entram pela da equipe, para somar a carga de todos.
+- Para ler em FTE, como o app, divida as horas pelas de 1 FTE numa
+  sprint: `horas_fte × semanas da sprint` da Configuração (40 × 2 = 80
+  com os valores iniciais). Por exemplo, o FTE alocado:
+
+  ```sql
+  sum(alocado_h) / 80.0
+  ```
+- Junte com `bi.sprints` por `sprint = numero` para ter o rótulo (S24) e
+  as datas.
+
+**`bi.sprints`**
+
+- Uma linha por sprint da equipe, de um ano atrás a dois à frente:
+  `numero`, `rotulo` (S24), `inicio`, `fim` e `atual` (verdadeiro na de
+  hoje).
+- A cadência é a da Configuração. Mudar a cadência renumera as sprints.
 
 **`bi.evm_semanal`**
 
@@ -224,11 +262,12 @@ Acrescentar colunas não quebra nada.
 
 | Gráfico | Dataset | Como |
 | --- | --- | --- |
-| Tabela da carteira | `bi.planos` | código, nome, equipe, saúde, progresso, `fim_previsto`, `desvio_fim_dias` |
+| Tabela da carteira | `bi.planos` | código, nome, equipe, saúde, progresso, `fim_previsto`, `sprint_fim_previsto`, `desvio_fim_dias` |
 | Tarefas atrasadas por plano | `bi.itens` | barras de `SUM(CASE WHEN atrasada THEN 1 ELSE 0 END)`, filtro `folha` |
 | Curva S | `bi.evm_semanal` | linhas de `pv_h`, `ev_h` e `ac_h` por `semana`, filtro de plano |
 | SPI e CPI | `bi.evm_semanal` | número grande com a última semana fechada |
-| Uso da capacidade | `bi.carga_semanal` | mapa de calor pessoa × semana com a métrica de uso acima |
+| Uso da capacidade | `bi.carga_sprint` | mapa de calor pessoa × sprint, em FTE ou com a métrica de uso acima |
+| Entregas por sprint | `bi.itens` | barras de `COUNT(*)` por `sprint_concluida`, filtro `folha` e `tipo <> 'marco'` |
 | Riscos abertos | `bi.riscos` | mapa de calor probabilidade × impacto, filtro `status in ('aberto', 'monitorando')` |
 | Custo do mês | `bi.custos_mensais` | barras empilhadas por plano |
 
@@ -252,6 +291,7 @@ drop role superset_projects;
 - que o `bi_leitor` lê o `bi` e não lê as tabelas;
 - que cada visão responde como `bi_leitor`;
 - os números principais: o resumo dos planos, a EAP, a linha de base, a
-  carga, a curva S, o custo agregado e o calendário.
+  carga (por semana e por sprint), as sprints, a curva S, o custo
+  agregado e o calendário.
 
 Para rodar, veja [db/LEIAME.md](../db/LEIAME.md).

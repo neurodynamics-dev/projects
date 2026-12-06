@@ -5,6 +5,12 @@ crítico, marcos, linhas de base, distribuição de FTE, horas, riscos,
 relatórios de status e quadros kanban. Fica em
 **[projects.neurodynamics.dev](https://projects.neurodynamics.dev)**.
 
+Os planos são tocados por gente com pouca disponibilidade, e acompanhar
+em horas não funciona: **a unidade de tempo é a sprint** (em geral de
+duas semanas). As durações se leem e se digitam em sprints, o
+acompanhamento é o que se entrega em cada uma e a carga das pessoas é
+em FTE por sprint. Lançar horas é opcional, plano a plano.
+
 O Projects faz parte do ecossistema do SOMA, como o Studio: usa o mesmo
 login, os mesmos grupos e papéis e o mesmo banco. Um plano é a camada de
 planejamento de um projeto ou de um trabalho que já existe no SOMA, e
@@ -15,13 +21,30 @@ cronograma.
 ## O que tem
 
 **Carteira:** todos os planos que a pessoa vê, com saúde, progresso,
-próximos marcos e atrasos.
+próximos marcos, atrasos, a sprint de cada data e o desvio da linha de
+base em sprints.
+
+**Sprints:** a cadência é a da equipe (na Configuração: quantas semanas
+e o dia em que a sprint 1 começou), e um plano pode ter a dele. Por
+dentro, o cronograma continua em dias úteis: dependências, feriados e
+folgas são contas de dias, e a sprint é como a duração se mostra e se
+digita (numa sprint de duas semanas, 1,5 sprint são 15 dias úteis; `3d`
+digita em dias).
 
 **Plano:**
 
+- **Visão geral:**
+  - a sprint atual: o que já se entregou, o que falta entregar até o fim
+    dela e o que está atrasado;
+  - as entregas por sprint, com a média das sprints fechadas;
+  - o término previsto em duas leituras: pelo cronograma e pelo ritmo
+    das entregas (uma simulação sobre as sprints fechadas, com 50% e
+    85% de confiança).
 - **Cronograma:**
   - EAP com numeração automática;
-  - Gantt com linha de base, caminho crítico e folgas;
+  - durações em sprints e a coluna Sprint (S22–S25);
+  - Gantt na escala de sprints, com linha de base, caminho crítico e
+    folgas;
   - dependências término-início, início-início, término-término e
     início-término, com defasagem;
   - as oito restrições do MS Project e data limite;
@@ -32,30 +55,40 @@ próximos marcos e atrasos.
 - **Quadro:** kanban feito do zero sobre o [dnd-kit](https://dndkit.com/):
   - arrastar com o mouse, o dedo ou o teclado;
   - limite de WIP;
+  - quadro por sprint: a atual e as próximas; soltar um cartão numa
+    sprint planeja a tarefa nela, e o quadro diz por quê quando as
+    dependências não deixam;
   - quadros por status, por responsável, por fase, por prioridade ou com
-    colunas livres.
+    colunas livres, com o filtro por sprint.
 - **Recursos:**
   - capacidade de cada pessoa;
-  - engajamento no plano (FTE por período);
+  - engajamento no plano, em FTE por sprint;
   - alocação nas tarefas;
   - superalocação e nivelamento.
-- **Horas:** lançamento por tarefa, com aprovação de quem gere o plano.
+- **Horas (opcional, desligado por padrão):** lançamento por tarefa,
+  com aprovação de quem gere o plano. O plano que deixa de lançar guarda
+  as que já tem.
 - **Valor agregado:**
   - curva S;
-  - SPI, CPI, EAC, TCPI e cronograma agregado (*earned schedule*).
+  - SPI e cronograma agregado (*earned schedule*), com o SV(t) em
+    sprints;
+  - com horas: CPI, EAC e TCPI; sem horas, em % do trabalho planejado.
 - **Riscos (RAID):** riscos, problemas, premissas e decisões, com a
   matriz de probabilidade e impacto.
-- **Status:** relatórios com a saúde, os indicadores do dia e o texto
-  em Markdown.
+- **Status:** um relatório por sprint, com a saúde, o retrato da sprint
+  (entregues, a entregar, desvio do término) e o texto em Markdown; o
+  rascunho já traz o que tem trabalho até o fim da próxima sprint.
 
 **Equipe:**
 
-- a carga de todos os planos, pessoa a pessoa, por semana ou por mês;
+- a carga de todos os planos, pessoa a pessoa, em FTE por sprint (ou
+  por semana e por mês);
 - a página de cada pessoa;
-- Minhas tarefas e Minhas horas.
+- Minhas tarefas e, se algum plano lança horas, Minhas horas.
 
-**Configuração:** a semana de 1 FTE, o dia de trabalho, a capacidade
-padrão, a moeda, a taxa padrão e o endereço do app, que valem para todos
+**Configuração:** a cadência das sprints, a semana de 1 FTE, o dia de
+trabalho, a capacidade padrão, a moeda, a taxa padrão e o endereço do
+app, que valem para todos
 os planos. Admin, liderança e PMO mudam; a taxa padrão só aparece para
 quem vê custos.
 

@@ -47,7 +47,7 @@ esse modelo.
 | `status` | `backlog`, `a_fazer`, `fazendo`, `revisao`, `concluida` | a coluna do quadro |
 | `prioridade` | `baixa`, `media`, `alta`, `urgente` | |
 | `inicio`, `prazo` | data `AAAA-MM-DD` | o prazo é o último dia da tarefa (inclusive) |
-| `duracao` | número | em dias úteis do calendário do plano |
+| `duracao` | número | em dias úteis do calendário do plano (a tela mostra em sprints: numa sprint de duas semanas, 15 dias úteis são 1,5 sprint) |
 | `modo` | `automatico` ou `manual` | manual: o cálculo não move as datas |
 | `restricao` | `asap`, `alap`, `mso`, `mfo`, `snet`, `snlt`, `fnet`, `fnlt` | as oito restrições do MS Project, abaixo |
 | `restricao_data` | data | a data da restrição (não vale para `asap` e `alap`) |
@@ -348,7 +348,8 @@ comparar versões ou levar para outro sistema. O arquivo
   "versao": 1,
   "exportado_em": "2026-12-04T15:00:00.000Z",
   "origem": "https://projects.neurodynamics.dev/#/p/EQUIO",
-  "plano": { "codigo": "EQUIO", "nome": "Équio", "inicio": "2026-10-05", "dias_uteis": [1, 2, 3, 4, 5], "...": "..." },
+  "plano": { "codigo": "EQUIO", "nome": "Équio", "inicio": "2026-10-05", "dias_uteis": [1, 2, 3, 4, 5],
+             "sprint_semanas": null, "sprint_inicio": null, "lanca_horas": true, "...": "..." },
   "cronograma": {
     "nome": "EQUIO Équio",
     "inicio": "2026-10-05",
@@ -369,7 +370,8 @@ comparar versões ou levar para outro sistema. O arquivo
     "linhas_base": [{ "numero": 0, "nome": "Plano aprovado", "...": "..." }],
     "linha_base_ativa": [{ "atividade_id": "…", "codigo": "EQU-7", "inicio": "2026-10-26", "fim": "2026-12-04", "...": "..." }],
     "engajamentos": [{ "registro": 42, "inicio": "2026-10-05", "fim": "2027-03-31", "fte": 0.5, "estado": "confirmado", "...": "..." }],
-    "quadros": [{ "nome": "Sprint 12", "tipo": "manual", "config": {},
+    "quadros": [{ "nome": "Sprints", "tipo": "sprint", "config": { "sprints": 3, "wip": { "sprint": 4 } }, "colunas": [], "cartoes": [] },
+                { "nome": "Fluxo de entrega", "tipo": "manual", "config": {},
                   "colunas": [{ "nome": "A fazer", "ordem": 1, "cor": null, "wip": null, "conclui": false }],
                   "cartoes": [{ "atividade_id": "…", "coluna": 0, "ordem": 1 }] }],
     "riscos": [{ "codigo": "RSK-2", "tipo": "risco", "titulo": "…", "probabilidade": 3, "impacto": 4, "atividades": ["…"], "...": "..." }],
@@ -385,6 +387,9 @@ Os blocos:
   - projeto ou trabalho do SOMA a que pertence;
   - início, fim alvo e data de status;
   - calendário (dias úteis, horas por dia, feriados);
+  - a cadência das sprints (`sprint_semanas` e `sprint_inicio`, vazios
+    quando o plano segue a da equipe) e se o plano lança horas
+    (`lanca_horas`);
   - saúde e orçamento.
 - **`cronograma`:** o modelo comum descrito acima, com as datas do
   cálculo e:
@@ -395,7 +400,9 @@ Os blocos:
 - **`extras`:** o resto do plano, como o banco devolve:
   - as linhas de base e os itens da linha de base ativa;
   - os engajamentos (FTE por pessoa e período);
-  - os quadros e as colunas; nos quadros manuais, onde está cada cartão
+  - os quadros e as colunas (no quadro por sprint, `config.sprints` é
+    quantas sprints ele mostra depois da atual, e `config.wip.sprint` o
+    limite de cada uma); nos quadros manuais, onde está cada cartão
     (`cartoes`: o `atividade_id`, a `coluna`, que é a posição dela em
     `colunas`, a partir de 0, e a `ordem`);
   - os riscos, problemas, premissas e decisões (RAID), com as tarefas a
@@ -434,6 +441,12 @@ se escolher na prévia, na seção **O resto do plano**:
 | `engajamentos` | o FTE de cada pessoa por período, proposto ou confirmado | quem gere o plano |
 | `linha_base_ativa` | a linha de base que o plano de origem usava, com o nome dela | quem gere o plano |
 | `status`, `horas` | nada: ficam no arquivo, como histórico do plano de origem | |
+
+O bloco `plano` não entra: o plano de destino fica com o calendário, a
+cadência das sprints e a escolha de lançar horas dele. Para copiar,
+ajuste em **Ajustes** antes de importar: as durações estão em dias úteis
+e caem nas mesmas datas com o mesmo calendário, e as sprints seguem a
+cadência do plano de destino.
 
 As regras:
 

@@ -38,8 +38,13 @@ nada. O teste do banco aplica duas vezes seguidas para garantir isso.
 Depois de aplicar:
 
 - **Configuração** (`pj_config`, uma linha só): as horas de 1 FTE por
-  semana, a capacidade padrão, as horas do dia, a taxa padrão, a moeda e
-  o endereço do app. Os valores iniciais servem para começar. Quem muda
+  semana, a capacidade padrão, as horas do dia, a taxa padrão, a moeda,
+  o endereço do app e a cadência das sprints da equipe (`sprint_semanas`,
+  de 1 a 8, e `sprint_inicio`, o dia em que a sprint 1 começou; os
+  valores iniciais são duas semanas a partir de 05/01/2026). Acerte a
+  cadência com a da equipe antes de usar: mudar depois renumera as
+  sprints de todos os planos que não têm cadência própria. Os outros
+  valores iniciais servem para começar. Quem muda
   é admin, a liderança e o PMO, na tela **Configuração** do app (no menu
   deles), que salva por `pj_config_salvar`: cada campo é conferido à
   parte, e a função guarda quem mudou e quando. A equipe toda lê a
@@ -66,6 +71,9 @@ pessoas fictícias, os mesmos grupos e papéis. Ele cobre:
 - a RLS de leitura (quem não vê o cartão não vê o item) e a conta
   bloqueada;
 - a importação, os cálculos de carga e de valor agregado;
+- as sprints: a cadência da equipe e a do plano, a sprint de cada data
+  (`pj_sprint_de`), a coluna de cada cartão no quadro por sprint e os
+  números da sprint em `pj_indicadores`;
 - as visões do `bi`, lidas como `bi_leitor`.
 
 Precisa de:
