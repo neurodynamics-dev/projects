@@ -1,0 +1,79 @@
+# Os testes do Projects a cada pull request e a cada push na main:
+# o app (tipos, unidade, build e ponta a ponta) e o banco (a migração
+# sobre a base de testes do portal, num PostgreSQL 16).
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tipos
+        run: npm run tipos
+      - name: Testes de unidade
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Navegador do Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Ponta a ponta
+        run: npx playwright test
+      - name: Relatório do ponta a ponta
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+
+  banco:
+    name: Banco
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # um servidor descartável, só para este job
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      # a base dos testes vem do portal (as pessoas, os grupos e os papéis fictícios)
+      - uses: actions/checkout@v4
+        with:
+          repository: neurodynamics-dev/membro
+          path: membro
+      - name: Migração e regras do banco
+        run: MEMBRO="$GITHUB_WORKSPACE/membro" bash db/testes/rodar.sh
