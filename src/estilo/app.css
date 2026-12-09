@@ -821,3 +821,5 @@ a.rc-pessoa:hover{color:var(--syn-tx)}
 .cf-acoes{display:flex;gap:8px;flex-wrap:wrap}
 .cf-nota{margin:0 0 12px;max-width:640px}
 .cf .fld select{min-width:160px}
+
+@media(min-width:901px){ main + .nd-network{margin-inline-start:var(--lt-w)} }
