@@ -4,11 +4,9 @@
 import { type FormEvent, useState } from 'react';
 import { PORTAL_URL } from '../config';
 import { useContaSessao } from '../lib/sessao';
-import { useTema } from '../lib/tema';
 
 export function Login({ aviso }: { aviso?: string }) {
   const { entrar } = useContaSessao();
-  const [tema] = useTema();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -28,7 +26,7 @@ export function Login({ aviso }: { aviso?: string }) {
     <div className="login-wrap">
       <form className="login" onSubmit={enviar} noValidate>
         <div className="lg">
-          <img src={tema === 'claro' ? '/marca/imagotipo-preto.png' : '/marca/imagotipo-branco.webp'} alt="NeuroDynamics" />
+          <span className="nd-signature"><span className="nd-brand-name">NeuroDynamics </span>Projects</span>
         </div>
         <h1>Projects</h1>
         <p className="hint">Entre com a sua conta do SOMA.</p>
