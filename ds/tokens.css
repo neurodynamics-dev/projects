@@ -178,11 +178,11 @@
   --doc-gutter:8mm;
 
   /* ---- forma: sem formato pílula ---------------------------- */
-  --r:18px;          /* raio base: cartões */
-  --r-sm:11px;       /* botões e campos */
-  --r-md:14px;
-  --r-lg:20px;
-  --r-xl:24px;       /* bandas e painéis grandes */
+  --r:var(--nd-radius-surface,4px); /* cartões, campos, imagens e widgets */
+  --r-sm:var(--r);
+  --r-md:var(--r);
+  --r-lg:var(--r);
+  --r-xl:var(--r);
   --r-chip:6px;      /* chips, ~26px de altura */
   --r-tag:5px;       /* pills de status e tags */
   --r-badge:4px;     /* contadores */
