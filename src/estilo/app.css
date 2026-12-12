@@ -4,7 +4,7 @@
    componentes; aqui ficam só as peças do Projects: a casca, o
    cronograma, o quadro, os gráficos e as telas. Mesmas regras do DS:
    cor funcional só para estado (sempre com rótulo ou ícone), sem
-   pílula, tipografia Archivo / Instrument Sans / Plex Mono.
+   pílula, tipografia Archivo / NRO Serif / Plex Mono.
    ============================================================ */
 
 /* ---- cores dos gráficos ---------------------------------------
@@ -80,7 +80,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .op-sub{display:block;font-size:11px;color:var(--dim);margin-top:1px;font-weight:400}
 /* nas barras de ferramentas, a escolha tem a altura e o corpo dos botões ao lado */
 .ferramentas .nro-select,.gt-barra-ferr .nro-select{min-width:170px}
-.ferramentas .nro-select-button,.gt-barra-ferr .nro-select-button{min-height:34px;padding-top:6px;padding-bottom:6px;font-size:12.5px;border-radius:9px}
+.ferramentas .nro-select-button,.gt-barra-ferr .nro-select-button{min-height:34px;padding-top:6px;padding-bottom:6px;font-size:12.5px;border-radius:var(--r)}
 
 .tag-leitura{font-family:var(--fd);font-weight:600;font-size:10px;letter-spacing:.12em;text-transform:uppercase;
   color:var(--muted);border:1px dashed var(--line2);border-radius:var(--r-tag);padding:3px 9px}
@@ -115,7 +115,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 /* as notificações: ao lado do sino, no pé do menu; no celular, sob a barra */
 .notif-pop{position:fixed;z-index:85;left:calc(var(--lt-w) + 10px);bottom:14px;
   width:min(380px,calc(100vw - 24px));max-height:min(72vh,580px);overflow-y:auto;
-  background:rgba(var(--painel-rgb),.98);border:1px solid var(--line2);border-radius:14px;
+  background:rgba(var(--painel-rgb),.98);border:1px solid var(--line2);border-radius:var(--r);
   box-shadow:0 24px 60px rgba(var(--sombra-rgb),calc(.55 * var(--sombra-k)))}
 .notif-pop:focus{outline:none}
 .notif-topo{display:flex;justify-content:space-between;align-items:center;gap:10px;
@@ -134,7 +134,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 /* ---- entrada ------------------------------------------------- */
 .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:26px}
 .login{width:100%;max-width:390px;background:var(--panel);border:1px solid var(--line2);
-  border-radius:20px;padding:32px 30px;box-shadow:0 24px 70px rgba(var(--sombra-rgb),calc(.45 * var(--sombra-k)))}
+  border-radius:var(--r);padding:32px 30px;box-shadow:0 24px 70px rgba(var(--sombra-rgb),calc(.45 * var(--sombra-k)))}
 .login .lg{display:flex;justify-content:center;margin-bottom:18px}
 .login .lg img{height:22px;width:auto}
 .login h1{font-size:19px;text-align:center;margin-bottom:4px}
@@ -145,7 +145,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .login .err-msg{font-size:12px;color:var(--bad-tx);margin-top:10px;text-align:center;line-height:1.55}
 .login .err-msg:empty{display:none}
 .lg-aviso{font-size:12.5px;line-height:1.5;color:var(--ink);text-align:center;margin:-8px 0 18px;padding:9px 12px;
-  border:1px solid color-mix(in srgb,var(--info) 35%,transparent);background:color-mix(in srgb,var(--info) 7%,transparent);border-radius:10px}
+  border:1px solid color-mix(in srgb,var(--info) 35%,transparent);background:color-mix(in srgb,var(--info) 7%,transparent);border-radius:var(--r)}
 .lg-go{width:100%;justify-content:center;margin-top:6px}
 
 /* ---- carteira ------------------------------------------------ */
@@ -240,7 +240,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .gt-c.ed{cursor:text}
 .gt-c.ed:hover{background:rgba(var(--tom),.04)}
 .gt-c.editando{padding:2px 3px;overflow:visible}
-.gt-c.editando input,.gt-in-nome{width:100%;height:26px;padding:2px 6px;font-size:12px;border-radius:6px;min-width:0}
+.gt-c.editando input,.gt-in-nome{width:100%;height:26px;padding:2px 6px;font-size:12px;border-radius:var(--r);min-width:0}
 .gt-c.nomecol{overflow:hidden}
 .gt-abre{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;color:var(--dim)}
 .gt-abre:hover{background:rgba(var(--tom),.08);color:var(--ink)}
@@ -332,7 +332,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .insp-link:hover:not(:disabled){text-decoration:underline}
 .insp-link:disabled{cursor:default;color:var(--muted)}
 .insp-rel{display:inline-flex;align-items:center;gap:4px;font-family:var(--fm);font-size:11px;color:var(--muted);white-space:nowrap}
-.insp-rel select{padding:3px 6px;font-size:11px;border-radius:6px}
+.insp-rel select{padding:3px 6px;font-size:11px;border-radius:var(--r)}
 .insp-lag,.insp-un-in{width:52px;padding:4px 6px;font-family:var(--fm);font-size:11.5px;border-radius:6px;text-align:right}
 .insp-un{font-family:var(--fm);font-size:11px;color:var(--dim)}
 .insp-pessoa{flex:1;min-width:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -377,7 +377,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 .md a.mencao,a.mencao{color:var(--syn-tx);background:rgba(var(--syn-rgb),.10);border-radius:6px;padding:0 4px;
   font-weight:600;text-decoration:none}
 .md a.mencao.eu,a.mencao.eu{background:rgba(var(--syn-rgb),.22);color:var(--ink)}
-.md-tabela{position:relative;overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.md-tabela{position:relative;overflow-x:auto;border:1px solid var(--line);border-radius:var(--r)}
 .md-tabela table{width:100%;border-collapse:collapse;font-size:12.5px}
 .md-tabela th{font-family:var(--fd);font-weight:600;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
   text-align:left;padding:8px 10px;border-bottom:1px solid var(--line2)}
@@ -409,7 +409,7 @@ fieldset:disabled .btn,fieldset:disabled .chave button{opacity:.45;pointer-event
 /* ---- menu de exportar ---------------------------------------- */
 .menu-sel{position:relative;display:inline-block}
 .menu-pop{position:absolute;z-index:40;right:0;top:calc(100% + 6px);min-width:260px;padding:5px;
-  background:var(--panel);border:1px solid var(--line2);border-radius:12px;
+  background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);
   box-shadow:0 18px 44px rgba(var(--sombra-rgb),calc(.5 * var(--sombra-k)))}
 .menu-op{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:left;padding:8px 10px;border-radius:8px;font-size:13px;color:var(--ink)}
 .menu-op:hover,.menu-op:focus-visible{background:rgba(var(--tom),.07)}
@@ -730,7 +730,7 @@ a.rc-pessoa:hover{color:var(--syn-tx)}
 .mh-folha thead th.fds{opacity:.6}
 .mh-dia{display:block;font-size:9px}
 .mh-cel{padding:4px!important;width:76px}
-.mh-cel input{width:100%;min-width:56px;padding:6px 8px;text-align:right;font-family:var(--fm);font-size:12.5px;border-radius:8px}
+.mh-cel input{width:100%;min-width:56px;padding:6px 8px;text-align:right;font-family:var(--fm);font-size:12.5px;border-radius:var(--r)}
 .mh-cel input:disabled{opacity:1;background:transparent;border-color:transparent;color:var(--muted)}
 .mh-cel.aprovado input{color:var(--ink)}
 .mh-cel.aprovado{box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--ok) 60%,transparent)}
@@ -821,3 +821,5 @@ a.rc-pessoa:hover{color:var(--syn-tx)}
 .cf-acoes{display:flex;gap:8px;flex-wrap:wrap}
 .cf-nota{margin:0 0 12px;max-width:640px}
 .cf .fld select{min-width:160px}
+
+@media(min-width:901px){ main + .nd-network{margin-inline-start:var(--lt-w)} }

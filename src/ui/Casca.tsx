@@ -109,8 +109,7 @@ export function Casca({ children }: { children: ReactNode }) {
       <header className="nd-lateral" id="lateral" ref={lateral}>
         <div className="lt-topo">
           <a className="lt-marca" href="#/" aria-label="Início do Projects" aria-current={caminho === '/' ? 'page' : undefined}>
-            <img className="lt-imagotipo" src={tema === 'claro' ? '/marca/imagotipo-preto.png' : '/marca/imagotipo-branco.webp'} alt="NeuroDynamics" />
-            <span className="lt-app">Projects</span>
+            <span className="nd-signature"><span className="nd-brand-name">NeuroDynamics </span>Projects</span>
           </a>
           <button className="lt-recolher" onClick={alternarLateral} aria-controls="lateral" aria-expanded={!recolhido}
             aria-label={recolhido ? 'Expandir o menu' : 'Recolher o menu'} title={recolhido ? 'Expandir o menu' : 'Recolher o menu'}>
@@ -199,8 +198,7 @@ export function Casca({ children }: { children: ReactNode }) {
         <button className="tm-bt" onClick={() => setGaveta(g => !g)} aria-controls="lateral" aria-expanded={gaveta}
           aria-label={gaveta ? 'Fechar o menu' : 'Abrir o menu'}><Ic n="menu" className="" /></button>
         <a className="tm-marca" href="#/" aria-label="Início do Projects">
-          <img className="lt-imagotipo" src={tema === 'claro' ? '/marca/imagotipo-preto.png' : '/marca/imagotipo-branco.webp'} alt="NeuroDynamics" />
-          <span className="lt-app">Projects</span>
+          <span className="nd-signature"><span className="nd-brand-name">NeuroDynamics </span>Projects</span>
         </a>
         <button className="tm-bt" onClick={() => setSino(v => !v)} aria-expanded={sino} aria-haspopup="dialog"
           aria-label={naoLidas ? `Notificações, ${naoLidas} novas` : 'Notificações'}>
@@ -210,6 +208,13 @@ export function Casca({ children }: { children: ReactNode }) {
       <div className="lt-veu" onClick={() => setGaveta(false)} aria-hidden="true" />
 
       <main className="lt-conteudo" id="conteudo">{children}</main>
+      <footer className="nd-network" aria-label="NeuroDynamics">
+        <a href="https://neurodynamics.dev">NeuroDynamics</a>
+        <a href="https://selecao.neurodynamics.dev">Processo seletivo</a>
+        <a href="https://brand.neurodynamics.dev">Manual da marca</a>
+        <a href="https://membro.neurodynamics.dev">Portal do Membro</a>
+        <a href="mailto:hello@neurodynamics.dev">hello@neurodynamics.dev</a>
+      </footer>
       {sino && <PainelNotificacoes onFechar={() => setSino(false)} />}
     </>
   );
