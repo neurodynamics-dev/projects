@@ -1,3 +1,4 @@
+@font-face { font-family: "NRO Serif"; src: url(/identidade/v1/nro-serif.woff2) format("woff2"); font-style: normal; font-weight: 400 700; font-display: swap; }
 /* NRO DS 3.0.1, gerado de brand/design-system/tokens.css. Não edite aqui: edite no brand e rode scripts/distribuir.mjs. */
 /* ============================================================
    NeuroDynamics · Tokens
@@ -143,13 +144,13 @@
   --formal-spark:var(--cortex-accent);
 
   /* ---- tipografia ------------------------------------------- */
-  /* modo operacional: Archivo títulos e rótulos, Instrument Sans
+  /* modo operacional: Archivo títulos e rótulos, NRO Serif
      texto corrido, IBM Plex Mono só para códigos e dados.
      modo executivo: Instrument Serif títulos, nomes e citações
      (nunca negrito), Archivo Light 300 texto. Nunca Plex Mono. */
   --fd:'Archivo',-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
   --fm:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
-  --f:'Instrument Sans',-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+  --f:'NRO Serif',Georgia,serif;
   --fs-formal:'Instrument Serif',Georgia,'Times New Roman',serif;
   --formal-body:'Archivo',-apple-system,'Segoe UI',Arial,sans-serif;
   --font-display:var(--fd);
