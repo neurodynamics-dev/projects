@@ -1,9 +1,11 @@
 /* Entrar: a mesma conta e a mesma porta do SOMA. Criar conta e trocar a
-   senha continuam no portal (um lugar só para a conta). */
+   senha continuam no portal (um lugar só para a conta). Com a entrada única
+   ligada (src/config.ts), o formulário também fica lá. */
 
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { PORTAL_URL } from '../config';
 import { useContaSessao } from '../lib/sessao';
+import { sso } from '../lib/supabase';
 import { Botao, Campo, Nota } from './blocos';
 
 /** a entrada é sempre no escuro, com a imagem da casa ao lado */
@@ -13,14 +15,28 @@ function Porta({ children }: { children: ReactNode }) {
       <div className="lg-fundo" aria-hidden="true" />
       <div className="lg-frase" aria-hidden="true"><p>Projetos, do escopo à entrega.</p></div>
       <main className="login">
-        <img className="lg" src="/ui/marca/projects.svg" alt="NeuroDynamics Projects" height="26" />
+        <div className="lg"><img src="/ui/marca/projects.svg" alt="NeuroDynamics Projects" height="26" /></div>
         {children}
       </main>
     </div>
   );
 }
 
+/** a caminho da entrada única; o botão serve a quem voltou com o navegador e ficou aqui */
+function IndoParaEntrada() {
+  return (
+    <Porta>
+      <h1>Abrindo entrada</h1>
+      <Botao tipo="ghost" grande cheio onClick={() => sso?.irParaEntrada()}>Abrir entrada</Botao>
+    </Porta>
+  );
+}
+
 export function Login({ aviso }: { aviso?: string }) {
+  return sso ? <IndoParaEntrada /> : <Formulario aviso={aviso} />;
+}
+
+function Formulario({ aviso }: { aviso?: string }) {
   const { entrar } = useContaSessao();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -40,10 +56,9 @@ export function Login({ aviso }: { aviso?: string }) {
   return (
     <Porta>
       <form onSubmit={enviar} noValidate>
-        <h1>Projects</h1>
-        <p className="hint">Entre com a sua conta do SOMA.</p>
+        <h1>Entrar</h1>
         {aviso && <Nota>{aviso}</Nota>}
-        <Campo rotulo="E-mail" htmlFor="l-email">
+        <Campo rotulo="E-mail da conta SOMA" htmlFor="l-email">
           <input id="l-email" type="email" autoComplete="username" inputMode="email" placeholder="voce@neurodynamics.dev"
             value={email} onChange={e => setEmail(e.target.value)} autoFocus />
         </Campo>
@@ -66,7 +81,7 @@ export function AcessoEncerrado() {
   return (
     <Porta>
       <h1>Acesso encerrado</h1>
-      <p className="hint">A conta está ligada a um membro sem vínculo ativo com a NeuroDynamics. O Projects é da equipe em atividade.</p>
+      <p className="hint">Conta de uma pessoa sem vínculo ativo com a NeuroDynamics.</p>
       <Botao tipo="ghost" grande cheio onClick={() => void sair()}>Sair</Botao>
     </Porta>
   );
@@ -76,10 +91,10 @@ export function ErroDeEntrada({ mensagem, tentar }: { mensagem: string; tentar: 
   const { sair } = useContaSessao();
   return (
     <Porta>
-      <h1>Não foi possível abrir</h1>
+      <h1>Projects indisponível</h1>
       <p className="hint">{mensagem}</p>
       <Botao tipo="solid" grande cheio onClick={tentar}>Tentar de novo</Botao>
-      <p className="nota"><a href="#/" onClick={e => { e.preventDefault(); void sair(); }}>Sair e entrar com outra conta</a></p>
+      <p className="nota"><a href="#/" onClick={e => { e.preventDefault(); void sair(); }}>Usar outra conta</a></p>
     </Porta>
   );
 }

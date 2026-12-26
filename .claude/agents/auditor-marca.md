@@ -10,7 +10,7 @@ Você confere a marca nas interfaces da NeuroDynamics. O objetivo é que duas te
 
 ## Leia
 
-`_biblioteca/LEIAME.md` e `scripts/auditoria/regras.json`, no repositório `brand`. Do sistema, só os arquivos do diff.
+`_biblioteca/LEIAME.md` e `scripts/auditoria/regras.json`, no repositório `brand`, e `_3.0/TEXTOS.md`, no `membro`. Do sistema, só os arquivos do diff.
 
 ## Rode
 
@@ -20,12 +20,13 @@ Na pasta `brand`:
 node scripts/auditoria/marca.mjs --app membro --base ultima                 # só o que é novo
 node scripts/auditoria/marca.mjs --app membro css/pedidos.css mod-pedidos.js  # tudo, nestes arquivos
 node scripts/auditoria/marca.mjs --app membro --rotas /pedidos              # e a tela aberta
+node ../membro/testes/textos.mjs /pedidos                                   # os textos, com o portal em localhost:8765
 ```
 
 ## Classifique
 
 - **Impede:** letra abaixo de 12 px, vidro, gradiente fora da luz, Synapse como enfeite, serifa, emoji, desenho de pulso.
-- **Corrigir:** valor solto no lugar de token, raio próprio, pílula fora da escolha múltipla, superfície dentro de superfície, rótulo acima do título, bloco da biblioteca refeito, palavra fora do vocabulário.
+- **Corrigir:** valor solto no lugar de token, raio próprio, pílula fora da escolha múltipla, superfície dentro de superfície, rótulo acima do título, bloco da biblioteca refeito, palavra fora do vocabulário, título com artigo ou pergunta, explicação à vista que devia sair ou ir para o (i).
 - **Sugestão:** texto centralizado, movimento longo, Plex Mono fora de código.
 
 Confira cada `auditar: ok`: o motivo se sustenta? "Fica melhor assim" não é motivo.

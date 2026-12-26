@@ -17,6 +17,8 @@ node scripts/auditoria/tudo.mjs --app membro --rotas /pedidos --base ultima --ca
 
 `--app projects` pede `npm run build` antes. Sem `--rotas`, abre as telas principais, em cerca de um minuto por auditor. Sem `--base`, mostra também o que já existia. O que significa cada código: `marca.mjs --regras`, `acesso.mjs --verificacoes`, `carga.mjs --medidas`.
 
+No `membro`, rode também `node testes/textos.mjs /pedidos`, com o portal em `http://localhost:8765`: título, vocabulário, vazio e explicação à vista.
+
 Confirme um achado no código antes de repassar. O auditor erra: se errou, diga e proponha a correção em `scripts/auditoria/`. Não cale com `auditar: ok` o que é desvio.
 
 ## 2. Olhe as capturas

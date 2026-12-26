@@ -297,13 +297,17 @@
   const horas = n => n == null ? '' : n < 24 ? `${n} h` : n % 24 === 0 && n / 24 === 1 ? '1 dia' : `${Math.round(n / 24)} dias`;
 
   /* ---------- cabeçalho, seção, lista ---------- */
-  const cab = ({ voltar, trilha, titulo, guia, guiaHtml, meta, acoes, id } = {}) => `<header class="n-cab">
+  /* (i): a única morada da explicação. Uma ou duas frases, e só quando mudam o que a pessoa faz. Abre com o mouse, o foco e o toque. */
+  const info = (texto, rotulo) => texto ? `<button type="button" class="n-info" data-dica="${esc(texto)}" aria-label="${esc(rotulo || 'Informação')}" aria-expanded="false">${ic('info')}</button>` : '';
+  /* um título (ou rótulo) com o (i) ao lado, fora do nome dele para o leitor de tela */
+  const comInfo = (h, sobre, rotulo) => sobre ? `<div class="n-tit">${h}${info(sobre, rotulo)}</div>` : h;
+  const cab = ({ voltar, trilha, titulo, info:sobre, guia, guiaHtml, meta, acoes, id } = {}) => `<header class="n-cab">
     ${trilha ? `<nav class="n-trilha" aria-label="Trilha">${trilha.map(([t, h]) => h ? `<a href="${esc(h)}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`).join('')}</nav>`
       : voltar ? `<a class="n-voltar" href="${esc(voltar[1])}" data-voltar>${ic('voltar', 'p')}${esc(voltar[0])}</a>` : ''}
-    <div class="n-cab-linha"><h1${id ? ` id="${id}"` : ''}>${esc(titulo)}</h1>${acoes?.length ? `<div class="n-cab-acoes">${html([].concat(acoes))}</div>` : ''}</div>
+    <div class="n-cab-linha">${comInfo(`<h1${id ? ` id="${id}"` : ''}>${esc(titulo)}</h1>`, sobre, `Sobre ${titulo}`)}${acoes?.length ? `<div class="n-cab-acoes">${html([].concat(acoes))}</div>` : ''}</div>
     ${meta?.length ? `<div class="n-cab-meta">${html([].concat(meta))}</div>` : ''}
     ${guiaHtml || guia ? `<p class="n-guia">${guiaHtml || esc(guia)}</p>` : ''}</header>`;
-  const secao = ({ titulo, acaoHtml, corpoHtml, id, solta } = {}) => `<section class="${junta('n-secao', solta && 'solta')}"${id ? ` id="${id}"` : ''}>${titulo ? `<div class="n-secao-topo"><h2>${esc(titulo)}</h2>${acaoHtml || ''}</div>` : ''}${corpoHtml || ''}</section>`;
+  const secao = ({ titulo, info:sobre, acaoHtml, corpoHtml, id, solta } = {}) => `<section class="${junta('n-secao', solta && 'solta')}"${id ? ` id="${id}"` : ''}>${titulo ? `<div class="n-secao-topo">${comInfo(`<h2>${esc(titulo)}</h2>`, sobre, `Sobre ${titulo}`)}${acaoHtml || ''}</div>` : ''}${corpoHtml || ''}</section>`;
   /* luz:true faz dele a área de cor da tela: uma só, para o que mais importa */
   const widget = ({ titulo, tam = '', acaoHtml, corpoHtml, id, luz } = {}) => `<section class="${junta('n-widget', tam, luz && 'luz')}"${id ? ` id="${id}"` : ''}><header><h2>${esc(titulo)}</h2>${acaoHtml || ''}</header><div class="n-widget-corpo">${corpoHtml || ''}</div></section>`;
   /* item: { href | onclick, iconeHtml (retrato ou ícone), titulo, detalhe, fimHtml, atual, quebra } */
@@ -340,13 +344,13 @@
   const recorte = (l, atual, aoMudar, rotulo) => `<div class="n-recorte" role="group" aria-label="${esc(rotulo || 'Mostrar')}">${l.map(([v, t]) => `<button type="button" aria-pressed="${v === atual}" onclick="${esc(`${aoMudar}('${v}')`)}">${esc(t)}</button>`).join('')}</div>`;
 
   /* ---------- formulário ---------- */
-  const campo = ({ id, rotulo, tipo = 'text', valor, exemplo, ajuda, opcional, opcoes, controleHtml, linhas, extra } = {}) => {
+  const campo = ({ id, rotulo, tipo = 'text', valor, exemplo, ajuda, info:sobre, opcional, opcoes, controleHtml, linhas, extra } = {}) => {
     const aj = ajuda ? `${id}-aj` : null, at = attrs({ id, name:id, placeholder:exemplo, 'aria-describedby':junta(aj, `${id}-er`), ...extra });
     const c = controleHtml || (opcoes ? `<select${at}>${opcoes.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(v) === String(valor ?? '') ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select>`
       : linhas ? `<textarea rows="${linhas}"${at}>${esc(valor)}</textarea>` : `<input type="${tipo}" value="${esc(valor)}"${at}>`);
-    return `<div class="fld"><label for="${id}">${esc(rotulo)}${opcional ? ' <span class="n-opcional">opcional</span>' : ''}</label>${c}${ajuda ? `<p class="n-ajuda" id="${aj}">${esc(ajuda)}</p>` : ''}<p class="n-erro" id="${id}-er"></p></div>`; };
+    return `<div class="fld">${comInfo(`<label for="${id}">${esc(rotulo)}${opcional ? ' <span class="n-opcional">opcional</span>' : ''}</label>`, sobre, `Sobre ${rotulo}`)}${c}${ajuda ? `<p class="n-ajuda" id="${aj}">${esc(ajuda)}</p>` : ''}<p class="n-erro" id="${id}-er"></p></div>`; };
   /* opcoes: [{valor, nome, detalhe, fim, desligada}] */
-  const opcoes = ({ nome, rotulo, itens, valor, aoMudar } = {}) => `<fieldset class="fld" style="border:0"><legend class="n-rot" style="margin-bottom:6px">${esc(rotulo)}</legend><div class="n-opcoes">${itens.map(o => `<label class="n-opcao"><input type="radio" name="${esc(nome)}" value="${esc(o.valor)}"${o.valor === valor ? ' checked' : ''}${o.desligada ? ' disabled' : ''}${aoMudar ? ` onchange="${esc(aoMudar)}"` : ''}><b>${esc(o.nome)}</b>${o.fim ? `<span class="n-fim">${esc(o.fim)}</span>` : ''}${o.detalhe ? `<small>${esc(o.detalhe)}</small>` : ''}</label>`).join('')}</div></fieldset>`;
+  const opcoes = ({ nome, rotulo, info:sobre, itens, valor, aoMudar } = {}) => `<fieldset class="fld" style="border:0"><legend class="n-rot" style="margin-bottom:6px">${esc(rotulo)}${info(sobre, `Sobre ${rotulo}`)}</legend><div class="n-opcoes">${itens.map(o => `<label class="n-opcao"><input type="radio" name="${esc(nome)}" value="${esc(o.valor)}"${o.valor === valor ? ' checked' : ''}${o.desligada ? ' disabled' : ''}${aoMudar ? ` onchange="${esc(aoMudar)}"` : ''}><b>${esc(o.nome)}</b>${o.fim ? `<span class="n-fim">${esc(o.fim)}</span>` : ''}${o.detalhe ? `<small>${esc(o.detalhe)}</small>` : ''}</label>`).join('')}</div></fieldset>`;
   /* varias:true marca quantas quiser, e só aí o canto vira pílula; valor passa a ser uma lista */
   const escolhas = ({ nome, itens, valor, aoMudar, varias, rotulo } = {}) => `<div class="${junta('n-escolhas', varias && 'varias')}" role="${varias ? 'group' : 'radiogroup'}"${rotulo ? ` aria-label="${esc(rotulo)}"` : ''}>${itens.map(([v, t]) => `<label class="n-escolha"><input type="${varias ? 'checkbox' : 'radio'}" name="${esc(nome)}" value="${esc(v)}"${(varias ? (valor || []).map(String).includes(String(v)) : String(v) === String(valor)) ? ' checked' : ''}${aoMudar ? ` onchange="${esc(aoMudar)}"` : ''}>${esc(t)}</label>`).join('')}</div>`;
   /* erro num campo: mostra, liga por aria e leva o foco. Sem texto, limpa. */
@@ -425,17 +429,20 @@
   }
 
   /* dica: qualquer elemento com data-dica. Aparece com o mouse e com o foco. */
-  let dicaEl, dicaT;
-  const tirarDica = () => { clearTimeout(dicaT); dicaEl?.remove(); dicaEl = null; };
-  function porDica(el, espera) { tirarDica(); dicaT = setTimeout(() => { if (!el.isConnected) return; dicaEl = doc.createElement('div'); dicaEl.className = 'n-dica'; dicaEl.setAttribute('role', 'tooltip'); dicaEl.textContent = el.dataset.dica; dicaEl.popover = 'manual'; (el.closest('dialog') || doc.body).append(dicaEl); dicaEl.showPopover?.();
+  let dicaEl, dicaT, dicaFixa;
+  const tirarDica = () => { clearTimeout(dicaT); dicaEl?.remove(); dicaEl = null; dicaFixa?.setAttribute('aria-expanded', 'false'); dicaFixa = null; doc.querySelector('.n-info[aria-describedby="n-dica"]')?.removeAttribute('aria-describedby'); };
+  function porDica(el, espera) { tirarDica(); dicaT = setTimeout(() => { if (!el.isConnected) return; dicaEl = doc.createElement('div'); dicaEl.className = 'n-dica'; dicaEl.id = 'n-dica'; if (el.matches('.n-info')) el.setAttribute('aria-describedby', 'n-dica'); dicaEl.setAttribute('role', 'tooltip'); dicaEl.textContent = el.dataset.dica; dicaEl.popover = 'manual'; (el.closest('dialog') || doc.body).append(dicaEl); dicaEl.showPopover?.();
     const r = el.getBoundingClientRect(), d = dicaEl.getBoundingClientRect(), lado = el.dataset.dicaLado === 'direita';
     dicaEl.style.left = (lado ? r.right + 10 : Math.max(8, Math.min(r.left + r.width / 2 - d.width / 2, raiz.innerWidth - d.width - 8))) + 'px';
     dicaEl.style.top = (lado ? r.top + r.height / 2 - d.height / 2 : r.top - d.height - 8 > 0 ? r.top - d.height - 8 : r.bottom + 8) + 'px'; }, espera); }
   if (doc) {
-    doc.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const el = e.target.closest?.('[data-dica]'); if (el) porDica(el, 350); });
-    doc.addEventListener('pointerout', e => { if (e.target.closest?.('[data-dica]')) tirarDica(); });
-    doc.addEventListener('focusin', e => { const el = e.target.closest?.('[data-dica]'); if (el && el.matches(':focus-visible')) porDica(el, 0); else tirarDica(); });
-    doc.addEventListener('pointerdown', tirarDica); doc.addEventListener('keydown', e => { if (e.key === 'Escape') tirarDica(); });
+    doc.addEventListener('pointerover', e => { if (e.pointerType === 'touch' || dicaFixa) return; const el = e.target.closest?.('[data-dica]'); if (el) porDica(el, el.matches('.n-info') ? 120 : 350); });
+    doc.addEventListener('pointerout', e => { if (!dicaFixa && e.target.closest?.('[data-dica]')) tirarDica(); });
+    doc.addEventListener('focusin', e => { const el = e.target.closest?.('[data-dica]'); if (el === dicaFixa && el) return; if (el && el.matches(':focus-visible')) porDica(el, 0); else tirarDica(); });
+    doc.addEventListener('pointerdown', e => { if (!e.target.closest?.('.n-info')) tirarDica(); }); doc.addEventListener('scroll', tirarDica, { passive:true, capture:true });
+    doc.addEventListener('keydown', e => { if (e.key !== 'Escape' || !dicaEl) return; if (dicaFixa || doc.activeElement?.matches('.n-info')) { e.preventDefault(); e.stopPropagation(); } tirarDica(); }, true);
+    /* o (i) fica aberto ao clicar ou tocar, e fecha com outro clique, Esc ou a rolagem. Dentro de um rótulo ou de um cartão que se abre, não aciona o que está em volta. */
+    doc.addEventListener('click', e => { const el = e.target.closest?.('.n-info'); if (!el) return; e.preventDefault(); e.stopPropagation(); if (dicaFixa === el) return tirarDica(); porDica(el, 0); dicaFixa = el; el.setAttribute('aria-expanded', 'true'); }, true);
   }
 
   /* recado que passa. acao: { rotulo, fazer } */
@@ -461,7 +468,7 @@
   const base = b => { grava(BASE, b === 'medula' ? b : null); aplicarTema(); };
   if (doc) { aplicarTema(); raiz.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', aplicarTema); raiz.addEventListener?.('storage', e => { if ([TEMA, TEXTO, BASE].includes(e.key)) aplicarTema(); }); }
 
-  raiz.UI = Object.assign(raiz.UI || {}, { esc, ic, estado, quadro, tomDe, iniciais, retrato, pessoa, pessoas, data, hora, dataCurta, quando, prazo, horas, cab, secao, widget, item, lista, vazio, nota, metricas, partes, riscos, feito, pares, indice, esqueleto, secoes, recorte, campo, opcoes, escolhas, erroNoCampo, caminho, tempo, dia:diaRiscos });
+  raiz.UI = Object.assign(raiz.UI || {}, { esc, ic, info, estado, quadro, tomDe, iniciais, retrato, pessoa, pessoas, data, hora, dataCurta, quando, prazo, horas, cab, secao, widget, item, lista, vazio, nota, metricas, partes, riscos, feito, pares, indice, esqueleto, secoes, recorte, campo, opcoes, escolhas, erroNoCampo, caminho, tempo, dia:diaRiscos });
   raiz.NRO = Object.assign(raiz.NRO || {}, { janela, folha, perguntar, menu, recado, ocupado, tema, texto, base, temaEscolhido, aplicarTema });
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -854,6 +861,10 @@
   const lerDica = (pontos, series, un, meta) => i => dica(pontos[i], [...series.map((s, k) => [num(s.valores[i]) + (un && s.valores[i] != null ? ` ${un}` : ''), series.length > 1 ? s.nome : s.previsto != null && i >= s.previsto ? 'previsto' : '', cor(s, k)]), ...(meta ? [[num(meta.v), meta.nome, '']] : [])]);
   /* com muitos pontos, só alguns nomes aparecem embaixo; o último sempre */
   const passoX = n => n <= 12 ? 1 : Math.ceil(n / 8);
+  /* e, quando o gráfico é estreito para os nomes que tem, some um sim, um não (m1) e depois mais metade (m2): a classe
+     x-N diz quantos pixels os nomes pedem (mais, na linha: o primeiro e o último encostam nas pontas), e a consulta de contêiner em grafico.css faz o resto */
+  const pedeX = (pontos, nasPontas) => { const n = Math.ceil(pontos.length / passoX(pontos.length)), maior = Math.max(...pontos.map(p => String(p).length)); return `x-${Math.min(1000, Math.max(100, Math.ceil((nasPontas ? (n - 1) * (maior * 9.6 + 8) : n * (maior * 6.4 + 10)) / 100) * 100))}`; };
+  const metadeX = (pontos, i) => { const j = (pontos.length - 1 - i) / passoX(pontos.length); return j % 2 === 1 ? 'm1' : j % 4 === 2 ? 'm2' : ''; };
   const nomesX = pontos => { const k = passoX(pontos.length), u = pontos.length - 1; return pontos.map((p, i) => (u - i) % k ? '' : p); };
   const plano = (marcas, topo, meta, un) => `<div class="n-g-eixo" aria-hidden="true">${marcas.map(m => `<span style="bottom:${m / topo * 100}%">${esc(num(m))}</span>`).join('')}</div>${meta ? `<div class="n-g-meta" aria-hidden="true" style="bottom:${meta.v / topo * 100}%"><span>${esc(`${meta.nome}: ${num(meta.v)}`)}</span></div>` : ''}`;
 
@@ -865,7 +876,7 @@
     return moldura('colunas', rotulo, `${legenda(series)}<div class="n-g-area" role="group" aria-label="${esc(rotulo)}">${plano(marcas, topo, meta, un)}
       <div class="n-g-cols${empilha ? ' pilha' : ''}" style="--n:${pontos.length}">${pontos.map((p, i) => `<div class="n-g-col" tabindex="${i ? -1 : 0}" role="img" data-gd="${d(i)}" aria-label="${esc(`${p}: ${series.map(s => `${series.length > 1 ? s.nome + ' ' : ''}${num(s.valores[i])}`).join(', ')}`)}">
         ${series.map((s, k) => `<i class="${s.previsto != null && i >= s.previsto ? 'prev' : ''}" style="${cor(s, k)};height:${(val(s, i) / topo * 100).toFixed(2)}%">${i === fim && (!empilha || k === series.length - 1) ? `<b>${esc(num(empilha ? somas[i] : s.valores[i]))}</b>` : ''}</i>`).join('')}</div>`).join('')}</div></div>
-      <div class="n-g-x" aria-hidden="true" style="--n:${pontos.length}">${nx.map(p => `<span>${esc(p)}</span>`).join('')}</div>`, tabela ? tabDados(pontos, series, un) : '', { altura });
+      <div class="n-g-x ${pedeX(pontos)}" aria-hidden="true" style="--n:${pontos.length}">${nx.map((p, i) => `<span class="${metadeX(pontos, i)}">${esc(p)}</span>`).join('')}</div>`, tabela ? tabDados(pontos, series, un) : '', { altura });
   }
 
   function linhas({ rotulo, pontos, series, un, meta, area, altura, tabela = true }) {
@@ -881,7 +892,7 @@
         return `<g style="${cor(s, q)}">${area && series.length === 1 && ch ? `<path class="a" d="${ch}L${px(f)} 100L0 100Z"/>` : ''}<path class="l" d="${ch}"/>${s.previsto != null ? `<path class="l prev" d="${traco(s, f, u)}"/>` : ''}</g>`; }).join('')}</svg>
       ${series.map((s, q) => { const u = ult(s), h = s.previsto != null ? Math.max(0, s.previsto - 1) : u; return s.valores[h] == null ? '' : `<span class="n-g-ponto" style="${cor(s, q)};left:${px(h)}%;top:${py(s.valores[h])}%" aria-hidden="true">${series.length === 1 ? `<b class="${px(h) > 90 ? 'fim' : ''}">${esc(num(s.valores[h]))}</b>` : ''}</span>${afastadas ? `<span class="n-g-nome" style="top:${py(s.valores[u])}%" aria-hidden="true">${esc(s.nome)}</span>` : ''}`; }).join('')}
       <div class="n-g-faixas">${pontos.map((p, i) => `<div tabindex="${i ? -1 : 0}" role="img" data-gd="${d(i)}" aria-label="${esc(`${p}: ${series.map(s => `${series.length > 1 ? s.nome + ' ' : ''}${num(s.valores[i])}`).join(', ')}`)}" style="left:${px(i)}%;--l:${100 / n}%">${series.map((s, q) => s.valores[i] == null ? '' : `<i style="${cor(s, q)};top:${py(s.valores[i])}%"></i>`).join('')}</div>`).join('')}</div></div>
-      <div class="n-g-xl" aria-hidden="true">${pontos.map((p, i) => (pontos.length - 1 - i) % k ? '' : `<span class="${!i ? 'ini' : i === pontos.length - 1 ? 'fim' : ''}" style="left:${px(i)}%">${esc(p)}</span>`).join('')}</div>`, tabela ? tabDados(pontos, series, un) : '', { altura });
+      <div class="n-g-xl ${pedeX(pontos, true)}" aria-hidden="true">${pontos.map((p, i) => (pontos.length - 1 - i) % k ? '' : `<span class="${!i ? 'ini' : i === pontos.length - 1 ? 'fim' : ''} ${metadeX(pontos, i)}" style="left:${px(i)}%">${esc(p)}</span>`).join('')}</div>`, tabela ? tabDados(pontos, series, un) : '', { altura });
   }
 
   /* ranking: o nome em cima da barra, o número no fim. Já é legível sem tabela */
@@ -1796,3 +1807,30 @@ void main(){vec2 p=vec2(gl_FragCoord.x,r.y*d-gl_FragCoord.y)/d;vec3 c;
 
   Object.assign(UI, { tabela, csv, filtro, medida, cruzar }); NRO.tabela = controle; NRO.baixar = baixar;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/* ============================================================
+   TOPO · no celular, a barra de cima some ao descer e volta ao subir
+
+   Não se chama: vale em qualquer página com .n-topo. A barra continua à
+   vista perto do começo da página, com a gaveta aberta, com o foco dentro
+   dela e ao trocar de tela. Os 12 px de folga evitam piscar com o tremor do
+   dedo. O que gruda no alto usa var(--topo), que vai a zero junto com ela.
+   ============================================================ */
+(() => {
+  'use strict';
+  const raiz = document.documentElement, movel = matchMedia('(max-width:900px)');
+  let antes = window.scrollY, soma = 0;
+  const mostrar = () => { raiz.classList.remove('topo-oculto'); soma = 0; };
+  addEventListener('scroll', () => {
+    const y = Math.max(0, window.scrollY), d = y - antes; antes = y;
+    const topo = document.querySelector('.n-topo');
+    if (!topo || !movel.matches || y < 60 || document.querySelector('.n-app.gaveta') || document.body.classList.contains('menu-open') || topo.contains(document.activeElement)) return mostrar();
+    soma = Math.sign(d) === Math.sign(soma) ? soma + d : d;
+    if (soma > 12) raiz.classList.add('topo-oculto');
+    else if (soma < -12) raiz.classList.remove('topo-oculto');
+  }, { passive:true });
+  addEventListener('hashchange', mostrar);
+  addEventListener('popstate', mostrar);
+  movel.addEventListener('change', mostrar);
+  document.addEventListener('focusin', e => { if (e.target.closest?.('.n-topo')) mostrar(); });
+})();

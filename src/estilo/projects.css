@@ -77,6 +77,8 @@ fieldset:disabled :is(.btn,.n-recorte button){opacity:.45;pointer-events:none}
 .login h1{font-size:var(--t-2);line-height:1.08;letter-spacing:-.035em;margin-bottom:8px}
 .login .hint{color:var(--tinta-3);margin-bottom:var(--e6)}
 .login .btn{margin-top:var(--e2)}
+.login h1 + .fld{margin-top:var(--e5)}
+html:has(.login-wrap){scrollbar-gutter:auto} /* a calha da rolagem mostra o fundo claro ao lado do preto */
 .login .nota{display:flex;justify-content:space-between;gap:16px;margin-top:var(--e5);font-size:var(--t-menor);color:var(--tinta-3)}
 .login .nota a{display:inline-flex;align-items:center;min-height:32px;text-decoration:underline;text-underline-offset:.25em}
 @media (max-width:900px){
@@ -391,7 +393,7 @@ a.mencao.eu,.md a.mencao.eu{background:var(--acento);color:var(--superficie)}
 .pj-veu>n-pintura{--pintura-texto:1}
 /* a frente do véu fica onde está o andamento, atrás do texto quando ele é
    pouco: no escuro, a pintura baixa desse lado para a letra se ler */
-:root[data-tema="escuro"] .pj-veu>n-pintura{-webkit-mask-image:linear-gradient(to right,rgb(0 0 0/.3) 30%,#000 60%);mask-image:linear-gradient(to right,rgb(0 0 0/.3) 30%,#000 60%)}
+:root[data-tema="escuro"] .pj-veu>n-pintura{-webkit-mask-image:linear-gradient(to right,rgb(0 0 0/.3) 30%,#000 60%);mask-image:linear-gradient(to right,rgb(0 0 0/.3) 30%,#000 60%)} /* auditar: ok, máscara que baixa a luz da pintura atrás do texto, para a letra ter contraste */
 /* a tabela rola de lado quando não cabe; dentro da rolagem o cabeçalho não gruda no alto da página */
 .n-tab.n-rola .n-tabela thead th{position:static}
 .pj-veu .n-mz-n{flex-direction:column;align-items:flex-start;gap:6px}

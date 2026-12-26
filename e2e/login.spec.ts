@@ -15,8 +15,9 @@ test.describe('sem sessão', () => {
 
   test('entrar com a conta do SOMA abre a carteira', async ({ page }) => {
     await page.goto('/#/');
-    await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
-    await expect(page.getByText('Entre com a sua conta do SOMA.')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Entrar' })).toBeVisible();
+    // qual conta vale está no rótulo do campo, não numa frase à parte
+    await expect(page.getByLabel('E-mail da conta SOMA')).toBeVisible();
     await entrar(page, SENHA);
     await expect(page.getByRole('heading', { level: 1, name: 'Carteira' })).toBeVisible();
     // a sessão fica guardada com a chave do Projects, não a do portal
@@ -28,7 +29,7 @@ test.describe('sem sessão', () => {
     await page.goto('/#/');
     await entrar(page, 'errada');
     await expect(page.getByRole('alert')).toHaveText('E-mail ou senha não conferem.');
-    await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Entrar' })).toBeVisible();
     await expect(page.getByLabel('Senha')).toHaveValue('errada');
   });
 
@@ -61,7 +62,7 @@ test('sair da conta volta para o login e esquece a sessão', async ({ page }) =>
   // como no SOMA, sair fica no menu da conta, no alto à direita
   await page.getByRole('button', { name: /^Sua conta/ }).click();
   await page.getByRole('menuitem', { name: 'Sair da conta' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Entrar' })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('nd.projects.auth'))).toBeNull();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible();

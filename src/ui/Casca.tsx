@@ -172,8 +172,8 @@ export function Casca({ children }: { children: ReactNode }) {
             <Ic n="sino" /><Numero n={naoLidas} />
           </button>
           <BotaoIcone className="so-largo" n={tema === 'claro' ? 'lua' : 'sol'} rotulo={tema === 'claro' ? 'Usar o tema escuro' : 'Usar o tema claro'} onClick={alternarTema} />
-          <button type="button" className="n-conta" aria-haspopup="menu" aria-label={`Sua conta, ${nome}`} onClick={e => abrirConta(e.currentTarget)}>
-            <Retrato registro={s.perfil.registro} decorativo />
+          <button type="button" className="n-conta" aria-haspopup="menu" onClick={e => abrirConta(e.currentTarget)}>
+            <Retrato registro={s.perfil.registro} decorativo /><span className="sr">Sua conta, {nome}</span>
           </button>
         </header>
 

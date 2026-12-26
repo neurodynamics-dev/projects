@@ -15,5 +15,11 @@ export const SUPABASE_CHAVE = env.VITE_SUPABASE_CHAVE || 'sb_publishable_MJFR-aa
 export const PORTAL_URL = (env.VITE_PORTAL_URL || 'https://membro.neurodynamics.dev').replace(/\/$/, '');
 /** o endereço público do Projects (os links das notificações apontam para cá) */
 export const PROJECTS_URL = 'https://projects.neurodynamics.dev';
-/** a sessão do Projects fica separada da do portal (outro domínio, outra chave) */
+/** onde fica a sessão do Projects enquanto a entrada única está desligada */
 export const CHAVE_SESSAO = 'nd.projects.auth';
+/** A entrada única da equipe (membro/_3.0/SSO.md). Decide-se no build:
+    sem valor, o Projects tem o próprio formulário e a própria sessão;
+    '1', a sessão é a de todas as plataformas e quem não entrou vai para
+    membro.neurodynamics.dev/auth/entrar/. '0' é a volta: o formulário daqui
+    outra vez, trazendo a sessão que estava em uso, sem deslogar ninguém. */
+export const ENTRADA_UNICA = env.VITE_ENTRADA_UNICA;
