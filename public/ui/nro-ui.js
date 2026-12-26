@@ -1193,7 +1193,7 @@ void main(){vec2 p=vec2(gl_FragCoord.x,r.y*d-gl_FragCoord.y)/d;vec3 c;
   /* o CSS resolve a cor; aqui só vira número */
   /* ler a tela espera tudo o que está na fila da placa: por isso ninguém desenha enquanto falta
      preparar uma cena, e depois sai uma pintura por vez */
-  const soltar = () => { if ([...programas.values()].some(x => !x.fim)) return; const x = [...todas].find(x => x.suja && programas.get(x.cena())?.uni && x.clientWidth); if (x) { x.suja = false; x.pintar(); setTimeout(soltar, 0); } else girar(); };
+  const soltar = () => { if ([...programas.values()].some(x => !x.fim)) return; const x = [...todas].find(x => x.suja && programas.get(x.nomeDaCena())?.uni && x.clientWidth); if (x) { x.suja = false; x.pintar(); setTimeout(soltar, 0); } else girar(); };
   /* cada cena é um programa à parte, preparado sem segurar a página: compila, desenha um ponto
      e espera a placa responder. Até lá fica o degradê do CSS; depois a luz entra esmaecendo. */
   function programa(cena) {
@@ -1246,12 +1246,13 @@ void main(){vec2 p=vec2(gl_FragCoord.x,r.y*d-gl_FragCoord.y)/d;vec3 c;
     encher(de = 0) { this.nova = false; this.ir(+this.getAttribute('v'), de); }
     ir(ate, de) { pintor(); if (!move() || de === ate) { this.curso = null; return this.sujar(); } this.curso = { de, ate, t0:performance.now(), dur:1100 }; girar(); }
     valor(agora) { const c = this.curso, v = +(this.getAttribute('v') ?? .5); if (!c) return v; const k = Math.min(1, (agora - c.t0) / c.dur); if (k >= 1) this.curso = null; return c.de + (c.ate - c.de) * (1 - Math.pow(1 - k, 4)); }
-    cena() { const c = this.getAttribute('cena'); return c in CENAS ? c : 'fitas'; }
+    /* o React grava cada atributo como propriedade quando o elemento já tem uma com esse nome: nenhum método pode se chamar como um atributo */
+    nomeDaCena() { const c = this.getAttribute('cena'); return c in CENAS ? c : 'fitas'; }
     anda() { return !!this.curso || this.sobre || (this.hasAttribute('vivo') && !this.closest('[inert]')); }
     sujar() { this.suja = true; this.cores = null; if (this.visivel || this.offsetWidth) this.pintar(); }
     pintar(agora = performance.now()) {
       const w = this.clientWidth, h = this.clientHeight; if (!w || !h || !pintor()) return;
-      const prog = programa(this.cena()); if (!prog || (!this.classList.contains('pronta') && [...programas.values()].some(x => !x.fim))) { this.suja = true; return; }
+      const prog = programa(this.nomeDaCena()); if (!prog || (!this.classList.contains('pronta') && [...programas.values()].some(x => !x.fim))) { this.suja = true; return; }
       const { pr, uni } = prog, d = Math.min(raiz.devicePixelRatio || 1, 2), W = Math.round(w * d), H = Math.round(h * d);
       if (!this.cores) { const e = getComputedStyle(this); this.cores = NOMES.map(n => cor(e.getPropertyValue('--' + n).trim() || '#888')); this.esc = e.getPropertyValue('--pintura-noite').trim() === '1' ? 1 : 0; this.texto = +e.getPropertyValue('--pintura-texto') || 0; }
       if (this.tela.width !== W || this.tela.height !== H) { this.tela.width = W; this.tela.height = H; }
