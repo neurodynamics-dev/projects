@@ -9,7 +9,7 @@ import { ErroApi } from '../lib/api';
 import { useCarteira } from '../lib/consultas';
 import { ir } from '../lib/rota';
 import { sb } from '../lib/supabase';
-import { Carregando, Erro, Vazio } from '../ui/comum';
+import { Carregando, Erro, Vazio } from '../ui/blocos';
 
 export default function AtalhoRaid({ codigo }: { codigo: string }) {
   const m = /^(RSK|PRB|PRM|DEC)-(\d+)$/.exec(codigo);
@@ -30,9 +30,9 @@ export default function AtalhoRaid({ codigo }: { codigo: string }) {
     if (plano) ir(`/p/${plano.codigo}/riscos/${atual}`, { substituir: true });
   }, [plano, atual]);
 
-  if (!m) return <Vazio icone="alerta" titulo="Código inválido" texto={`${codigo} não é um código de risco, problema, premissa ou decisão.`} />;
+  if (!m) return <Vazio titulo="Código inválido" texto={`${codigo} não é um código de risco, problema, premissa ou decisão.`} />;
   if (q.isError) return <Erro erro={q.error} tentar={() => q.refetch()} />;
   if (carteira.isError) return <Erro erro={carteira.error} tentar={() => carteira.refetch()} />;
   if (q.isLoading || carteira.isLoading || plano) return <Carregando texto={`Abrindo ${codigo}`} />;
-  return <Vazio icone="riscos" titulo={`${codigo} não encontrado`} texto="O item não existe ou está num plano que você não pode ver."><a className="btn ghost mini" href="#/">Carteira</a></Vazio>;
+  return <Vazio titulo={`${codigo} não encontrado`} texto="O item não existe ou está num plano que você não pode ver."><a className="btn ghost mini" href="#/">Carteira</a></Vazio>;
 }

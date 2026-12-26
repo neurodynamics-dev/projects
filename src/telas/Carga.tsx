@@ -17,7 +17,8 @@ import { useNome, useSessao } from '../lib/sessao';
 import type { LinhaCarga } from '../lib/tipos';
 import { dia, hoje, inicioMes, inicioSemana, iso, somarMeses } from '../motor/datas';
 import { type Cadencia, cadenciaDe, fimDaSprint, inicioDaSprint, periodoDaSprint, rotuloSprint, sprintDe } from '../motor/sprints';
-import { Avatar, Cab, Campo, Dialogo, Erro, Escolha, Esqueleto, Pill, STATUS_CARTAO, useAvisos, useConfirmar, Vazio } from '../ui/comum';
+import { Cabecalho, Campo, Erro, Escolha, Esqueleto, Estado, Janela, Retrato, Vazio } from '../ui/blocos';
+import { confirmar, STATUS_CARTAO, useAvisos } from '../ui/comum';
 import { Ic } from '../ui/icones';
 import { hCurta, MapaCalor, periodos } from '../ui/graficos';
 import { CampoData } from './Tarefa';
@@ -104,18 +105,18 @@ function Controles({ passo, setPasso, medida, setMedida, desloc, setDesloc, de, 
   const passos = passo === 'mes' ? '6 meses' : passo === 'sprint' ? '6 sprints' : '12 semanas';
   return (
     <>
-      <div className="seg" role="group" aria-label="Período">
+      <div className="n-recorte" role="group" aria-label="Período">
         <button className={passo === 'sprint' ? 'on' : ''} aria-pressed={passo === 'sprint'} onClick={() => { setPasso('sprint'); setDesloc(() => 0); }}>Sprints</button>
         <button className={passo === 'semana' ? 'on' : ''} aria-pressed={passo === 'semana'} onClick={() => { setPasso('semana'); setDesloc(() => 0); }}>Semanas</button>
         <button className={passo === 'mes' ? 'on' : ''} aria-pressed={passo === 'mes'} onClick={() => { setPasso('mes'); setDesloc(() => 0); }}>Meses</button>
       </div>
-      <div className="seg" role="group" aria-label="Medida">
+      <div className="n-recorte" role="group" aria-label="Medida">
         <button className={medida === 'alocado' ? 'on' : ''} aria-pressed={medida === 'alocado'} onClick={() => setMedida('alocado')} title="O trabalho das tarefas em que a pessoa está alocada">Alocado</button>
         <button className={medida === 'engajado' ? 'on' : ''} aria-pressed={medida === 'engajado'} onClick={() => setMedida('engajado')} title="O compromisso firmado nos engajamentos (FTE)">Engajado</button>
       </div>
-      <button className="icbtn" aria-label={`${passos} antes`} onClick={() => setDesloc(d => d - 1)}><Ic n="esquerda" /></button>
+      <button className="n-bic" aria-label={`${passos} antes`} onClick={() => setDesloc(d => d - 1)}><Ic n="esquerda" /></button>
       <span className="rc-periodo">{dataMedia(de)} a {dataMedia(ate)}</span>
-      <button className="icbtn" aria-label={`${passos} depois`} onClick={() => setDesloc(d => d + 1)}><Ic n="direita" /></button>
+      <button className="n-bic" aria-label={`${passos} depois`} onClick={() => setDesloc(d => d + 1)}><Ic n="direita" /></button>
       {desloc !== 0 && <button className="btn ghost mini" onClick={() => setDesloc(() => 0)}><Ic n="hoje" />Hoje</button>}
     </>
   );
@@ -194,15 +195,15 @@ function Equipe() {
 
   return (
     <>
-      <Cab titulo="Carga da equipe" lead={<>A soma de todos os planos, pessoa a pessoa: quanto da capacidade de cada {unidade} já está tomado. A capacidade desconta feriados e, para quem pode ver, férias e afastamentos.</>} />
-      <div className="ferramentas">
+      <Cabecalho titulo="Carga da equipe" lead={<>A soma de todos os planos, pessoa a pessoa: quanto da capacidade de cada {unidade} já está tomado. A capacidade desconta feriados e, para quem pode ver, férias e afastamentos.</>} />
+      <div className="n-barra">
         <Controles {...{ passo, setPasso, medida, setMedida, desloc, setDesloc, de, ate }} />
       </div>
-      <div className="ferramentas">
-        <div className="busca"><Ic n="busca" /><input type="search" placeholder="Buscar pessoa" aria-label="Buscar pessoa" value={busca} onChange={e => setBusca(e.target.value)} /></div>
+      <div className="n-barra">
+        <div className="n-busca"><Ic n="busca" /><input type="search" placeholder="Buscar pessoa" aria-label="Buscar pessoa" value={busca} onChange={e => setBusca(e.target.value)} /></div>
         <Escolha valor={grupo} opcoes={[{ valor: null, rotulo: 'Todos os grupos' }, ...opcoesGrupo]} onMudar={setGrupo} rotulo="Grupo" vazio="Todos os grupos" className="ca-grupo" />
-        <button className={`chip${soComCarga ? ' on' : ''}`} aria-pressed={soComCarga} onClick={() => setSoComCarga(v => !v)}>Só com carga</button>
-        <div className="seg" role="group" aria-label="Ordenar">
+        <button className={`n-escolha${soComCarga ? ' on' : ''}`} aria-pressed={soComCarga} onClick={() => setSoComCarga(v => !v)}>Só com carga</button>
+        <div className="n-recorte" role="group" aria-label="Ordenar">
           <button className={ordem === 'nome' ? 'on' : ''} aria-pressed={ordem === 'nome'} onClick={() => setOrdem('nome')}>Por nome</button>
           <button className={ordem === 'carga' ? 'on' : ''} aria-pressed={ordem === 'carga'} onClick={() => setOrdem('carga')}>Mais carregados</button>
         </div>
@@ -211,17 +212,17 @@ function Equipe() {
 
       {q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : q.isLoading || !u.pronta ? <Esqueleto linhas={10} /> : (
         <>
-          <div className="metricas">
-            <div className="metrica"><span className="rot">Uso da capacidade</span><span className="val">{resumo.cap > 0 ? pct(100 * resumo.uso / resumo.cap) : 'n/d'}</span>
-              <span className="var">{u.fte ? `${u.media(resumo.uso, colunas.length)} de ${u.media(resumo.cap, colunas.length)} por sprint` : `${horas(resumo.uso, 0)} de ${horas(resumo.cap, 0)}`}</span></div>
-            <div className="metrica"><span className="rot">Capacidade livre</span><span className="val">{u.media(resumo.livre, colunas.length)}</span>
-              <span className="var">{u.fte ? 'por sprint, em média, somando quem tem folga' : 'no período, somando quem tem folga'}</span></div>
-            <div className={`metrica${resumo.acima ? ' st-critical' : ''}`}><span className="rot">Acima da capacidade</span><span className="val">{resumo.acima}</span><span className="var">{resumo.acima === 1 ? 'pessoa' : 'pessoas'} em {passo === 'mes' ? 'algum mês' : passo === 'sprint' ? 'alguma sprint' : 'alguma semana'}</span></div>
+          <div className="n-metricas metricas">
+            <div className="n-metrica"><span className="rot">Uso da capacidade</span><b className="val">{resumo.cap > 0 ? pct(100 * resumo.uso / resumo.cap) : 'n/d'}</b>
+              <small className="var">{u.fte ? `${u.media(resumo.uso, colunas.length)} de ${u.media(resumo.cap, colunas.length)} por sprint` : `${horas(resumo.uso, 0)} de ${horas(resumo.cap, 0)}`}</small></div>
+            <div className="n-metrica"><span className="rot">Capacidade livre</span><b className="val">{u.media(resumo.livre, colunas.length)}</b>
+              <small className="var">{u.fte ? 'por sprint, em média, somando quem tem folga' : 'no período, somando quem tem folga'}</small></div>
+            <div className={`n-metrica${resumo.acima ? ' t-erro' : ''}`}><span className="rot">Acima da capacidade</span><b className="val">{resumo.acima}</b><small className="var">{resumo.acima === 1 ? 'pessoa' : 'pessoas'} em {passo === 'mes' ? 'algum mês' : passo === 'sprint' ? 'alguma sprint' : 'alguma semana'}</small></div>
           </div>
-          {!pessoas.lista.length ? <Vazio icone="carga" titulo="Ninguém neste filtro" /> : (
+          {!pessoas.lista.length ? <Vazio titulo="Ninguém neste filtro" /> : (
             <MapaCalor titulo={`Carga por ${unidade} (${u.fte ? (medida === 'alocado' ? 'FTE alocado' : 'FTE engajado') : (medida === 'alocado' ? 'horas alocadas' : 'horas engajadas')} em todos os planos)`}
               linhas={pessoas.lista.map(r => ({ chave: String(r), registro: r }))} colunas={colunas}
-              rotuloLinha={l => <a href={`#/pessoas/${l.registro}`} className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} decorativo />{nome(l.registro)}</a>}
+              rotuloLinha={l => <a href={`#/pessoas/${l.registro}`} className="rc-pessoa"><Retrato registro={l.registro} tam="p" decorativo />{nome(l.registro)}</a>}
               rotuloColuna={c => u.cabecalho(c.p)}
               celula={(l, c) => {
                 const x = mapa.get(`${l.registro}|${c.p}`);
@@ -286,7 +287,7 @@ function Pessoa({ registro }: { registro: number }) {
     return { cap, por };
   }, [q.data]);
 
-  if (!m) return <Vazio icone="alerta" titulo="Pessoa não encontrada" texto={`Não há membro com o registro ${registro}.`}><a className="btn ghost mini" href="#/carga">Carga da equipe</a></Vazio>;
+  if (!m) return <Vazio titulo="Pessoa não encontrada" texto={`Não há membro com o registro ${registro}.`}><a className="btn ghost mini" href="#/carga">Carga da equipe</a></Vazio>;
 
   const linhas = [{ chave: '__total', codigo: null as string | null }, ...[...dadosPlanos.por.keys()].sort().map(k => ({ chave: k, codigo: k as string | null }))];
   const v = (x: { alocado: number; engajado: number } | undefined) => !x ? 0 : medida === 'alocado' ? x.alocado : x.engajado;
@@ -294,14 +295,14 @@ function Pessoa({ registro }: { registro: number }) {
 
   return (
     <>
-      <Cab voltar={{ href: '#/carga', rotulo: 'Carga da equipe' }} titulo={<span className="ca-titulo"><Avatar registro={registro} tamanho={36} decorativo />{m.nome}</span>}
+      <Cabecalho voltar={{ href: '#/carga', rotulo: 'Carga da equipe' }} titulo={<span className="ca-titulo"><Retrato registro={registro}  decorativo />{m.nome}</span>}
         meta={<>{m.cargo && <span>{m.cargo}</span>}{m.departamento && <span>{m.departamento}</span>}{(m.grupos ?? []).length > 0 && <span>{(m.grupos ?? []).map(nomeDoGrupo).join(', ')}</span>}</>} />
-      <div className="ferramentas"><Controles {...{ passo, setPasso, medida, setMedida, desloc, setDesloc, de, ate }} /></div>
+      <div className="n-barra"><Controles {...{ passo, setPasso, medida, setMedida, desloc, setDesloc, de, ate }} /></div>
       {q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : q.isLoading || !u.pronta ? <Esqueleto linhas={4} /> : (
         <MapaCalor titulo={`Carga por plano (${u.fte ? (medida === 'alocado' ? 'FTE alocado' : 'FTE engajado') : (medida === 'alocado' ? 'horas alocadas' : 'horas engajadas')})`} rotuloCanto="Plano"
           linhas={linhas} colunas={colunas}
           rotuloLinha={l => l.codigo === null ? <b>Todos os planos</b> : planoPorCodigo.get(l.codigo)
-            ? <a href={`#/p/${l.codigo}/recursos`}><span className="cod">{l.codigo}</span> {planoPorCodigo.get(l.codigo)!.nome}</a> : <span className="cod">{l.codigo}</span>}
+            ? <a href={`#/p/${l.codigo}/recursos`}><span className="n-cod">{l.codigo}</span> {planoPorCodigo.get(l.codigo)!.nome}</a> : <span className="n-cod">{l.codigo}</span>}
           rotuloColuna={c => u.cabecalho(c.p)}
           celula={(l, c) => {
             const cap = Math.max(0, dadosPlanos.cap.get(c.p) ?? 0);
@@ -323,7 +324,7 @@ function Pessoa({ registro }: { registro: number }) {
         <EngajamentosDe registro={registro} />
       </div>
       <TarefasDe registro={registro} />
-      <p className="mini">{registro === s.perfil.registro ? 'Esta é a sua página.' : `Registro ${registro}.`} {nome(registro)} aparece na carga de todos os planos em que está engajado ou alocado.</p>
+      <p className="n-ajuda">{registro === s.perfil.registro ? 'Esta é a sua página.' : `Registro ${registro}.`} {nome(registro)} aparece na carga de todos os planos em que está engajado ou alocado.</p>
     </>
   );
 }
@@ -334,7 +335,6 @@ function Capacidade({ registro }: { registro: number }) {
   const cfg = useConfig();
   const qc = useQueryClient();
   const { avisar, falhou } = useAvisos();
-  const { confirmar, elemento } = useConfirmar();
   const [editando, setEditando] = useState<{ desde: string | null; horas_semana: number; observacao: string | null } | null>(null);
   const pode = registro === s.perfil.registro || s.gestao;
   const hist = (q.data ?? []).filter(c => c.registro === registro).sort((a, b) => b.desde.localeCompare(a.desde));
@@ -352,27 +352,27 @@ function Capacidade({ registro }: { registro: number }) {
   };
 
   return (
-    <section className="painel">
-      <div className="painel-cab">
+    <section className="n-secao">
+      <div className="n-secao-topo">
         <h2>Capacidade</h2>
         {pode && <button className="btn ghost mini" onClick={() => setEditando({ desde: hj, horas_semana: vigente?.horas_semana ?? padrao, observacao: null })}><Ic n="mais" />Mudar</button>}
       </div>
       {q.isLoading ? <Esqueleto linhas={2} /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : (
         <>
-          <p className="ca-cap"><span className="val">{num(vigente?.horas_semana ?? padrao, 1)} h</span> por semana, {num((vigente?.horas_semana ?? padrao) / (Number(cfg.data?.horas_fte) || 40), 2)} FTE{!vigente && <span className="mini"> (o padrão da organização)</span>}</p>
+          <p className="ca-cap"><span className="val">{num(vigente?.horas_semana ?? padrao, 1)} h</span> por semana, {num((vigente?.horas_semana ?? padrao) / (Number(cfg.data?.horas_fte) || 40), 2)} FTE{!vigente && <span className="n-ajuda"> (o padrão da organização)</span>}</p>
           {hist.length > 0 && (
-            <div className="tabela-rola"><table className="tabela">
+            <div className="n-rola"><table className="n-tabela">
               <thead><tr><th>Desde</th><th className="num">Horas por semana</th><th>Observação</th>{pode && <th><span className="sr">Ações</span></th>}</tr></thead>
               <tbody>
                 {hist.map(c => (
                   <tr key={c.desde}>
-                    <td>{dataBr(c.desde)}{c === vigente && <span className="mini"> (vigente)</span>}</td>
+                    <td>{dataBr(c.desde)}{c === vigente && <span className="n-ajuda"> (vigente)</span>}</td>
                     <td className="num">{num(c.horas_semana, 1)}</td>
                     <td>{c.observacao ?? ''}</td>
                     {pode && (
                       <td className="acoes">
-                        <button className="icbtn sm" aria-label={`Editar a capacidade de ${dataBr(c.desde)}`} onClick={() => setEditando({ ...c })}><Ic n="editar" /></button>
-                        <button className="icbtn sm" aria-label={`Excluir a capacidade de ${dataBr(c.desde)}`} onClick={() => void excluir(c.desde)}><Ic n="lixo" /></button>
+                        <button className="n-bic p" aria-label={`Editar a capacidade de ${dataBr(c.desde)}`} onClick={() => setEditando({ ...c })}><Ic n="editar" /></button>
+                        <button className="n-bic p" aria-label={`Excluir a capacidade de ${dataBr(c.desde)}`} onClick={() => void excluir(c.desde)}><Ic n="lixo" /></button>
                       </td>
                     )}
                   </tr>
@@ -380,11 +380,10 @@ function Capacidade({ registro }: { registro: number }) {
               </tbody>
             </table></div>
           )}
-          <p className="mini">A capacidade conta 5 dias por semana; feriados e ausências saem dela na carga.</p>
+          <p className="n-ajuda">A capacidade conta 5 dias por semana; feriados e ausências saem dela na carga.</p>
         </>
       )}
       {editando && <EditorCapacidade registro={registro} inicial={editando} onFechar={() => setEditando(null)} />}
-      {elemento}
     </section>
   );
 }
@@ -410,15 +409,15 @@ function EditorCapacidade({ registro, inicial, onFechar }: { registro: number; i
     } catch (e) { falhou(e); } finally { setOcupado(false); }
   };
   return (
-    <Dialogo aberto onFechar={onFechar} titulo="Capacidade"
-      rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn claro" disabled={ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar'}</button></>}>
-      <div className="form-grade">
+    <Janela aberto onFechar={onFechar} titulo="Capacidade"
+      rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn solid" disabled={ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar'}</button></>}>
+      <div className="form-grid">
         <Campo rotulo="A partir de" htmlFor="cap-desde"><CampoData id="cap-desde" valor={desde} onMudar={setDesde} /></Campo>
         <Campo rotulo="Horas por semana" htmlFor="cap-h" ajuda="Meio período: 20. Sem horas no Projects: 0."><input id="cap-h" inputMode="decimal" value={h} onChange={e => setH(e.target.value)} /></Campo>
       </div>
       <Campo rotulo="Observação" htmlFor="cap-obs"><input id="cap-obs" value={obs} onChange={e => setObs(e.target.value)} placeholder="Por exemplo: estágio de 30 horas" /></Campo>
-      {erro && <p className="erro-tx">{erro}</p>}
-    </Dialogo>
+      {erro && <p className="n-erro">{erro}</p>}
+    </Janela>
   );
 }
 
@@ -430,23 +429,23 @@ function EngajamentosDe({ registro }: { registro: number }) {
   const lista = (q.data ?? []).filter(e => e.fim >= hj);
   const passados = (q.data ?? []).length - lista.length;
   return (
-    <section className="painel">
-      <div className="painel-cab"><h2>Engajamentos</h2><span className="mini">vigentes e futuros{passados ? `; ${passados} encerrados` : ''}</span></div>
+    <section className="n-secao">
+      <div className="n-secao-topo"><h2>Engajamentos</h2><span className="n-ajuda">vigentes e futuros{passados ? `; ${passados} encerrados` : ''}</span></div>
       {q.isLoading ? <Esqueleto linhas={2} /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : !lista.length ? (
-        <p className="mini">Nenhum engajamento em curso. Quem gere um plano engaja as pessoas na aba Recursos.</p>
+        <p className="n-ajuda">Nenhum engajamento em curso. Quem gere um plano engaja as pessoas na aba Recursos.</p>
       ) : (
-        <div className="tabela-rola"><table className="tabela">
+        <div className="n-rola"><table className="n-tabela">
           <thead><tr><th>Plano</th><th>Papel</th><th>Período</th><th className="num">FTE</th><th>Estado</th></tr></thead>
           <tbody>
             {lista.map(e => {
               const p = planoDe.get(e.plano_id);
               return (
                 <tr key={e.id}>
-                  <td>{p ? <a href={`#/p/${p.codigo}/recursos`}><span className="cod">{p.codigo}</span> {p.nome}</a> : 'Plano'}</td>
+                  <td>{p ? <a href={`#/p/${p.codigo}/recursos`}><span className="n-cod">{p.codigo}</span> {p.nome}</a> : 'Plano'}</td>
                   <td>{e.papel ?? ''}</td>
                   <td>{dataBr(e.inicio)} a {dataBr(e.fim)}</td>
                   <td className="num">{num(Number(e.fte), 2)}</td>
-                  <td>{e.estado === 'confirmado' ? <Pill tom="nominal">Confirmado</Pill> : <Pill tom="caution">Proposto</Pill>}</td>
+                  <td>{e.estado === 'confirmado' ? <Estado tom="ok">Confirmado</Estado> : <Estado tom="atencao">Proposto</Estado>}</td>
                 </tr>
               );
             })}
@@ -462,10 +461,10 @@ function TarefasDe({ registro }: { registro: number }) {
   const hj = iso(hoje());
   const lista = q.data ?? [];
   return (
-    <section className="painel">
-      <div className="painel-cab"><h2>Tarefas abertas</h2><span className="mini">{lista.length ? `${lista.length} no total, as que você pode ver` : ''}</span></div>
-      {q.isLoading ? <Esqueleto linhas={3} /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : !lista.length ? <p className="mini">Nenhuma tarefa aberta visível para você.</p> : (
-        <div className="tabela-rola"><table className="tabela trabalho">
+    <section className="n-secao">
+      <div className="n-secao-topo"><h2>Tarefas abertas</h2><span className="n-ajuda">{lista.length ? `${lista.length} no total, as que você pode ver` : ''}</span></div>
+      {q.isLoading ? <Esqueleto linhas={3} /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : !lista.length ? <p className="n-ajuda">Nenhuma tarefa aberta visível para você.</p> : (
+        <div className="n-rola"><table className="n-tabela">
           <thead><tr><th>Código</th><th>Tarefa</th><th>Status</th><th>Prazo</th></tr></thead>
           <tbody>
             {lista.slice(0, 15).map(c => (

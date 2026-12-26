@@ -16,7 +16,8 @@ import { useNome } from '../../lib/sessao';
 import type { Indicadores, RelatorioStatus, Saude } from '../../lib/tipos';
 import { dia, hoje, iso } from '../../motor/datas';
 import { type Cadencia, desvioDaLinhaDeBase, fimDaSprint, periodoDaSprint, rotuloSprint, sprintDe } from '../../motor/sprints';
-import { Campo, Dialogo, Erro, Escolha, Esqueleto, PillSaude, SAUDE, useAvisos, useConfirmar, Vazio } from '../../ui/comum';
+import { Campo, Erro, Escolha, Esqueleto, Janela, Vazio } from '../../ui/blocos';
+import { confirmar, EstadoSaude, SAUDE, useAvisos } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
 import { MdEditor, MdVista, useMencoes } from '../../ui/Markdown';
 import { CampoData } from '../Tarefa';
@@ -35,7 +36,6 @@ export default function Status() {
   const nome = useNome();
   const qc = useQueryClient();
   const { avisar, falhou } = useAvisos();
-  const { confirmar, elemento } = useConfirmar();
   const [editando, setEditando] = useState<RelatorioStatus | 'novo' | null>(null);
   const ano = new Date().getFullYear();
 
@@ -54,23 +54,23 @@ export default function Status() {
 
   return (
     <div className="stt">
-      <div className="ferramentas">
+      <div className="n-barra">
         {lista.length > 0 && (
           <ol className="st-trilha" aria-label="Saúde nos últimos relatórios">
             {[...lista].slice(0, 12).reverse().map(r => (
               <li key={r.id} title={`${rotuloSprint(sprintDoRelatorio(r, pc.cadencia))}, ${dataBr(r.data)}: ${SAUDE[r.saude].rotulo}`}>
-                <span className={`st-ponto st-${SAUDE[r.saude].tom}`} aria-hidden="true" />
-                <span className="mini">{rotuloSprint(sprintDoRelatorio(r, pc.cadencia))}</span>
+                <span className={`st-ponto t-${SAUDE[r.saude].tom}`} aria-hidden="true" />
+                <span className="n-ajuda">{rotuloSprint(sprintDoRelatorio(r, pc.cadencia))}</span>
               </li>
             ))}
           </ol>
         )}
         <span className="total">{lista.length} {lista.length === 1 ? 'relatório' : 'relatórios'}</span>
-        {gestor && <button className="btn claro mini" onClick={() => setEditando('novo')}><Ic n="mais" />Novo relatório</button>}
+        {gestor && <button className="btn solid mini" onClick={() => setEditando('novo')}><Ic n="mais" />Novo relatório</button>}
       </div>
 
       {lista.length === 0 ? (
-        <Vazio icone="status" titulo="Nenhum relatório ainda"
+        <Vazio titulo="Nenhum relatório ainda"
           texto={gestor ? 'O relatório de status conta à equipe e à gestão como o plano vai: a saúde, o que foi feito e o que vem. O rascunho já sai pronto do cronograma.' : 'Quem gere o plano ainda não publicou um relatório.'} />
       ) : (
         <div className="st-lista">
@@ -81,17 +81,17 @@ export default function Status() {
             const n = sprintDoRelatorio(r, pc.cadencia);
             const desvio = typeof i.desvio_fim === 'number' ? i.desvio_fim : null;
             return (
-              <article key={r.id} className="painel st-rel" aria-labelledby={`st-${r.id}`}>
+              <article key={r.id} className="n-secao st-rel" aria-labelledby={`st-${r.id}`}>
                 <header className="st-rel-cab">
                   <div>
-                    <h2 id={`st-${r.id}`}>{rotuloSprint(n)} <span className="st-rel-data">· {dataMedia(r.data, ano)}</span></h2>
-                    <span className="mini">{r.autor ? nome(r.autor) : ''}{r.autor ? ', ' : ''}{relativo(r.criado_em)}</span>
+                    <h2 id={`st-${r.id}`}>{rotuloSprint(n)}, <span className="st-rel-data">{dataMedia(r.data, ano)}</span></h2>
+                    <span className="n-ajuda">{r.autor ? nome(r.autor) : ''}{r.autor ? ', ' : ''}{relativo(r.criado_em)}</span>
                   </div>
-                  <PillSaude saude={r.saude} />
+                  <EstadoSaude saude={r.saude} />
                   <div className="st-rel-acoes">
-                    <button className="icbtn sm" aria-label="Baixar em Markdown" title="Baixar em Markdown" onClick={() => exportarStatusMd(codigo, dados.plano.nome, r, SAUDE[r.saude].rotulo, r.autor ? nome(r.autor) : '', n, pc.diasSprint)}><Ic n="baixar" /></button>
-                    {gestor && <button className="icbtn sm" aria-label="Editar o relatório" onClick={() => setEditando(r)}><Ic n="editar" /></button>}
-                    {gestor && <button className="icbtn sm" aria-label="Excluir o relatório" onClick={() => void excluir(r)}><Ic n="lixo" /></button>}
+                    <button className="n-bic p" aria-label="Baixar em Markdown" title="Baixar em Markdown" onClick={() => exportarStatusMd(codigo, dados.plano.nome, r, SAUDE[r.saude].rotulo, r.autor ? nome(r.autor) : '', n, pc.diasSprint)}><Ic n="baixar" /></button>
+                    {gestor && <button className="n-bic p" aria-label="Editar o relatório" onClick={() => setEditando(r)}><Ic n="editar" /></button>}
+                    {gestor && <button className="n-bic p" aria-label="Excluir o relatório" onClick={() => void excluir(r)}><Ic n="lixo" /></button>}
                   </div>
                 </header>
                 <MdVista fonte={r.resumo} plano={codigo} />
@@ -120,7 +120,6 @@ export default function Status() {
         </div>
       )}
       {editando && <EditorStatus r={editando === 'novo' ? null : editando} ultimo={lista[0] ?? null} onFechar={() => setEditando(null)} />}
-      {elemento}
     </div>
   );
 }
@@ -177,34 +176,34 @@ function EditorStatus({ r, ultimo, onFechar }: { r: RelatorioStatus | null; ulti
   };
 
   return (
-    <Dialogo aberto onFechar={onFechar} largo titulo={r ? `Relatório de ${dataBr(r.data)}` : 'Novo relatório de status'}
-      rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn claro" disabled={ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : r ? 'Salvar' : 'Publicar'}</button></>}>
-      <div className="form-grade">
+    <Janela aberto onFechar={onFechar} tamanho="larga" titulo={r ? `Relatório de ${dataBr(r.data)}` : 'Novo relatório de status'}
+      rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn solid" disabled={ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : r ? 'Salvar' : 'Publicar'}</button></>}>
+      <div className="form-grid">
         <Campo rotulo="Data" htmlFor="st-data"
           ajuda={data ? `Na ${rotuloSprint(sprintDe(pc.cadencia, dia(data)))}, de ${periodoDaSprint(pc.cadencia, sprintDe(pc.cadencia, dia(data)))}.` : undefined}>
           <CampoData id="st-data" valor={data} onMudar={setData} />
         </Campo>
         <Campo rotulo="Saúde" htmlFor="st-saude"><Escolha id="st-saude" valor={saude} opcoes={(Object.keys(SAUDE) as Saude[]).map(k => ({ valor: k, rotulo: SAUDE[k].rotulo }))} onMudar={setSaude} /></Campo>
         <Campo rotulo="Avisar a equipe" ajuda="O grupo do plano e quem está engajado.">
-          <div className="chave" role="radiogroup" aria-label="Avisar a equipe">
-            <button role="radio" aria-checked={avisarEquipe} onClick={() => setAvisarEquipe(true)}>Sim</button>
-            <button role="radio" aria-checked={!avisarEquipe} onClick={() => setAvisarEquipe(false)}>Não</button>
+          <div className="n-recorte" role="radiogroup" aria-label="Avisar a equipe">
+            <button type="button" role="radio" aria-checked={avisarEquipe} className={avisarEquipe ? 'on' : undefined} onClick={() => setAvisarEquipe(true)}>Sim</button>
+            <button type="button" role="radio" aria-checked={!avisarEquipe} className={!avisarEquipe ? 'on' : undefined} onClick={() => setAvisarEquipe(false)}>Não</button>
           </div>
         </Campo>
         {r && (
           <Campo rotulo="Indicadores" ajuda="A fotografia é a do dia do relatório.">
-            <div className="chave" role="radiogroup" aria-label="Atualizar os indicadores">
-              <button role="radio" aria-checked={!atualizar} onClick={() => setAtualizar(false)}>Manter</button>
-              <button role="radio" aria-checked={atualizar} onClick={() => setAtualizar(true)}>Atualizar</button>
+            <div className="n-recorte" role="radiogroup" aria-label="Atualizar os indicadores">
+              <button type="button" role="radio" aria-checked={!atualizar} className={!atualizar ? 'on' : undefined} onClick={() => setAtualizar(false)}>Manter</button>
+              <button type="button" role="radio" aria-checked={atualizar} className={atualizar ? 'on' : undefined} onClick={() => setAtualizar(true)}>Atualizar</button>
             </div>
           </Campo>
         )}
       </div>
-      {erro && <p className="erro-tx">{erro}</p>}
+      {erro && <p className="n-erro">{erro}</p>}
       <MdEditor valor={resumo} onMudar={setResumo} rotulo="Resumo" plano={codigo} referencias={referencias} linhas={4} autoFocus
         placeholder="Como o plano vai, o que preocupa e o que se pede à gestão." />
       <MdEditor valor={realizacoes} onMudar={setRealizacoes} rotulo="Realizações" plano={codigo} referencias={referencias} linhas={5} />
       <MdEditor valor={proximos} onMudar={setProximos} rotulo="Próximos passos" plano={codigo} referencias={referencias} linhas={5} />
-    </Dialogo>
+    </Janela>
   );
 }

@@ -18,13 +18,14 @@ test.beforeEach(async ({ page }) => {
 test('um relatório por sprint, com o retrato da sprint dele', async ({ page }) => {
   // a trilha da saúde, sprint a sprint
   await expect(page.getByRole('list', { name: 'Saúde nos últimos relatórios' }).getByRole('listitem')).toHaveText(['S22', 'S24']);
-  const s24 = page.getByRole('article', { name: 'S24 · 27 nov' });
+  // a sprint e a data com vírgula: a linguagem da casa não usa ponto médio
+  const s24 = page.getByRole('article', { name: 'S24, 27 nov' });
   await expect(valorDe(s24, 'Entregues na S24')).toHaveText('0');
   await expect(valorDe(s24, 'A entregar na S24')).toHaveText('1');
   await expect(valorDe(s24, 'Término')).toHaveText('+0,4 sprint da linha de base');
   // o Équio lança horas: o CPI fica
   await expect(valorDe(s24, 'CPI')).toHaveText('0,92');
-  const s22 = page.getByRole('article', { name: 'S22 · 6 nov' });
+  const s22 = page.getByRole('article', { name: 'S22, 6 nov' });
   await expect(valorDe(s22, 'Entregues na S22')).toHaveText('0');
   await expect(valorDe(s22, 'Término')).toHaveText('Na linha de base');
 

@@ -19,7 +19,7 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { acao, type Resposta } from '../../lib/api';
 import { dataBr, dataCurta } from '../../lib/formato';
 import { type Edicao, type LinhaSalvar, planejar, textoDirecionador } from '../../lib/plano';
@@ -30,10 +30,10 @@ import { dia, hoje, iso } from '../../motor/datas';
 import {
   fimDaSprint, inicioDaSprint, periodoDaSprint, rotuloSprint, rotuloSprints, sprintDe, sprintDoCartao, sprintsDaTarefa,
 } from '../../motor/sprints';
-import {
-  Avatar, Campo, COR_PRIORIDADE, Dialogo, Escolha, type Opcao, PRIORIDADE, Rostos, STATUS_CARTAO, useAvisos, useConfirmar, Vazio,
-} from '../../ui/comum';
-import { Ic } from '../../ui/icones';
+import { Busca, Campo, Escolha, Janela, Marcavel, type Opcao, Recorte, Retrato, Retratos, Vazio } from '../../ui/blocos';
+import { confirmar, MARCA_STATUS, PRIORIDADE, STATUS_CARTAO, TOM_PRIORIDADE, useAvisos } from '../../ui/comum';
+import { Ic, MarcaEstado } from '../../ui/icones';
+import { junta } from '../../ui/junta';
 import { ConteudoTarefa } from '../Tarefa';
 import { usePlanoAtual } from './contexto';
 
@@ -97,7 +97,7 @@ export default function Quadro({ quadroId }: { quadroId: string | null }) {
 
   if (quadroId && !quadros.some(q => q.id === quadroId)) {
     return (
-      <Vazio icone="quadro" titulo="Quadro não encontrado" texto="Ele pode ter sido excluído.">
+      <Vazio titulo="Quadro não encontrado" texto="Ele pode ter sido excluído.">
         <a className="btn ghost mini" href={`#/p/${codigo}/quadro`}>Abrir o quadro principal</a>
       </Vazio>
     );
@@ -106,7 +106,7 @@ export default function Quadro({ quadroId }: { quadroId: string | null }) {
   return (
     <div className="qd">
       <div className="qd-topo">
-        <nav className="abas qd-abas" aria-label="Quadros do plano">
+        <nav className="n-secoes qd-abas" aria-label="Quadros do plano">
           {quadros.length === 0 && <a className="on" aria-current="page" href={`#/p/${codigo}/quadro`}>Por status</a>}
           {quadros.map(q => (
             <a key={q.id} href={`#/p/${codigo}/quadro/${q.id}`} className={quadro?.id === q.id ? 'on' : ''} aria-current={quadro?.id === q.id ? 'page' : undefined}>{q.nome}</a>
@@ -485,52 +485,55 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
   const ativo = arrasto ? porId.get(arrasto.id) : null;
   const n = colunas.length;
   // cinco colunas cabem em 1440px; mais do que isso, o quadro rola de lado
-  const modelo = { gridTemplateColumns: `repeat(${n}, minmax(212px, 1fr))` };
+  const modelo = { '--qd-n': n } as CSSProperties;
 
   return (
-    <>
-      <div className="ferramentas qd-ferr">
-        <div className="busca">
-          <Ic n="busca" />
-          <input type="search" placeholder="Buscar cartão, código ou etiqueta" aria-label="Buscar no quadro" value={busca} onChange={e => setBusca(e.target.value)} />
+    <div className="n-kan qd-kan">
+      <div className="n-kan-barra">
+        <Busca rotulo="Buscar no quadro" placeholder="Buscar cartão, código ou etiqueta" valor={busca} onMudar={setBusca} />
+        <div className="n-kan-filtros aberta">
+          <Marcavel ligada={minhas} onMudar={setMinhas}>Minhas</Marcavel>
+          <Marcavel ligada={criticas} onMudar={setCriticas}>Caminho crítico</Marcavel>
+          {tipo !== 'status' && <Marcavel ligada={semConcluidas} onMudar={setSemConcluidas}>Esconder concluídas</Marcavel>}
+          {tipo !== 'sprint' && (
+            <Escolha valor={filtroSprint} rotulo="Sprint" className="qd-sprint"
+              opcoes={FILTROS_SPRINT.map(f => ({ ...f, sub: f.valor === 'todas' ? undefined : `${rotuloSprint(f.valor === 'atual' ? atual : atual + 1)}, ${periodoDaSprint(cad, f.valor === 'atual' ? atual : atual + 1)}` }))}
+              onMudar={setFiltroSprint} />
+          )}
+          <Escolha valor={raias} opcoes={RAIAS.filter(r => r.valor !== tipo)} onMudar={setRaias} rotulo="Raias" className="qd-raias" />
         </div>
-        <button className={`chip${minhas ? ' on' : ''}`} aria-pressed={minhas} onClick={() => setMinhas(v => !v)}>Minhas</button>
-        <button className={`chip${criticas ? ' on' : ''}`} aria-pressed={criticas} onClick={() => setCriticas(v => !v)}>Caminho crítico</button>
-        {tipo !== 'status' && <button className={`chip${semConcluidas ? ' on' : ''}`} aria-pressed={semConcluidas} onClick={() => setSemConcluidas(v => !v)}>Esconder concluídas</button>}
-        {tipo !== 'sprint' && (
-          <Escolha valor={filtroSprint} rotulo="Sprint" className="qd-sprint"
-            opcoes={FILTROS_SPRINT.map(f => ({ ...f, sub: f.valor === 'todas' ? undefined : `${rotuloSprint(f.valor === 'atual' ? atual : atual + 1)}, ${periodoDaSprint(cad, f.valor === 'atual' ? atual : atual + 1)}` }))}
-            onMudar={setFiltroSprint} />
-        )}
-        <Escolha valor={raias} opcoes={RAIAS.filter(r => r.valor !== tipo)} onMudar={setRaias} rotulo="Raias" className="qd-raias" />
         <span className="total">{cartoes.length} {cartoes.length === 1 ? 'cartão' : 'cartões'}</span>
       </div>
 
       {tipo === 'sprint' && editor && (
-        <p className="mini qd-dica">Arraste um cartão para outra sprint para planejar a tarefa nela: ela não começa antes do primeiro dia da sprint, e o cronograma se recalcula.</p>
+        <p className="n-ajuda qd-dica">Arraste um cartão para outra sprint para planejar a tarefa nela: ela não começa antes do primeiro dia da sprint, e o cronograma se recalcula.</p>
       )}
       {!quadro && editor && (
-        <p className="mini qd-dica">Este é o quadro padrão, por status. Crie quadros próprios em <b>Novo quadro</b>: por responsável, por fase, com colunas suas e limite de cartões por coluna.</p>
+        <p className="n-ajuda qd-dica">Este é o quadro padrão, por status. Crie quadros próprios em <b>Novo quadro</b>: por responsável, por fase, com colunas suas e limite de cartões por coluna.</p>
       )}
 
       <DndContext sensors={sensores} collisionDetection={colisao} onDragStart={inicio} onDragOver={sobre} onDragEnd={fim}
         onDragCancel={() => setArrasto(null)} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
         accessibility={{ announcements: anuncios, screenReaderInstructions: { draggable: 'Para mover um cartão, aperte espaço, use as setas e aperte espaço de novo para soltar. Enter abre o cartão.' } }}>
         <div className="qd-rolo">
-          <div className="qd-cabecas" style={modelo}>
+          <div className="n-kan-grade n-kan-cabs qd-cabecas" style={modelo}>
             {colunas.map(c => {
               const qt = contagem.get(c.chave) ?? 0;
-              const estado = c.wip === null ? '' : qt > c.wip ? ' st-critical' : qt === c.wip ? ' st-caution' : '';
+              const marca = tipo === 'status' ? MARCA_STATUS[c.chave as keyof typeof STATUS_CARTAO] : undefined;
+              const passou = c.wip !== null && qt > c.wip;
               return (
-                <div key={c.chave} className={`qd-cabeca${estado}${c.atual ? ' atual' : ''}`}>
-                  <span className="qd-titulo">
-                    <span className="qd-nome">{c.sub && <span className="cod">{c.sub}</span>}{c.rotulo}</span>
-                    {c.nota && <span className="qd-nota">{c.nota}</span>}
-                  </span>
-                  <span className="n" title={c.wip !== null ? `Limite de ${c.wip} cartões` : undefined}>
-                    {qt}{c.wip !== null && <> de {c.wip}</>}
-                    {c.wip !== null && qt > c.wip && <span className="sr"> (acima do limite)</span>}
-                  </span>
+                <div key={c.chave} className={junta('n-kan-col qd-cabeca', c.atual && 'atual', !qt && 'vazia')}>
+                  <div className="n-kan-cab">
+                    <h3>
+                      {marca && <MarcaEstado n={marca.marca} className={junta('n-kan-marca', marca.tom !== 'neutro' && marca.tom)} />}
+                      <span>{c.sub && <span className="n-cod">{c.sub} </span>}{c.rotulo}</span>
+                      <span className={junta('n-kan-n', passou && 'passou')} title={c.wip !== null ? `Limite de ${c.wip} cartões` : undefined}>
+                        {qt}{c.wip !== null && <> de {c.wip}</>}
+                      </span>
+                    </h3>
+                  </div>
+                  {c.nota && <span className="qd-nota">{c.nota}</span>}
+                  {passou && <span className="n-kan-limite">Passou do limite de {c.wip}</span>}
                 </div>
               );
             })}
@@ -539,16 +542,16 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
             const fechada = recolhidas.has(r.chave);
             const total = colunas.reduce((t, c) => t + (itens[cont(r.chave, c.chave)]?.length ?? 0), 0);
             return (
-              <section key={r.chave} className="qd-raia">
+              <section key={r.chave} className={raias === 'nenhuma' ? 'qd-raia so' : 'qd-raia'}>
                 {raias !== 'nenhuma' && (
                   <button className="qd-raia-cab" aria-expanded={!fechada} onClick={() => setRecolhidas(st => { const x = new Set(st); if (x.has(r.chave)) x.delete(r.chave); else x.add(r.chave); return x; })}>
                     <Ic n={fechada ? 'direita' : 'baixo'} />
-                    {raias === 'responsavel' && r.chave && <Avatar registro={Number(r.chave)} tamanho={20} />}
-                    <span>{r.rotulo}</span><span className="n">{total}</span>
+                    {raias === 'responsavel' && r.chave && <Retrato registro={Number(r.chave)} tam="p" />}
+                    <b>{r.rotulo}</b><span className="n-kan-n">{total}</span>
                   </button>
                 )}
                 {!fechada && (
-                  <div className="kanban qd-kanban" style={modelo}>
+                  <div className="n-kan-grade" style={modelo}>
                     {colunas.map(c => (
                       <ColunaKanban key={c.chave} id={cont(r.chave, c.chave)} coluna={c} ids={itens[cont(r.chave, c.chave)] ?? []}
                         porId={porId} onAbrir={setAberto} podeMover={podeMover} arrastando={!!arrasto}
@@ -561,17 +564,17 @@ function Kanban({ quadro }: { quadro: TQuadro | null }) {
           })}
         </div>
         <DragOverlay dropAnimation={{ duration: 160, easing: 'cubic-bezier(.2,.8,.3,1)' }}>
-          {ativo ? <CartaoVista it={ativo} mov /> : null}
+          {ativo ? <div className={junta(classeCartao(ativo), 'qd-mao')}><CartaoVista it={ativo} /></div> : null}
         </DragOverlay>
       </DndContext>
 
-      <Dialogo aberto={!!aberto} onFechar={() => setAberto(null)} largo titulo={aberto ?? ''}>
+      <Janela aberto={!!aberto} onFechar={() => setAberto(null)} tamanho="larga" titulo={aberto ?? ''}>
         {aberto && <ConteudoTarefa codigo={aberto} compacto onAbrirPagina={() => { setAberto(null); ir(`/t/${aberto}`); }} />}
-      </Dialogo>
+      </Janela>
       {cartoes.length === 0 && !busca && !minhas && !criticas && (
-        <p className="mini qd-dica">O plano ainda não tem tarefas. Crie no cronograma ou direto numa coluna, em <b>Adicionar</b>.</p>
+        <p className="n-ajuda qd-dica">O plano ainda não tem tarefas. Crie no cronograma ou direto numa coluna, em <b>Adicionar</b>.</p>
       )}
-    </>
+    </div>
   );
 }
 
@@ -587,12 +590,12 @@ function ColunaKanban({ id, coluna, ids, porId, onAbrir, podeMover, onCriar, arr
 }) {
   const { setNodeRef, isOver } = useDroppable({ id, disabled: !coluna.recebe });
   return (
-    <div ref={setNodeRef} role="group" className={`kb-col qd-col${isOver && coluna.recebe ? ' sobre' : ''}${!coluna.recebe && arrastando ? ' fechada' : ''}${coluna.atual ? ' atual' : ''}`}
+    <div ref={setNodeRef} role="group" className={junta('n-kan-col', isOver && coluna.recebe && 'alvo', !coluna.recebe && arrastando && 'nega', coluna.atual && 'atual', !ids.length && 'vazia')}
       aria-label={coluna.nota ? `${coluna.rotulo}, ${coluna.nota}` : coluna.rotulo}>
       <SortableContext id={id} items={ids} strategy={verticalListSortingStrategy}>
-        <div className="kb-itens">
+        <div className="n-kan-cartoes">
           {ids.map(x => { const it = porId.get(x); return it ? <CartaoArrastavel key={x} it={it} onAbrir={onAbrir} pode={podeMover(it)} /> : null; })}
-          {!ids.length && <div className="kb-vazio">{coluna.recebe ? 'Solte aqui' : coluna.chave === DEPOIS ? 'Nada mais adiante' : 'Nada a distribuir'}</div>}
+          {!ids.length && <div className="qd-vazio">{coluna.recebe ? 'Solte aqui' : coluna.chave === DEPOIS ? 'Nada mais adiante' : 'Nada a distribuir'}</div>}
         </div>
       </SortableContext>
       {onCriar && <NovoCartao onCriar={onCriar} />}
@@ -636,13 +639,15 @@ function CartaoArrastavel({ it, onAbrir, pode }: { it: Item; onAbrir: (codigo: s
   return (
     <div ref={setNodeRef} style={estilo} {...attributes} {...listeners} onKeyDown={tecla}
       aria-roledescription="cartão arrastável" aria-label={`${it.codigo} ${it.titulo}`}
-      className={`qd-arr${isDragging ? ' fantasma' : ''}`} onClick={() => { if (Date.now() - ultimoArrasto.t > 300) onAbrir(it.codigo); }}>
-      <CartaoVista it={it} fixo={!pode} />
+      className={junta(classeCartao(it), pode && 'move', isDragging && 'vaga')} onClick={() => { if (Date.now() - ultimoArrasto.t > 300) onAbrir(it.codigo); }}>
+      <CartaoVista it={it} />
     </div>
   );
 }
 
-function CartaoVista({ it, mov, fixo }: { it: Item; mov?: boolean; fixo?: boolean }) {
+const classeCartao = (it: Item) => junta('n-kan-cartao', it.sinalizada && 'trava', it.status === 'concluida' && 'apagado')!;
+
+function CartaoVista({ it }: { it: Item }) {
   const { pc } = usePlanoAtual();
   const c = pc.resultado.itens.get(it.id);
   const hj = iso(hoje());
@@ -651,27 +656,28 @@ function CartaoVista({ it, mov, fixo }: { it: Item; mov?: boolean; fixo?: boolea
   // o término com o dia e o mês (e o ano, se não for este)
   const termino = !c ? '' : c.prazo.slice(0, 4) === hj.slice(0, 4) ? `${c.prazo.slice(8, 10)}/${c.prazo.slice(5, 7)}` : dataCurta(c.prazo);
   const pessoas = [...(it.responsavel ? [it.responsavel] : []), ...it.pessoas.filter(p => p !== it.responsavel)];
+  const tp = TOM_PRIORIDADE[it.prioridade];
   return (
-    <article className={`kb-card${mov ? ' mov' : ''}${fixo ? ' fixo' : ''}${it.sinalizada ? ' sinalizada' : ''}${it.status === 'concluida' ? ' concluida' : ''}`}
-      style={{ ['--pri' as string]: COR_PRIORIDADE[it.prioridade] }}>
-      <div className="kb-top">
-        <span className="kb-ids">
-          {it.tipo === 'marco' && <Ic n="marco" className="ic qd-marco" />}
-          <span className="cod">{it.codigo}</span>
-        </span>
-        {c?.critica && it.status !== 'concluida' && <span className="qd-critica" title="No caminho crítico">Crítica</span>}
-      </div>
-      <div className="kb-tit">{it.titulo}</div>
-      {it.etiquetas.length > 0 && <div className="qd-etiquetas">{it.etiquetas.slice(0, 3).map(e => <span key={e} className="et">{e}</span>)}</div>}
-      <div className="kb-pe">
-        <span className="kb-meta">
-          {c && sprints && <span className="kb-spr" title={`${sprints}: de ${dataBr(c.inicio)} a ${dataBr(c.prazo)}`}>{sprints}</span>}
-          {c && <span className={atrasada ? 'atrasado' : undefined} title={atrasada ? `Atrasada: o término era ${dataBr(c.prazo)}` : `${it.tipo === 'marco' ? 'Data' : 'Término'}: ${dataBr(c.prazo)}`}>{termino}</span>}
+    <>
+      <span className="n-kan-topo">
+        {it.tipo === 'marco' && <Ic n="marco" className="qd-marco" />}
+        <span className="n-cod">{it.codigo}</span>
+        {c?.critica && it.status !== 'concluida'
+          ? <span className="n-kan-nivel erro" title="No caminho crítico">Crítica</span>
+          : tp !== 'neutro' && it.status !== 'concluida' && <span className={junta('n-kan-nivel', tp)}>{PRIORIDADE[it.prioridade]}</span>}
+      </span>
+      <span className="n-kan-tit">{it.titulo}</span>
+      {it.sinalizada && <span className="n-kan-alerta"><Ic n="alerta" />Sinalizada</span>}
+      {it.etiquetas.length > 0 && <span className="n-kan-ets">{it.etiquetas.slice(0, 3).map(e => <span key={e} className="n-kan-et">{e}</span>)}</span>}
+      <span className="n-kan-pe">
+        {pessoas.length ? <Retratos registros={pessoas} max={3} /> : <span className="qd-sem">sem responsável</span>}
+        <span className="n-kan-meta">
           {it.progresso > 0 && it.status !== 'concluida' && <span>{Math.round(it.progresso)}%</span>}
+          {c && sprints && <span title={`${sprints}: de ${dataBr(c.inicio)} a ${dataBr(c.prazo)}`}>{sprints}</span>}
+          {c && <span className={junta('n-kan-prazo', atrasada && 'erro')} title={atrasada ? `Atrasada: o término era ${dataBr(c.prazo)}` : `${it.tipo === 'marco' ? 'Data' : 'Término'}: ${dataBr(c.prazo)}`}>{termino}</span>}
         </span>
-        {pessoas.length ? <Rostos registros={pessoas} max={3} tamanho={20} /> : <span className="kb-sem">sem responsável</span>}
-      </div>
-    </article>
+      </span>
+    </>
   );
 }
 
@@ -689,17 +695,17 @@ function NovoCartao({ onCriar }: { onCriar: (titulo: string) => Promise<boolean>
     setOcupado(false);
     if (ok) { setTitulo(''); ref.current?.focus(); }
   };
-  if (!aberto) return <button className="kb-add" onClick={() => setAberto(true)}><Ic n="mais" />Adicionar</button>;
+  if (!aberto) return <button type="button" className="btn ghost mini qd-add" onClick={() => setAberto(true)}><Ic n="mais" />Adicionar</button>;
   return (
-    <div className="qd-novo">
+    <div className="n-kan-compor">
       <textarea ref={ref} rows={2} value={titulo} placeholder="Título da tarefa" aria-label="Título da nova tarefa" disabled={ocupado}
         onChange={e => setTitulo(e.target.value)}
         onKeyDown={e => {
           if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void enviar(); }
           if (e.key === 'Escape') { e.stopPropagation(); setAberto(false); setTitulo(''); }
         }} />
-      <div className="qd-novo-acoes">
-        <button className="btn claro mini" disabled={ocupado} onClick={() => void enviar()}>{ocupado ? 'Criando' : 'Criar'}</button>
+      <div className="n-acoes">
+        <button className="btn solid mini" disabled={ocupado} onClick={() => void enviar()}>{ocupado ? 'Criando' : 'Criar'}</button>
         <button className="btn ghost mini" onClick={() => { setAberto(false); setTitulo(''); }}>Cancelar</button>
       </div>
     </div>
@@ -714,7 +720,6 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
   const { id: planoId, codigo, dados, pc, recarregar } = usePlanoAtual();
   const nome = useNome();
   const { avisar, falhou } = useAvisos();
-  const { confirmar, elemento } = useConfirmar();
   const [titulo, setTitulo] = useState(quadro?.nome ?? '');
   const [tipo, setTipo] = useState<TipoQuadro>(quadro?.tipo ?? 'status');
   const [raias, setRaias] = useState<Raias>(quadro?.config.raias ?? 'nenhuma');
@@ -781,13 +786,13 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
   const mexer = (k: number, d: -1 | 1) => setCols(cs => { const n = [...cs]; const j = k + d; if (j < 0 || j >= n.length) return cs; [n[k], n[j]] = [n[j], n[k]]; return n; });
 
   return (
-    <Dialogo aberto onFechar={onFechar} largo titulo={quadro ? 'Configurar o quadro' : 'Novo quadro'}
+    <Janela aberto onFechar={onFechar} tamanho="larga" titulo={quadro ? 'Configurar o quadro' : 'Novo quadro'}
       rodape={<>
-        {quadro && <button className="btn danger" onClick={excluir} disabled={ocupado} style={{ marginRight: 'auto' }}><Ic n="lixo" />Excluir</button>}
+        {quadro && <button className="btn perigo pj-ini" onClick={excluir} disabled={ocupado}><Ic n="lixo" />Excluir</button>}
         <button className="btn ghost" onClick={onFechar}>Cancelar</button>
-        <button className="btn claro" onClick={salvar} disabled={ocupado}>{ocupado ? 'Salvando' : 'Salvar'}</button>
+        <button className="btn solid" onClick={salvar} disabled={ocupado}>{ocupado ? 'Salvando' : 'Salvar'}</button>
       </>}>
-      <div className="form-grade">
+      <div className="form-grid">
         <Campo rotulo="Nome" htmlFor="qd-nome" erro={erro}><input id="qd-nome" value={titulo} maxLength={80} onChange={e => setTitulo(e.target.value)} placeholder="Ex.: Sprint, Revisão técnica" /></Campo>
         <Campo rotulo="Colunas" htmlFor="qd-tipo"><Escolha id="qd-tipo" valor={tipo} opcoes={TIPOS} onMudar={v => { setTipo(v); setWip({}); }} /></Campo>
         {tipo === 'sprint' && (
@@ -798,15 +803,12 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
         )}
         <Campo rotulo="Raias" htmlFor="qd-raias" ajuda="Agrupam as linhas. Arrastar entre raias de responsável ou de prioridade troca esse campo."><Escolha id="qd-raias" valor={raias} opcoes={RAIAS.filter(r => r.valor !== tipo)} onMudar={setRaias} /></Campo>
         <Campo rotulo="Limite de cartões (WIP)" ajuda={estrito ? 'Coluna cheia recusa cartão novo.' : 'Coluna cheia avisa, mas aceita.'}>
-          <div className="chave" role="radiogroup" aria-label="Limite estrito">
-            <button role="radio" aria-checked={!estrito} onClick={() => setEstrito(false)}>Avisar</button>
-            <button role="radio" aria-checked={estrito} onClick={() => setEstrito(true)}>Recusar</button>
-          </div>
+          <Recorte rotulo="Limite estrito" atual={estrito ? 's' : 'n'} onMudar={k => setEstrito(k === 's')} itens={[{ k: 'n', rotulo: 'Avisar' }, { k: 's', rotulo: 'Recusar' }]} />
         </Campo>
       </div>
 
       {tipo !== 'manual' ? (
-        <div className="tabela-rola"><table className="tabela qd-wip">
+        <div className="n-rola"><table className="n-tabela qd-wip">
           <thead><tr><th>Coluna</th><th className="num">Limite</th></tr></thead>
           <tbody>
             {derivadas.map(d => (
@@ -819,7 +821,7 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
         </table></div>
       ) : (
         <div className="qd-cols">
-          <div className="tabela-rola"><table className="tabela qd-wip">
+          <div className="n-rola"><table className="n-tabela qd-wip">
             <thead><tr><th>Coluna</th><th className="num">Limite</th><th>Ao entrar, conclui</th><th><span className="sr">Ordem</span></th></tr></thead>
             <tbody>
               {cols.map((c, k) => (
@@ -827,25 +829,24 @@ function EditorQuadro({ quadro, onFechar }: { quadro: TQuadro | null; onFechar: 
                   <td><input value={c.nome} maxLength={60} aria-label={`Nome da coluna ${k + 1}`} onChange={e => setCols(cs => cs.map((x, j) => j === k ? { ...x, nome: e.target.value } : x))} /></td>
                   <td className="num"><input type="number" min={1} max={999} placeholder="sem" aria-label={`Limite da coluna ${k + 1}`} value={c.wip} onChange={e => setCols(cs => cs.map((x, j) => j === k ? { ...x, wip: e.target.value } : x))} /></td>
                   <td>
-                    <div className="chave" role="radiogroup" aria-label={`A coluna ${k + 1} conclui o cartão`}>
-                      <button role="radio" aria-checked={!c.conclui} onClick={() => setCols(cs => cs.map((x, j) => j === k ? { ...x, conclui: false } : x))}>Não</button>
-                      <button role="radio" aria-checked={c.conclui} onClick={() => setCols(cs => cs.map((x, j) => j === k ? { ...x, conclui: true } : x))}>Sim</button>
+                    <div className="n-recorte" role="radiogroup" aria-label={`A coluna ${k + 1} conclui o cartão`}>
+                      <button type="button" role="radio" aria-checked={!c.conclui} className={!c.conclui ? 'on' : undefined} onClick={() => setCols(cs => cs.map((x, j) => j === k ? { ...x, conclui: false } : x))}>Não</button>
+                      <button type="button" role="radio" aria-checked={c.conclui} className={c.conclui ? 'on' : undefined} onClick={() => setCols(cs => cs.map((x, j) => j === k ? { ...x, conclui: true } : x))}>Sim</button>
                     </div>
                   </td>
                   <td className="qd-ordem">
-                    <button className="icbtn sm" aria-label="Subir" onClick={() => mexer(k, -1)} disabled={k === 0}><Ic n="cima" /></button>
-                    <button className="icbtn sm" aria-label="Descer" onClick={() => mexer(k, 1)} disabled={k === cols.length - 1}><Ic n="baixo" /></button>
-                    <button className="icbtn sm" aria-label="Remover a coluna" onClick={() => setCols(cs => cs.filter((_, j) => j !== k))}><Ic n="lixo" /></button>
+                    <button className="n-bic p" aria-label="Subir" onClick={() => mexer(k, -1)} disabled={k === 0}><Ic n="cima" /></button>
+                    <button className="n-bic p" aria-label="Descer" onClick={() => mexer(k, 1)} disabled={k === cols.length - 1}><Ic n="baixo" /></button>
+                    <button className="n-bic p" aria-label="Remover a coluna" onClick={() => setCols(cs => cs.filter((_, j) => j !== k))}><Ic n="lixo" /></button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table></div>
           <button className="btn ghost mini" onClick={() => setCols(cs => [...cs, { nome: '', wip: '', conclui: false }])}><Ic n="mais" />Coluna</button>
-          <p className="mini">Cartões de uma coluna removida voltam para <b>A distribuir</b>.</p>
+          <p className="n-ajuda">Cartões de uma coluna removida voltam para <b>A distribuir</b>.</p>
         </div>
       )}
-      {elemento}
-    </Dialogo>
+    </Janela>
   );
 }

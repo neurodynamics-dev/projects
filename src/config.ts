@@ -15,7 +15,5 @@ export const SUPABASE_CHAVE = env.VITE_SUPABASE_CHAVE || 'sb_publishable_MJFR-aa
 export const PORTAL_URL = (env.VITE_PORTAL_URL || 'https://membro.neurodynamics.dev').replace(/\/$/, '');
 /** o endereço público do Projects (os links das notificações apontam para cá) */
 export const PROJECTS_URL = 'https://projects.neurodynamics.dev';
-/** a chave do tema, a mesma do SOMA */
-export const CHAVE_TEMA = 'nd.tema';
 /** a sessão do Projects fica separada da do portal (outro domínio, outra chave) */
 export const CHAVE_SESSAO = 'nd.projects.auth';

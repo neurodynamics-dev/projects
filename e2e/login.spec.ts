@@ -58,7 +58,9 @@ test.describe('sem sessão', () => {
 test('sair da conta volta para o login e esquece a sessão', async ({ page }) => {
   await page.goto('/#/');
   await expect(page.getByRole('heading', { level: 1, name: 'Carteira' })).toBeVisible();
-  await page.getByRole('button', { name: 'Sair da conta' }).first().click();
+  // como no SOMA, sair fica no menu da conta, no alto à direita
+  await page.getByRole('button', { name: /^Sua conta/ }).click();
+  await page.getByRole('menuitem', { name: 'Sair da conta' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('nd.projects.auth'))).toBeNull();
   await page.reload();

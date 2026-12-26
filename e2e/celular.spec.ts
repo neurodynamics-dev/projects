@@ -42,7 +42,8 @@ test('a gaveta: abre pelo topo, navega e fecha sozinha', async ({ page }) => {
 
 test('o sino do topo mostra as novas e abre as notificações', async ({ page }) => {
   await page.goto('/#/');
-  const sino = page.locator('.lt-topo-m').getByRole('button', { name: 'Notificações, 6 novas' });
+  // a barra do alto é a mesma do SOMA, no celular e no computador
+  const sino = page.getByRole('banner').getByRole('button', { name: 'Notificações, 6 novas' });
   await sino.click();
   await expect(page.getByRole('dialog', { name: 'Notificações' })).toBeVisible();
   await expect(sino).toHaveAttribute('aria-expanded', 'true');

@@ -1,5 +1,6 @@
-/* A tela do plano: o cabeçalho, o SectionNav (visão geral, cronograma,
-   quadro, recursos, horas, riscos, status, ajustes) e a seção aberta. */
+/* A tela do plano: o cabeçalho e a seção aberta. As seções (visão geral,
+   cronograma, quadro, recursos, horas, riscos, status, ajustes) ficam no
+   menu da casca e, com ele recolhido ou no celular, na faixa do alto. */
 
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
@@ -9,8 +10,10 @@ import { dataMedia } from '../lib/formato';
 import { calcular, diferencas, type Edicao, type LinhaSalvar, planejar } from '../lib/plano';
 import { ir } from '../lib/rota';
 import type { DadosPlano } from '../lib/tipos';
-import { Alerta, Cab, Erro, Esqueleto, PillSaude, useAvisos, Vazio } from '../ui/comum';
-import { Ic, type NomeIcone } from '../ui/icones';
+import { Cabecalho, Erro, Esqueleto, Nota, Vazio } from '../ui/blocos';
+import { EstadoSaude, useAvisos } from '../ui/comum';
+import { SECOES } from '../ui/espacos';
+import { Ic } from '../ui/icones';
 import { ContextoPlano, type CtxPlano } from './plano/contexto';
 
 const VisaoGeral = lazy(() => import('./plano/VisaoGeral'));
@@ -21,17 +24,6 @@ const Horas = lazy(() => import('./plano/Horas'));
 const Riscos = lazy(() => import('./plano/Riscos'));
 const Status = lazy(() => import('./plano/Status'));
 const Ajustes = lazy(() => import('./plano/Ajustes'));
-
-const SECOES: { k: string; rotulo: string; n: NomeIcone }[] = [
-  { k: '', rotulo: 'Visão geral', n: 'visao' },
-  { k: 'gantt', rotulo: 'Cronograma', n: 'plano' },
-  { k: 'quadro', rotulo: 'Quadro', n: 'quadro' },
-  { k: 'recursos', rotulo: 'Recursos', n: 'recursos' },
-  { k: 'horas', rotulo: 'Horas', n: 'horas' },
-  { k: 'riscos', rotulo: 'Riscos', n: 'riscos' },
-  { k: 'status', rotulo: 'Status', n: 'status' },
-  { k: 'ajustes', rotulo: 'Ajustes', n: 'ajustes' },
-];
 
 export default function Plano({ codigo, resto }: { codigo: string; resto: string }) {
   const carteira = useCarteira();
@@ -46,7 +38,7 @@ export default function Plano({ codigo, resto }: { codigo: string; resto: string
   if (carteira.isError) return <Erro erro={carteira.error} tentar={() => carteira.refetch()} />;
   if (!entrada) {
     return (
-      <Vazio icone="alerta" titulo={`${codigo} não está na carteira`} texto="O código pode estar errado, ou o projeto não está visível para a sua conta.">
+      <Vazio solto titulo={`${codigo} não está na carteira`} texto="O código pode estar errado, ou o projeto não está visível para a sua conta.">
         <a className="btn ghost mini" href="#/">Voltar à carteira</a>
       </Vazio>
     );
@@ -62,10 +54,10 @@ export default function Plano({ codigo, resto }: { codigo: string; resto: string
     };
     return (
       <>
-        <Cab voltar={{ href: '#/', rotulo: 'Carteira' }} eyebrow={entrada.tipo === 'projeto' ? 'Projeto' : 'Trabalho'} titulo={entrada.nome} codigo={entrada.codigo} />
-        <Vazio icone="plano" titulo="Ainda sem plano"
+        <Cabecalho voltar={{ href: '#/', rotulo: 'Carteira' }} titulo={entrada.nome} codigo={entrada.codigo} />
+        <Vazio solto titulo="Ainda sem plano"
           texto="O plano junta o cronograma, os marcos, a equipe e os indicadores. As tarefas são os cartões do quadro do SOMA: nada se duplica.">
-          <button className="btn solid" onClick={criar} disabled={criando}>{criando ? 'Criando' : 'Criar o plano'}</button>
+          <button className="btn solid" onClick={criar} aria-busy={criando || undefined} disabled={criando}>Criar o plano</button>
         </Vazio>
       </>
     );
@@ -120,43 +112,27 @@ function PlanoAberto({ codigo, id, resto }: { codigo: string; id: string; resto:
   const sub = resto.split('/').slice(1).join('/');
   const p = dados.plano;
   const ano = new Date().getFullYear();
-  const contador = (k: string) => k === 'riscos' ? dados.riscos_abertos : k === 'horas' ? dados.horas_pendentes : 0;
-  // o plano que vai por sprint, sem horas, não tem a aba (a não ser com lançamento antigo esperando aprovação)
-  const secoes = SECOES.filter(s => s.k !== 'horas' || p.lanca_horas || dados.horas_pendentes > 0 || secao === 'horas');
-  const dica = (k: string, n: number) => k === 'riscos'
-    ? `${n} ${n === 1 ? 'registro aberto' : 'registros abertos'} no RAID (riscos, problemas, premissas e decisões)`
-    : `${n} ${n === 1 ? 'lançamento' : 'lançamentos'} de horas ${p.eu.gestor ? 'para você aprovar' : 'esperando aprovação'}`;
 
   return (
     <ContextoPlano.Provider value={ctx}>
-      <Cab voltar={{ href: '#/', rotulo: 'Carteira' }} eyebrow={p.tipo === 'projeto' ? 'Projeto' : 'Trabalho'} titulo={p.nome} codigo={p.codigo}
+      <Cabecalho voltar={{ href: '#/', rotulo: 'Carteira' }} titulo={p.nome} codigo={p.codigo}
         meta={<>
-          <PillSaude saude={p.saude} />
+          <EstadoSaude saude={p.saude} />
+          <span>{p.tipo === 'projeto' ? 'Projeto' : 'Trabalho'}</span>
           {pc.resultado.inicio && <span>{dataMedia(pc.resultado.inicio, ano)} a {dataMedia(pc.resultado.fim, ano)}</span>}
           {p.fim_alvo && <span>Fim desejado {dataMedia(p.fim_alvo, ano)}</span>}
-          {!p.eu.editor && <span className="tag-leitura">Somente leitura</span>}
+          {!p.eu.editor && <span className="n-tag">Somente leitura</span>}
         </>} />
-      <nav className="nav1" aria-label="Seções do plano">
-        {secoes.map(s => (
-          <a key={s.k} href={`#/p/${codigo}${s.k ? '/' + s.k : ''}`} className={secao === s.k ? 'on' : ''} aria-current={secao === s.k ? 'page' : undefined}>
-            {s.rotulo}{contador(s.k) > 0 && (
-              <span className={`n${s.k === 'horas' && p.eu.gestor ? ' sua' : ''}`} title={dica(s.k, contador(s.k))}>{contador(s.k)}</span>
-            )}
-          </a>
-        ))}
-      </nav>
       {pendentes.length > 0 && secao !== 'ajustes' && (
-        <div className="faixa-recalculo">
-          <Alerta tom="caution" titulo={`O cronograma calculado difere do gravado em ${pendentes.length} ${pendentes.length === 1 ? 'tarefa' : 'tarefas'}`}
+        <Nota tom="atencao" titulo={`O cronograma calculado difere do gravado em ${pendentes.length} ${pendentes.length === 1 ? 'tarefa' : 'tarefas'}`}
             acao={<>
               {secao !== 'gantt' && <button className="btn ghost mini" onClick={() => ir(`/p/${codigo}/gantt`)}>Ver no cronograma</button>}
-              <button className="btn claro mini" disabled={gravando} onClick={() => void salvarLinhas(pendentes, 'Cronograma recalculado e gravado.')}>
+              <button className="btn solid mini" disabled={gravando} onClick={() => void salvarLinhas(pendentes, 'Cronograma recalculado e gravado.')}>
                 <Ic n="calcular" />{gravando ? 'Gravando' : 'Recalcular e gravar'}
               </button>
             </>}>
             Algo mudou fora do cronograma (um prazo trocado no quadro, um feriado, o calendário) e as datas, as folgas ou o caminho crítico gravados ficaram para trás.
-          </Alerta>
-        </div>
+        </Nota>
       )}
       <Suspense fallback={<Esqueleto />}>
         {secao === '' && <VisaoGeral />}
@@ -168,7 +144,7 @@ function PlanoAberto({ codigo, id, resto }: { codigo: string; id: string; resto:
         {secao === 'status' && <Status />}
         {secao === 'ajustes' && <Ajustes />}
         {!SECOES.some(s => s.k === secao) && (
-          <Vazio icone="alerta" titulo="Seção desconhecida"><a className="btn ghost mini" href={`#/p/${codigo}`}>Visão geral</a></Vazio>
+          <Vazio solto titulo="Seção desconhecida"><a className="btn ghost mini" href={`#/p/${codigo}`}>Visão geral</a></Vazio>
         )}
       </Suspense>
     </ContextoPlano.Provider>

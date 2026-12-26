@@ -14,7 +14,8 @@ import { ir } from '../../lib/rota';
 import { ativoNaEquipe, useNome, useSessao } from '../../lib/sessao';
 import type { Risco, TipoRaid } from '../../lib/tipos';
 import { hoje, iso } from '../../motor/datas';
-import { Avatar, Campo, Dialogo, Erro, Escolha, Esqueleto, type Opcao, Pill, type Tom, useAvisos, useConfirmar, Vazio } from '../../ui/comum';
+import { Campo, Erro, Escolha, Esqueleto, Estado, Janela, type Opcao, Retrato, type Tom, Vazio } from '../../ui/blocos';
+import { confirmar, useAvisos } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
 import { MdEditor, MdVista, useMencoes } from '../../ui/Markdown';
 import { CampoData } from '../Tarefa';
@@ -36,9 +37,9 @@ const ESTRATEGIA: Record<NonNullable<Risco['estrategia']>, string> = {
 
 /** A exposição (P × I) e o nível: alto a partir de 15, médio a partir de 8. */
 export function nivel(p: number | null, i: number | null): { e: number | null; tom: Tom; rotulo: string } {
-  if (!p || !i) return { e: null, tom: 'idle', rotulo: 'Sem avaliação' };
+  if (!p || !i) return { e: null, tom: 'neutro', rotulo: 'Sem avaliação' };
   const e = p * i;
-  return e >= 15 ? { e, tom: 'critical', rotulo: 'Alto' } : e >= 8 ? { e, tom: 'caution', rotulo: 'Médio' } : { e, tom: 'nominal', rotulo: 'Baixo' };
+  return e >= 15 ? { e, tom: 'erro', rotulo: 'Alto' } : e >= 8 ? { e, tom: 'atencao', rotulo: 'Médio' } : { e, tom: 'ok', rotulo: 'Baixo' };
 }
 
 const aberto = (r: Risco) => r.status === 'aberto' || r.status === 'monitorando';
@@ -70,33 +71,33 @@ export default function Riscos({ codigoAberto }: { codigoAberto: string | null }
         <Matriz riscos={todos.filter(r => r.tipo === 'risco' && aberto(r))} celula={celula} onCelula={setCelula} />
         <div className="rk-resumo">
           {(['risco', 'problema', 'premissa', 'decisao'] as TipoRaid[]).map(t => (
-            <button key={t} className={`metrica rk-metrica${tipo === t ? ' on' : ''}`} aria-pressed={tipo === t} onClick={() => { setTipo(tipo === t ? 'todos' : t); setCelula(null); }}>
+            <button key={t} className={`n-metrica rk-metrica${tipo === t ? ' on' : ''}`} aria-pressed={tipo === t} onClick={() => { setTipo(tipo === t ? 'todos' : t); setCelula(null); }}>
               <span className="rot">{TIPO[t].plural} {t === 'decisao' ? 'registradas' : t === 'premissa' ? 'abertas' : 'abertos'}</span>
-              <span className="val">{t === 'decisao' ? todos.filter(r => r.tipo === 'decisao').length : contar(t)}</span>
+              <b className="val">{t === 'decisao' ? todos.filter(r => r.tipo === 'decisao').length : contar(t)}</b>
             </button>
           ))}
-          <p className="mini">Revisão vencida: {todos.filter(r => aberto(r) && r.revisar_em && r.revisar_em < hj).length}</p>
+          <p className="n-ajuda">Revisão vencida: {todos.filter(r => aberto(r) && r.revisar_em && r.revisar_em < hj).length}</p>
         </div>
       </div>
 
-      <div className="ferramentas">
-        <div className="seg" role="group" aria-label="Tipo">
+      <div className="n-barra">
+        <div className="n-recorte" role="group" aria-label="Tipo">
           {(['todos', 'risco', 'problema', 'premissa', 'decisao'] as const).map(t => (
             <button key={t} className={tipo === t ? 'on' : ''} aria-pressed={tipo === t} onClick={() => { setTipo(t); setCelula(null); }}>{t === 'todos' ? 'Todos' : TIPO[t].plural}</button>
           ))}
         </div>
-        <button className={`chip${so === 'abertos' ? ' on' : ''}`} aria-pressed={so === 'abertos'} onClick={() => setSo(s => s === 'abertos' ? 'todos' : 'abertos')}>Só abertos</button>
-        {celula && <button className="chip on" onClick={() => setCelula(null)}>P{celula.p} × I{celula.i}<Ic n="fechar" /></button>}
+        <button className={`n-escolha${so === 'abertos' ? ' on' : ''}`} aria-pressed={so === 'abertos'} onClick={() => setSo(s => s === 'abertos' ? 'todos' : 'abertos')}>Só abertos</button>
+        {celula && <button className="n-escolha on" onClick={() => setCelula(null)}>P{celula.p} × I{celula.i}<Ic n="fechar" /></button>}
         <span className="total">{lista.length} {lista.length === 1 ? 'registro' : 'registros'}</span>
-        {editor && <button className="btn claro mini" onClick={() => setNovo(tipo === 'todos' ? 'risco' : tipo)}><Ic n="mais" />{TIPO[tipo === 'todos' ? 'risco' : tipo].novo}</button>}
+        {editor && <button className="btn solid mini" onClick={() => setNovo(tipo === 'todos' ? 'risco' : tipo)}><Ic n="mais" />{TIPO[tipo === 'todos' ? 'risco' : tipo].novo}</button>}
       </div>
 
       {lista.length === 0 ? (
-        <Vazio icone="riscos" titulo="Nada registrado aqui"
+        <Vazio titulo="Nada registrado aqui"
           texto="Registre os riscos (o que pode acontecer), os problemas (o que já aconteceu), as premissas (o que se supõe verdadeiro) e as decisões do projeto." />
       ) : (
-        <div className="tabela-rola">
-          <table className="tabela trabalho">
+        <div className="n-rola">
+          <table className="n-tabela tabela">
             <thead>
               <tr><th>Código</th><th>Título</th><th className="num">P</th><th className="num">I</th><th>Exposição</th><th>Estratégia</th><th>Responsável</th><th>Status</th><th>Revisar</th></tr>
             </thead>
@@ -108,12 +109,12 @@ export default function Riscos({ codigoAberto }: { codigoAberto: string | null }
                   <tr key={r.id} className="click" tabIndex={0} onClick={() => ir(`/p/${codigo}/riscos/${r.codigo}`)}
                     onKeyDown={e => { if (e.key === 'Enter') ir(`/p/${codigo}/riscos/${r.codigo}`); }}>
                     <td className="reg">{r.codigo}</td>
-                    <td className="nome">{r.titulo}{r.atividades.length > 0 && <span className="mini"> {r.atividades.length} {r.atividades.length === 1 ? 'tarefa' : 'tarefas'}</span>}</td>
+                    <td className="nome">{r.titulo}{r.atividades.length > 0 && <span className="n-ajuda"> {r.atividades.length} {r.atividades.length === 1 ? 'tarefa' : 'tarefas'}</span>}</td>
                     <td className="num">{r.probabilidade ?? ''}</td>
                     <td className="num">{r.impacto ?? ''}</td>
-                    <td>{n.e !== null ? <Pill tom={n.tom}>{n.rotulo} {n.e}</Pill> : <span className="mini">{r.tipo === 'risco' || r.tipo === 'problema' ? 'Sem avaliação' : ''}</span>}</td>
+                    <td>{n.e !== null ? <Estado tom={n.tom}>{n.rotulo} {n.e}</Estado> : <span className="n-ajuda">{r.tipo === 'risco' || r.tipo === 'problema' ? 'Sem avaliação' : ''}</span>}</td>
                     <td>{r.estrategia ? ESTRATEGIA[r.estrategia] : ''}</td>
-                    <td>{r.responsavel ? <span className="rc-pessoa"><Avatar registro={r.responsavel} tamanho={20} decorativo />{nome(r.responsavel)}</span> : ''}</td>
+                    <td>{r.responsavel ? <span className="rc-pessoa"><Retrato registro={r.responsavel} tam="p" decorativo />{nome(r.responsavel)}</span> : ''}</td>
                     <td>{STATUS[r.status]}</td>
                     <td className={vencida ? 'atrasado' : undefined}>{r.revisar_em ? dataCurta(r.revisar_em) : ''}{vencida && <span className="sr"> (vencida)</span>}</td>
                   </tr>
@@ -126,9 +127,9 @@ export default function Riscos({ codigoAberto }: { codigoAberto: string | null }
 
       {(registro || novo) && <EditorRisco key={registro?.id ?? 'novo'} r={registro} tipoNovo={novo ?? 'risco'} onFechar={() => { setNovo(null); if (registro) fechar(); }} />}
       {codigoAberto && !registro && (
-        <Dialogo aberto onFechar={fechar} titulo={codigoAberto}>
+        <Janela aberto onFechar={fechar} titulo={codigoAberto}>
           <p>{codigoAberto} não está neste plano, ou foi excluído.</p>
-        </Dialogo>
+        </Janela>
       )}
     </div>
   );
@@ -149,7 +150,7 @@ function Matriz({ riscos, celula, onCelula }: { riscos: Risco[]; celula: { p: nu
                 const k = n(p, i), nv = nivel(p, i);
                 const on = celula?.p === p && celula?.i === i;
                 return (
-                  <td key={p} className={`st-${nv.tom}${k ? ' tem' : ''}${on ? ' on' : ''}`}>
+                  <td key={p} className={`t-${nv.tom}${k ? ' tem' : ''}${on ? ' on' : ''}`}>
                     <button aria-pressed={on} aria-label={`${PROB[p]}, impacto ${IMP[i].toLowerCase()}: ${k} ${k === 1 ? 'risco' : 'riscos'} (${nv.rotulo.toLowerCase()})`}
                       disabled={!k && !on} onClick={() => onCelula(on ? null : { p, i })}>{k || ''}</button>
                   </td>
@@ -160,7 +161,7 @@ function Matriz({ riscos, celula, onCelula }: { riscos: Risco[]; celula: { p: nu
         </tbody>
       </table>
       <div className="rk-legenda">
-        <span><Pill tom="critical">Alto</Pill> 15 a 25</span><span><Pill tom="caution">Médio</Pill> 8 a 12</span><span><Pill tom="nominal">Baixo</Pill> até 6</span>
+        <span><Estado tom="erro">Alto</Estado> 15 a 25</span><span><Estado tom="atencao">Médio</Estado> 8 a 12</span><span><Estado tom="ok">Baixo</Estado> até 6</span>
       </div>
     </figure>
   );
@@ -173,7 +174,6 @@ function EditorRisco({ r, tipoNovo, onFechar }: { r: Risco | null; tipoNovo: Tip
   const qc = useQueryClient();
   const mencoes = useMencoes();
   const { avisar, falhou } = useAvisos();
-  const { confirmar, elemento } = useConfirmar();
   const [tipo, setTipo] = useState<TipoRaid>(r?.tipo ?? tipoNovo);
   const [titulo, setTitulo] = useState(r?.titulo ?? '');
   const [descricao, setDescricao] = useState(r?.descricao ?? '');
@@ -227,23 +227,23 @@ function EditorRisco({ r, tipoNovo, onFechar }: { r: Risco | null; tipoNovo: Tip
 
   const ver = !editando && r ? r : null;
   return (
-    <Dialogo aberto onFechar={onFechar} largo titulo={r ? <><span className="cod">{r.codigo}</span> {ver ? r.titulo : TIPO[tipo].rotulo}</> : TIPO[tipo].novo}
+    <Janela aberto onFechar={onFechar} tamanho="larga" titulo={r ? <><span className="n-cod">{r.codigo}</span> {ver ? r.titulo : TIPO[tipo].rotulo}</> : TIPO[tipo].novo}
       rodape={ver ? <>
-        {podeExcluir && <button className="btn danger" style={{ marginRight: 'auto' }} onClick={() => void excluir()}><Ic n="lixo" />Excluir</button>}
+        {podeExcluir && <button className="btn perigo pj-ini" onClick={() => void excluir()}><Ic n="lixo" />Excluir</button>}
         <button className="btn ghost" onClick={onFechar}>Fechar</button>
-        {pode && <button className="btn claro" onClick={() => setEditando(true)}><Ic n="editar" />Editar</button>}
+        {pode && <button className="btn solid" onClick={() => setEditando(true)}><Ic n="editar" />Editar</button>}
       </> : <>
         <button className="btn ghost" onClick={() => (r ? setEditando(false) : onFechar())}>Cancelar</button>
-        <button className="btn claro" disabled={ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar'}</button>
+        <button className="btn solid" disabled={ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar'}</button>
       </>}>
       {ver ? (
         <div className="rk-ver">
           <div className="rk-ver-meta">
-            <Pill>{TIPO[ver.tipo].rotulo}</Pill>
+            <Estado>{TIPO[ver.tipo].rotulo}</Estado>
             <span>{STATUS[ver.status]}</span>
-            {n.e !== null && <Pill tom={n.tom}>{n.rotulo}: P{prob} × I{imp} = {n.e}</Pill>}
+            {n.e !== null && <Estado tom={n.tom}>{n.rotulo}: P{prob} × I{imp} = {n.e}</Estado>}
             {ver.estrategia && <span>Estratégia: {ESTRATEGIA[ver.estrategia]}</span>}
-            {ver.responsavel && <span className="rc-pessoa"><Avatar registro={ver.responsavel} tamanho={20} decorativo />{nome(ver.responsavel)}</span>}
+            {ver.responsavel && <span className="rc-pessoa"><Retrato registro={ver.responsavel} tam="p" decorativo />{nome(ver.responsavel)}</span>}
             {ver.revisar_em && <span>Revisar em {dataCurta(ver.revisar_em)}</span>}
           </div>
           <h3>Descrição</h3>
@@ -253,30 +253,30 @@ function EditorRisco({ r, tipoNovo, onFechar }: { r: Risco | null; tipoNovo: Tip
           <MdVista fonte={ver.resposta} plano={codigo} vazio="Ainda não escrito." />
           {ver.atividades.length > 0 && <>
             <h3>Tarefas ligadas</h3>
-            <ul className="rk-tarefas">{ver.atividades.map(a => { const it = pc.porId.get(a); return it ? <li key={a}><a href={`#/t/${it.codigo}`}><span className="cod">{it.codigo}</span> {it.titulo}</a></li> : null; })}</ul>
+            <ul className="rk-tarefas">{ver.atividades.map(a => { const it = pc.porId.get(a); return it ? <li key={a}><a href={`#/t/${it.codigo}`}><span className="n-cod">{it.codigo}</span> {it.titulo}</a></li> : null; })}</ul>
           </>}
-          <p className="mini">Criado {relativo(ver.criado_em)}{ver.criado_por ? ` por ${nome(ver.criado_por)}` : ''}; atualizado {relativo(ver.atualizado_em)}.</p>
+          <p className="n-ajuda">Criado {relativo(ver.criado_em)}{ver.criado_por ? ` por ${nome(ver.criado_por)}` : ''}; atualizado {relativo(ver.atualizado_em)}.</p>
         </div>
       ) : (
         <div className="rk-form">
-          <div className="chave rk-tipo" role="radiogroup" aria-label="Tipo de registro">
-            {(['risco', 'problema', 'premissa', 'decisao'] as TipoRaid[]).map(t => <button key={t} role="radio" aria-checked={tipo === t} onClick={() => setTipo(t)}>{TIPO[t].rotulo}</button>)}
+          <div className="n-recorte rk-tipo" role="radiogroup" aria-label="Tipo de registro">
+            {(['risco', 'problema', 'premissa', 'decisao'] as TipoRaid[]).map(t => <button key={t} role="radio" aria-checked={tipo === t} className={tipo === t ? 'on' : undefined} onClick={() => setTipo(t)}>{TIPO[t].rotulo}</button>)}
           </div>
           <Campo rotulo="Título" htmlFor="rk-titulo" erro={erro}><input id="rk-titulo" value={titulo} maxLength={200} autoFocus onChange={e => setTitulo(e.target.value)} /></Campo>
           <MdEditor valor={descricao} onMudar={setDescricao} rotulo="Descrição" plano={codigo} referencias={refs} linhas={4}
             placeholder={tipo === 'risco' ? 'Se acontecer o quê, então o quê. Causa, evento e efeito.' : tipo === 'problema' ? 'O que aconteceu e o que afeta.' : tipo === 'premissa' ? 'O que se supõe verdadeiro.' : 'O que foi decidido.'} />
           {(tipo === 'risco' || tipo === 'problema') && (
-            <div className="form-grade">
+            <div className="form-grid">
               {tipo === 'risco' && <Campo rotulo="Probabilidade" htmlFor="rk-p"><Escolha id="rk-p" valor={prob} vazio="Avaliar" opcoes={[1, 2, 3, 4, 5].map(k => ({ valor: k as number | null, rotulo: `${k} ${PROB[k]}` }))} onMudar={setProb} /></Campo>}
               <Campo rotulo="Impacto" htmlFor="rk-i"><Escolha id="rk-i" valor={imp} vazio="Avaliar" opcoes={[1, 2, 3, 4, 5].map(k => ({ valor: k as number | null, rotulo: `${k} ${IMP[k]}` }))} onMudar={setImp} /></Campo>
               {tipo === 'risco' && <Campo rotulo="Estratégia" htmlFor="rk-e"><Escolha id="rk-e" valor={estrategia} vazio="Escolher" opcoes={(Object.keys(ESTRATEGIA) as NonNullable<Risco['estrategia']>[]).map(k => ({ valor: k as Risco['estrategia'], rotulo: ESTRATEGIA[k] }))} onMudar={setEstrategia} /></Campo>}
-              {tipo === 'risco' && n.e !== null && <div className="rk-exp"><span className="mini">Exposição</span><Pill tom={n.tom}>{n.rotulo} {n.e}</Pill></div>}
+              {tipo === 'risco' && n.e !== null && <div className="rk-exp"><span className="n-ajuda">Exposição</span><Estado tom={n.tom}>{n.rotulo} {n.e}</Estado></div>}
             </div>
           )}
           {tipo === 'risco' && <Campo rotulo="Gatilho" htmlFor="rk-g" ajuda="O sinal de que o risco está para acontecer."><input id="rk-g" value={gatilho} onChange={e => setGatilho(e.target.value)} /></Campo>}
           <MdEditor valor={resposta} onMudar={setResposta} rotulo={TIPO[tipo].resposta} plano={codigo} referencias={refs} linhas={4}
             placeholder="- [ ] Ações com dono e data. @ menciona, # cita uma tarefa." />
-          <div className="form-grade">
+          <div className="form-grid">
             <Campo rotulo="Responsável" htmlFor="rk-r"><Escolha id="rk-r" valor={responsavel} opcoes={pessoas} onMudar={setResponsavel} vazio="Sem responsável" /></Campo>
             <Campo rotulo="Status" htmlFor="rk-s"><Escolha id="rk-s" valor={status} opcoes={(Object.keys(STATUS) as Risco['status'][]).map(k => ({ valor: k, rotulo: STATUS[k] }))} onMudar={setStatus} /></Campo>
             <Campo rotulo="Revisar em" htmlFor="rk-rev"><CampoData id="rk-rev" valor={revisar} onMudar={setRevisar} /></Campo>
@@ -284,8 +284,8 @@ function EditorRisco({ r, tipoNovo, onFechar }: { r: Risco | null; tipoNovo: Tip
           <Campo rotulo="Tarefas ligadas">
             <div className="tf-pessoas">
               {ativs.map(a => { const it = pc.porId.get(a); return (
-                <span key={a} className="pessoa-chip"><span className="cod">{it?.codigo ?? '?'}</span> {it?.titulo ?? ''}
-                  <button className="icbtn sm" aria-label={`Desligar ${it?.codigo ?? ''}`} onClick={() => setAtivs(x => x.filter(y => y !== a))}><Ic n="fechar" /></button>
+                <span key={a} className="pessoa-chip"><span className="n-cod">{it?.codigo ?? '?'}</span> {it?.titulo ?? ''}
+                  <button className="n-bic p" aria-label={`Desligar ${it?.codigo ?? ''}`} onClick={() => setAtivs(x => x.filter(y => y !== a))}><Ic n="fechar" /></button>
                 </span>
               ); })}
               <Escolha valor={null} vazio="Ligar tarefa" rotulo="Ligar tarefa" opcoes={tarefasOp} onMudar={v => { if (v) setAtivs(x => [...x, v]); }} />
@@ -293,7 +293,6 @@ function EditorRisco({ r, tipoNovo, onFechar }: { r: Risco | null; tipoNovo: Tip
           </Campo>
         </div>
       )}
-      {elemento}
-    </Dialogo>
+    </Janela>
   );
 }

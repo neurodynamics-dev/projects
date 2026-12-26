@@ -5,7 +5,8 @@
    cronograma. O TRB-5 vai por sprint, sem horas, e ainda não entregou
    nada: o valor agregado dele fica no prazo, em porcentagem do trabalho, e
    as pessoas das tarefas vão só em FTE. E o plano que deixa de lançar
-   horas guarda as que já tem. */
+   horas guarda as que já tem. A linguagem da casa não usa ponto médio: a
+   sprint e a data vão separadas por vírgula. */
 
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './base';
@@ -23,7 +24,7 @@ test.describe('com horas (o Équio)', () => {
 
   test('a sprint atual: o que entregou e o que falta entregar até o fim dela', async ({ page }) => {
     const sprint = painel(page, 'Sprint atual: S24');
-    await expect(sprint).toContainText('23/11 a 06/12 · dia útil 10 de 10');
+    await expect(sprint).toContainText('23/11 a 06/12, dia útil 10 de 10');
     const numero = (rotulo: string) => sprint.locator('.indice').filter({ hasText: rotulo });
     await expect(numero('Entregues')).toContainText('0');
     await expect(numero('A entregar')).toContainText('1 atrasada');
@@ -32,7 +33,9 @@ test.describe('com horas (o Équio)', () => {
     const aEntregar = sprint.getByRole('list');
     await expect(aEntregar.getByRole('listitem')).toHaveCount(1);
     await expect(aEntregar).toContainText('Firmware de controle');
-    await expect(aEntregar).toContainText('Atrasada: o término era 3 dez · Bruno Tavares');
+    // na lista da NRO UI, quem responde fica embaixo do título e o prazo, no fim da linha
+    await expect(aEntregar).toContainText('Bruno Tavares');
+    await expect(aEntregar).toContainText('Atrasada: o término era 3 dez');
     await expect(sprint).toContainText('A próxima, S25, vai de 07/12 a 20/12 e tem 2 tarefas para começar.');
   });
 
@@ -44,7 +47,7 @@ test.describe('com horas (o Équio)', () => {
     await expect(grafico).toContainText('média 1');
     // a dica de cada sprint, no mouse e no teclado
     await grafico.getByRole('img', { name: /^S21,/ }).hover();
-    await expect(page.getByRole('tooltip')).toHaveText(/S21 · 12\/10 a 25\/10\s*2 entregas/);
+    await expect(page.getByRole('tooltip')).toHaveText(/S21, 12\/10 a 25\/10\s*2 entregas/);
     await grafico.getByRole('img', { name: /^S24,/ }).focus();
     await expect(page.getByRole('tooltip')).toContainText('0 entregas até agora');
     await expect(grafico.getByRole('img', { name: /^S24,/ })).toHaveAccessibleName('S24, 23/11 a 06/12: 0 entregas até agora (em andamento)');
@@ -55,15 +58,16 @@ test.describe('com horas (o Équio)', () => {
     await expect(tabela.getByRole('row', { name: /S23/ })).toContainText('09/11 a 22/11');
     await expect(tabela.getByRole('row', { name: /Média das sprints fechadas/ })).toContainText('1');
 
-    await expect(valorDe(ritmo, 'Pelo cronograma')).toHaveText('S32 · 22 mar 2027');
+    await expect(valorDe(ritmo, 'Pelo cronograma')).toHaveText('S32, 22 mar 2027');
     await expect(valorDe(ritmo, 'Pelo ritmo das entregas')).toHaveText('S31 em metade das simulações; S34 com 85% de confiança');
-    await expect(valorDe(ritmo, 'Fim desejado')).toHaveText('S33 · 31 mar 2027');
-    await expect(valorDe(ritmo, 'Linha de base')).toHaveText('S32 · 16 mar 2027');
+    await expect(valorDe(ritmo, 'Fim desejado')).toHaveText('S33, 31 mar 2027');
+    await expect(valorDe(ritmo, 'Linha de base')).toHaveText('S32, 16 mar 2027');
     await expect(ritmo).toContainText('as entregas de uma das sprints fechadas do gráfico (S20 a S23), até cobrir as 7 tarefas abertas');
   });
 
   test('o término previsto é uma sprint, e o desvio da linha de base também', async ({ page }) => {
-    const termino = page.locator('.metrica').filter({ hasText: 'Término previsto' });
+    // cada número da visão geral é um widget da NRO UI, uma região com nome
+    const termino = painel(page, 'Término previsto');
     await expect(termino.locator('.val')).toHaveText('S32');
     await expect(termino).toContainText('22 mar 2027');
     // 4 dias úteis numa sprint de 10
@@ -79,7 +83,7 @@ test.describe('com horas (o Équio)', () => {
     await expect(va.locator('.indice .rot')).toHaveText(['SPI', 'CPI', 'SPI(t)', 'TCPI']);
     await expect(valorDe(va, 'Realizado (AC)')).toHaveText('243 h');
     await expect(valorDe(va, 'SV(t)')).toHaveText('−1,5 sprint (−20,6 dias corridos)');
-    await expect(valorDe(va, 'Término projetado pelo SPI(t)')).toHaveText('S38 · 8 jun 2027');
+    await expect(valorDe(va, 'Término projetado pelo SPI(t)')).toHaveText('S38, 8 jun 2027');
     await expect(va.getByText('Curva S (horas acumuladas)')).toBeVisible();
     await expect(painel(page, 'Riscos e horas')).toContainText('Horas lançadas');
   });
@@ -106,7 +110,7 @@ test('sem horas (o TRB-5): o valor agregado fica no prazo, em porcentagem do tra
   await expect(ritmo).toContainText('Nenhuma tarefa entregue de S23 a S24');
   await expect(ritmo.getByRole('group', { name: 'Entregas por sprint' })).toHaveCount(0);
   await expect(valorDe(ritmo, 'Pelo ritmo das entregas')).toHaveText('Prever pelo ritmo pede 3 sprints fechadas desde o começo do plano; há 1.');
-  await expect(valorDe(ritmo, 'Pelo cronograma')).toHaveText('S25 · 18 dez');
+  await expect(valorDe(ritmo, 'Pelo cronograma')).toHaveText('S25, 18 dez');
 });
 
 test('as pessoas de uma tarefa: em FTE no plano por sprint, com o trabalho em horas no que lança horas', async ({ page }) => {

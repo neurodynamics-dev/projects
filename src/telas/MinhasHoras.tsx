@@ -12,7 +12,8 @@ import { useSessao } from '../lib/sessao';
 import { sb } from '../lib/supabase';
 import type { Hora } from '../lib/tipos';
 import { dia, hoje, inicioSemana, iso } from '../motor/datas';
-import { Alerta, Cab, Campo, Dialogo, Erro, Escolha, Esqueleto, type Opcao, useAvisos, Vazio } from '../ui/comum';
+import { Cabecalho, Campo, Erro, Escolha, Esqueleto, Janela, Nota, type Opcao, Vazio } from '../ui/blocos';
+import { useAvisos } from '../ui/comum';
 import { Ic } from '../ui/icones';
 import { PillEstado } from './plano/Horas';
 
@@ -95,42 +96,42 @@ export default function MinhasHoras() {
     const t = l.atividade_id ? titulos.data?.get(l.atividade_id) ?? minhas.data?.find(m => m.id === l.atividade_id) : null;
     return (
       <span className="mh-rot">
-        {t ? <a href={`#/t/${t.codigo}`}><span className="cod">{t.codigo}</span> {t.titulo}</a> : <span>{l.atividade_id ? 'Tarefa' : 'Sem tarefa'}</span>}
-        <span className="mini">{p ? `${p.codigo} ${p.nome}` : ''}</span>
+        {t ? <a href={`#/t/${t.codigo}`}><span className="n-cod">{t.codigo}</span> {t.titulo}</a> : <span>{l.atividade_id ? 'Tarefa' : 'Sem tarefa'}</span>}
+        <span className="n-ajuda">{p ? `${p.codigo} ${p.nome}` : ''}</span>
       </span>
     );
   };
 
-  if (!eu) return <Vazio icone="alerta" titulo="Conta sem registro" texto="Sua conta ainda não está ligada a um registro de membro." />;
+  if (!eu) return <Vazio titulo="Conta sem registro" texto="Sua conta ainda não está ligada a um registro de membro." />;
 
   return (
     <>
-      <Cab titulo="Minhas horas" lead="A folha da semana: digite as horas de cada tarefa no dia. As aprovadas pela gestão do plano ficam travadas." />
-      <div className="ferramentas">
-        <button className="icbtn" aria-label="Semana anterior" onClick={() => { setSemana(x => x - 7); setExtras([]); }}><Ic n="esquerda" /></button>
+      <Cabecalho titulo="Minhas horas" lead="A folha da semana: digite as horas de cada tarefa no dia. As aprovadas pela gestão do plano ficam travadas." />
+      <div className="n-barra">
+        <button className="n-bic" aria-label="Semana anterior" onClick={() => { setSemana(x => x - 7); setExtras([]); }}><Ic n="esquerda" /></button>
         <span className="rc-periodo">{dataMedia(de)} a {dataMedia(ate)}</span>
-        <button className="icbtn" aria-label="Próxima semana" disabled={de >= iso(inicioSemana(hoje()))} onClick={() => { setSemana(x => x + 7); setExtras([]); }}><Ic n="direita" /></button>
+        <button className="n-bic" aria-label="Próxima semana" disabled={de >= iso(inicioSemana(hoje()))} onClick={() => { setSemana(x => x + 7); setExtras([]); }}><Ic n="direita" /></button>
         {semana !== inicioSemana(hoje()) && <button className="btn ghost mini" onClick={() => { setSemana(inicioSemana(hoje())); setExtras([]); }}><Ic n="hoje" />Esta semana</button>}
         <span className="total">{horas(total)} na semana</span>
         {(anterior.data?.length ?? 0) > 0 && <button className="btn ghost mini" onClick={copiarAnterior}><Ic n="copiar" />Linhas da semana passada</button>}
-        {algumComHoras && <button className="btn claro mini" onClick={() => setAdicionando(true)}><Ic n="mais" />Linha</button>}
+        {algumComHoras && <button className="btn solid mini" onClick={() => setAdicionando(true)}><Ic n="mais" />Linha</button>}
       </div>
       {recusadas.length > 0 && (
-        <Alerta tom="critical" titulo={`${recusadas.length} ${recusadas.length === 1 ? 'lançamento recusado' : 'lançamentos recusados'}`}>
+        <Nota tom="erro" titulo={`${recusadas.length} ${recusadas.length === 1 ? 'lançamento recusado' : 'lançamentos recusados'}`}>
           {recusadas.map(h => `${dataBr(h.data)}: ${(h.motivo ?? 'sem motivo').trim().replace(/[.!]+$/, '')}`).join('. ')}. Corrija o valor para enviar de novo.
-        </Alerta>
+        </Nota>
       )}
       {q.isLoading ? <Esqueleto /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : !linhas.length ? (
         carteira.data && !algumComHoras ? (
-          <Vazio icone="horas" titulo="Nenhum plano seu lança horas" texto="Os planos vão por sprint: o andamento se acompanha pelas tarefas entregues em cada sprint, sem horas. Quem gere um plano pode ligar as horas nos ajustes dele." />
+          <Vazio titulo="Nenhum plano seu lança horas" texto="Os planos vão por sprint: o andamento se acompanha pelas tarefas entregues em cada sprint, sem horas. Quem gere um plano pode ligar as horas nos ajustes dele." />
         ) : (
-          <Vazio icone="horas" titulo="Nenhuma linha nesta semana" texto="Inclua uma linha com a tarefa (ou o plano) em que trabalhou.">
-            <button className="btn claro mini" onClick={() => setAdicionando(true)}><Ic n="mais" />Linha</button>
+          <Vazio titulo="Nenhuma linha nesta semana" texto="Inclua uma linha com a tarefa (ou o plano) em que trabalhou.">
+            <button className="btn solid mini" onClick={() => setAdicionando(true)}><Ic n="mais" />Linha</button>
           </Vazio>
         )
       ) : (
-        <div className="tabela-rola">
-          <table className="tabela mh-folha">
+        <div className="n-rola">
+          <table className="n-tabela mh-folha">
             <thead>
               <tr>
                 <th>Tarefa</th>
@@ -209,13 +210,13 @@ function NovaLinha({ onFechar, existentes, onIncluir }: { onFechar: () => void; 
     onFechar();
   };
   return (
-    <Dialogo aberto onFechar={onFechar} titulo="Incluir linha"
-      rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn claro" disabled={!escolha} onClick={incluir}>Incluir</button></>}>
+    <Janela aberto onFechar={onFechar} titulo="Incluir linha"
+      rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn solid" disabled={!escolha} onClick={incluir}>Incluir</button></>}>
       <Campo rotulo="Tarefa ou plano" htmlFor="mh-linha" ajuda="Suas tarefas abertas nos planos que lançam horas e, para gestão e reuniões, o plano sem tarefa.">
         <Escolha id="mh-linha" valor={escolha} opcoes={opcoes} onMudar={setEscolha} vazio="Escolha" />
       </Campo>
-      {minhas.isLoading && <p className="mini">Carregando suas tarefas.</p>}
-    </Dialogo>
+      {minhas.isLoading && <p className="n-ajuda">Carregando suas tarefas.</p>}
+    </Janela>
   );
 }
 

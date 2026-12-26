@@ -1,276 +1,213 @@
-/* A casca do app: o menu lateral do DS (SideMenu), igual ao do SOMA. No
-   desktop recolhe para o trilho de ícones (a escolha fica em nd.menu); no
-   celular vira gaveta puxada pela barra de topo. No pé, o sino, o tema e
-   a conta. */
+/* A casca: a mesma do SOMA, com a assinatura do Projects. Barra no alto
+   (menu, plataformas, busca, sino, aparência e conta) e o menu à esquerda,
+   que recolhe para os ícones; no celular ele vira gaveta e os lugares do
+   dia ficam na barra de baixo. O desenho é todo da biblioteca. */
 
-import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { PORTAL_URL, PROJECTS_URL, VERSAO } from '../config';
-import { sb } from '../lib/supabase';
-import { chaves, useCarteira, useConfig, useNotificacoes } from '../lib/consultas';
-import { relativo } from '../lib/formato';
-import { destino, ir, useCaminho } from '../lib/rota';
+import { PORTAL_URL, VERSAO } from '../config';
+import { useCarteira, useConfig, useNotificacoes, usePlano } from '../lib/consultas';
+import { useCaminho } from '../lib/rota';
 import { useContaSessao, useSessao } from '../lib/sessao';
 import { useTema } from '../lib/tema';
-import { Avatar } from './comum';
-import { Ic, type NomeIcone } from './icones';
+import { BotaoIcone, Retrato } from './blocos';
+import { type Espaco, espacos, type Filho } from './espacos';
+import { Ic } from './icones';
+import { junta } from './junta';
+import type { ItemMenu } from './nro';
+import { Notificacoes } from './Notificacoes';
+import { lembrar, Paleta } from './Paleta';
 
 const CHAVE_MENU = 'nd.menu';
 const PAPEIS: Record<string, string> = {
   admin: 'Administração', pessoal: 'Depto. de Pessoal', lideranca: 'Liderança', selecao: 'Comitê de Seleção', leitura: 'Consulta',
 };
 
-function comecaRecolhido(): boolean {
+/** Os outros sistemas do ecossistema: mesma conta, mesma linguagem. */
+const PLATAFORMAS: ItemMenu[] = [
+  { texto: 'SOMA', detalhe: 'Pessoas, acessos, pedidos e bens', href: PORTAL_URL },
+  { texto: 'Projects', detalhe: 'Projetos, do escopo à entrega', marcado: true, fazer: () => { location.hash = '#/'; } },
+  { texto: 'Studio', detalhe: 'Publicações e banco de imagens', href: `${PORTAL_URL}/#/studio` },
+  { texto: 'LABBIO', detalhe: 'O laboratório e a sala', href: `${PORTAL_URL}/labbio` },
+  { texto: 'Brand', detalhe: 'Manual e peças da marca', href: 'https://brand.neurodynamics.dev' },
+  { texto: 'Auth', detalhe: 'Conferir documentos emitidos', href: 'https://auth.neurodynamics.dev' },
+  { texto: 'Site', detalhe: 'neurodynamics.dev', href: 'https://neurodynamics.dev' },
+];
+
+const MOVEL = window.matchMedia('(max-width:900px)');
+
+function comecaFino(): boolean {
   try { const v = localStorage.getItem(CHAVE_MENU); if (v) return v === 'recolhido'; } catch { /* sem armazenamento */ }
-  return window.innerWidth < 1280;
+  return window.innerWidth < 1180;
 }
 
-const movel = () => window.matchMedia('(max-width:900px)').matches;
+const Numero = ({ n }: { n?: number }) => (n ? <span className="n-n">{n > 99 ? '99+' : n}</span> : null);
+
+function Filhos({ filhos }: { filhos: Filho[] }) {
+  return filhos.map(f => (
+    <a key={f.href} href={f.href} aria-current={f.atual ? 'page' : undefined}>
+      {f.rot}{!!f.n && <span className="n-n" title={f.dica}>{f.n}</span>}
+    </a>
+  ));
+}
+
+function LugarDoMenu({ e, fino }: { e: Espaco; fino: boolean }) {
+  const filhoAtual = e.filhos?.some(f => f.atual);
+  return (
+    <div>
+      <a className={junta('n-espaco', e.aberto && 'aberto')} href={e.href} aria-current={e.aberto && (!filhoAtual || fino) ? 'page' : undefined}
+        aria-label={fino ? e.rot : undefined} data-dica={fino ? e.rot : undefined} data-dica-lado="direita">
+        <Ic n={e.n} /><span className="rot">{e.rot}</span>
+      </a>
+      {e.aberto && !!e.filhos?.length && !fino && (
+        <div className="n-filhos" role="navigation" aria-label={e.nomeDosFilhos}><Filhos filhos={e.filhos} /></div>
+      )}
+    </div>
+  );
+}
 
 export function Casca({ children }: { children: ReactNode }) {
   const s = useSessao();
   const { sair } = useContaSessao();
   const caminho = useCaminho();
   const [tema, alternarTema] = useTema();
-  const [recolhido, setRecolhido] = useState(comecaRecolhido);
+  const [fino, setFino] = useState(comecaFino);
+  const [movel, setMovel] = useState(MOVEL.matches);
   const [gaveta, setGaveta] = useState(false);
   const [sino, setSino] = useState(false);
-  const [abertas, setAbertas] = useState<Set<string>>(new Set(['planos']));
-  const lateral = useRef<HTMLElement>(null);
+  const [buscando, setBuscando] = useState(false);
+  const trilho = useRef<HTMLElement>(null);
+  const lugar = useRef<HTMLElement>(null);
   const carteira = useCarteira();
-  // o link da configuração: só para quem a muda (admin, liderança e PMO)
   const config = useConfig();
   const notif = useNotificacoes(s.perfil.registro);
   const naoLidas = (notif.data ?? []).filter(n => !n.lida).length;
 
+  useEffect(() => { const f = () => setMovel(MOVEL.matches); MOVEL.addEventListener('change', f); return () => MOVEL.removeEventListener('change', f); }, []);
+  // trocar de tela guarda a gaveta e volta ao alto
+  useEffect(() => { setGaveta(false); setSino(false); lembrar(caminho); }, [caminho]);
+  // a gaveta fechada fica fora do alcance do teclado e do leitor de tela
+  useEffect(() => { if (trilho.current) trilho.current.inert = movel && !gaveta; }, [movel, gaveta]);
   useEffect(() => {
-    document.body.classList.toggle('lt-recolhida', recolhido);
-    return () => document.body.classList.remove('lt-recolhida');
-  }, [recolhido]);
-  useEffect(() => {
-    document.body.classList.toggle('menu-open', gaveta);
-    if (lateral.current) lateral.current.inert = movel() && !gaveta;
+    if (!gaveta) return;
+    trilho.current?.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setGaveta(false); document.getElementById('burger')?.focus(); } };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
   }, [gaveta]);
+  // a barra abre a busca de qualquer lugar, menos de onde se escreve
   useEffect(() => {
-    const mq = window.matchMedia('(max-width:900px)');
-    const f = () => { if (lateral.current) lateral.current.inert = mq.matches && !document.body.classList.contains('menu-open'); };
-    f();
-    mq.addEventListener('change', f);
-    return () => mq.removeEventListener('change', f);
+    const f = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+      if ((e.target as HTMLElement).closest?.('input,textarea,select,[contenteditable]')) return;
+      e.preventDefault();
+      setBuscando(true);
+    };
+    document.addEventListener('keydown', f);
+    return () => document.removeEventListener('keydown', f);
   }, []);
-  // trocar de tela fecha a gaveta
-  useEffect(() => { setGaveta(false); setSino(false); }, [caminho]);
-
-  const alternarLateral = () => {
-    const r = !recolhido;
-    document.body.classList.add('lt-animando');
-    setRecolhido(r);
-    try { localStorage.setItem(CHAVE_MENU, r ? 'recolhido' : 'aberto'); } catch { /* ok */ }
-    window.setTimeout(() => { document.body.classList.remove('lt-animando'); window.dispatchEvent(new Event('resize')); }, 260);
-  };
-
-  // o voo do trilho abre ao lado do ícone, alinhado com ele e dentro da janela
-  const ajustarVoo = (sec: HTMLElement) => {
-    if (!document.body.classList.contains('lt-recolhida') || movel()) return;
-    const sub = sec.querySelector<HTMLElement>(':scope > .lt-sub');
-    const voo = sub?.firstElementChild as HTMLElement | null;
-    if (!sub || !voo) return;
-    voo.style.maxHeight = '';
-    const folga = 10, cabe = window.innerHeight - 2 * folga;
-    if (voo.offsetHeight > cabe) voo.style.maxHeight = `${cabe}px`;
-    const linha = sec.querySelector('.lt-linha')!.getBoundingClientRect();
-    sub.style.top = `${Math.max(folga, Math.min(linha.top - 4, window.innerHeight - folga - voo.offsetHeight))}px`;
-  };
 
   const planos = useMemo(() => (carteira.data ?? [])
     .filter(p => p.plano_id && p.vejo && p.ativo)
-    .sort((a, b) => a.codigo.localeCompare(b.codigo)), [carteira.data]);
-  const planoAtual = /^\/p\/([^/]+)/.exec(caminho)?.[1] ?? null;
-  // os planos vão por sprint; Minhas horas só aparece quando algum plano lança horas
-  const comHoras = planos.some(p => p.lanca_horas);
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt')), [carteira.data]);
+  const codigo = /^\/p\/([^/]+)/.exec(caminho)?.[1]?.toUpperCase() ?? null;
+  const atual = (codigo && carteira.data?.find(p => p.codigo.toUpperCase() === codigo && p.plano_id)) || null;
+  // a mesma leitura que a tela do plano faz: os números do menu saem dela
+  const dados = usePlano(atual?.plano_id).data;
+  const blocos = useMemo(() => espacos({
+    caminho, planos, atual, dados, comHoras: planos.some(p => p.lanca_horas), configura: !!config.data?.pode_editar,
+  }), [caminho, planos, atual, dados, config.data?.pode_editar]);
+  const aberto = blocos.flatMap(b => b.itens).find(e => e.aberto);
+  const faixa = aberto?.filhos && aberto.filhos.length > 1 && aberto.filhos.some(f => f.atual) ? aberto : null;
+  const estreito = fino || movel;
 
-  const item = (href: string, n: NomeIcone, rotulo: string, ativo: boolean) => (
-    <div className={`lt-sec${ativo ? ' ativa' : ''}`} onMouseOver={e => ajustarVoo(e.currentTarget)} onFocus={e => ajustarVoo(e.currentTarget)}>
-      <div className="lt-linha">
-        <a className="lt-item" href={href} aria-current={ativo ? 'page' : undefined}>
-          <Ic n={n} /><span className="lt-rot">{rotulo}</span>
-        </a>
-      </div>
-      <div className="lt-sub lt-dica"><div className="lt-voo"><span className="lt-voo-tit">{rotulo}</span></div></div>
-    </div>
-  );
+  // o nome da aba diz a tela: "Quadro, Équio | Projects"
+  const solto = /^\/[tr]\/([^/]+)/.exec(caminho)?.[1]?.toUpperCase();
+  const aba = solto ?? [aberto?.filhos?.find(f => f.atual)?.rot, aberto?.rot].filter(Boolean).join(', ');
+  useEffect(() => { document.title = aba ? `${aba} | Projects` : 'Projects | NeuroDynamics'; }, [aba]);
 
-  const papel = PAPEIS[s.perfil.papeis[0]] ?? s.eu?.cargo ?? 'Membro';
+  // numa faixa que não cabe na largura, o item atual fica à vista
+  useEffect(() => {
+    const nav = lugar.current, at = nav?.querySelector<HTMLElement>('[aria-current]');
+    if (nav && at && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = at.offsetLeft - nav.offsetLeft - nav.clientWidth / 2 + at.offsetWidth / 2;
+  }, [caminho, estreito, faixa]);
+
+  const recolher = () => {
+    const f = !fino;
+    setFino(f);
+    try { localStorage.setItem(CHAVE_MENU, f ? 'recolhido' : 'aberto'); } catch { /* ok */ }
+    window.setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
+  };
+
   const nome = s.perfil.nome || s.eu?.nome || s.email || 'Conta';
+  const papel = PAPEIS[s.perfil.papeis[0]] ?? s.eu?.cargo ?? 'Membro';
+  const abrirConta = (bt: HTMLElement) => NRO.menu(bt, [
+    { eu: { nome, foto_url: s.eu?.foto_url }, detalhe: `${papel}, ${s.email ?? ''}`.replace(/, $/, '') }, '-',
+    { texto: 'Minha conta no SOMA', icone: 'pessoa', href: `${PORTAL_URL}/#/conta`, fora: true },
+    { texto: 'Avisos que recebo', icone: 'aviso', href: `${PORTAL_URL}/#/conta/avisos`, fora: true }, '-',
+    { linha: 'Aparência', opcoes: [['claro', 'Claro'], ['escuro', 'Escuro'], ['sistema', 'Auto']], valor: NRO.temaEscolhido(), aoMudar: v => NRO.tema(v as 'claro') }, '-',
+    { texto: 'Sair da conta', icone: 'sair', fazer: () => void sair() },
+  ], { rotulo: 'Sua conta' });
+
+  const fecharSino = useCallback(() => setSino(false), []);
+  const rotuloSino = naoLidas ? `Notificações, ${naoLidas} novas` : 'Notificações';
+  const pe = blocos.flatMap(b => b.itens).filter(e => e.k !== 'plano' && e.k !== 'config').sort((a, b) => ORDEM_PE.indexOf(a.k) - ORDEM_PE.indexOf(b.k));
 
   return (
     <>
-      <header className="nd-lateral" id="lateral" ref={lateral}>
-        <div className="lt-topo">
-          <a className="lt-marca" href="#/" aria-label="Início do Projects" aria-current={caminho === '/' ? 'page' : undefined}>
-            <img className="lt-imagotipo" src={tema === 'claro' ? '/marca/imagotipo-preto.png' : '/marca/imagotipo-branco.webp'} alt="NeuroDynamics" />
-            <span className="lt-app">Projects</span>
-          </a>
-          <button className="lt-recolher" onClick={alternarLateral} aria-controls="lateral" aria-expanded={!recolhido}
-            aria-label={recolhido ? 'Expandir o menu' : 'Recolher o menu'} title={recolhido ? 'Expandir o menu' : 'Recolher o menu'}>
-            <img className="lt-simbolo" src={tema === 'claro' ? '/marca/icon-square-solid-black.svg' : '/marca/icon-square-solid-white.svg'} alt="" />
-            <Ic n="recolher" className="ic recolhe" />
-            <Ic n="expandir" className="ic expande" />
+      <a className="salto" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Pular para o conteúdo</a>
+      <div className={junta('n-app', fino && 'fino', gaveta && 'gaveta')} id="app">
+        <header className="n-topo">
+          <button type="button" id="burger" className="n-bic" onClick={() => setGaveta(g => !g)} aria-controls="lateral" aria-expanded={gaveta}
+            aria-label={gaveta ? 'Fechar o menu' : 'Abrir o menu'}><Ic n="menu" /></button>
+          <button type="button" id="lt-recolher" className="n-bic" onClick={recolher} aria-controls="lateral" aria-expanded={!fino}
+            aria-label={fino ? 'Expandir o menu' : 'Recolher o menu'} data-dica={fino ? 'Expandir o menu' : 'Recolher o menu'}><Ic n={fino ? 'expandir' : 'recolher'} /></button>
+          <button type="button" className="n-marca" aria-haspopup="menu" aria-label="NeuroDynamics Projects, trocar de plataforma"
+            onClick={e => NRO.menu(e.currentTarget, [{ titulo: 'Plataformas' }, ...PLATAFORMAS], { rotulo: 'Plataformas da NeuroDynamics' })}>
+            <img src="/ui/marca/projects.svg" alt="" height="22" /><Ic n="baixo" />
           </button>
-        </div>
-        <nav className="lt-nav" aria-label="Menu principal">
-          {item('#/', 'carteira', 'Carteira', caminho === '/')}
-          {item('#/minhas', 'tarefas', 'Minhas tarefas', caminho === '/minhas')}
-          {(comHoras || caminho === '/horas') && item('#/horas', 'horas', 'Minhas horas', caminho === '/horas')}
-          {item('#/carga', 'carga', 'Carga da equipe', caminho.startsWith('/carga') || caminho.startsWith('/pessoas'))}
-          <div className={`lt-sec${planoAtual ? ' ativa' : ''}${abertas.has('planos') ? ' aberta' : ''}`}
-            onMouseOver={e => ajustarVoo(e.currentTarget)} onFocus={e => ajustarVoo(e.currentTarget)}>
-            <div className="lt-linha">
-              <a className="lt-item tem-filhos" href={planos[0] ? `#/p/${planos[0].codigo}` : '#/'}
-                onClick={e => { if (!recolhido || movel()) { e.preventDefault(); setAbertas(a => { const n = new Set(a); if (n.has('planos')) n.delete('planos'); else n.add('planos'); return n; }); } }}>
-                <Ic n="plano" /><span className="lt-rot">Planos</span>
-              </a>
-              <button className="lt-seta" aria-label={abertas.has('planos') ? 'Fechar a lista de planos' : 'Abrir a lista de planos'}
-                aria-expanded={abertas.has('planos')}
-                onClick={() => setAbertas(a => { const n = new Set(a); if (n.has('planos')) n.delete('planos'); else n.add('planos'); return n; })}>
-                <Ic n="direita" />
-              </button>
-            </div>
-            <div className="lt-sub">
-              <div className="lt-voo">
-                <span className="lt-voo-tit">Planos</span>
-                {planos.length === 0 && <span className="lt-filho"><span className="nm">{carteira.isLoading ? 'Carregando' : 'Nenhum plano aberto'}</span></span>}
-                {planos.slice(0, 30).map(p => (
-                  <a key={p.id} className="lt-filho" href={`#/p/${p.codigo}`} aria-current={planoAtual === p.codigo ? 'page' : undefined} title={p.nome}>
-                    <span className="nm">{p.nome}</span><span className="pf">{p.codigo}</span>
-                  </a>
-                ))}
+          <button type="button" className="n-pedir" aria-haspopup="dialog" aria-label="Buscar plano, tarefa ou pessoa" aria-keyshortcuts="/" onClick={() => setBuscando(true)}>
+            <Ic n="busca" /><span>Buscar plano, tarefa ou pessoa</span><kbd aria-hidden="true">/</kbd>
+          </button>
+          <button type="button" id="sino" className="n-bic" onClick={() => setSino(v => !v)} aria-expanded={sino} aria-haspopup="dialog" aria-label={rotuloSino} data-dica={sino ? undefined : 'Notificações'}>
+            <Ic n="sino" /><Numero n={naoLidas} />
+          </button>
+          <BotaoIcone className="so-largo" n={tema === 'claro' ? 'lua' : 'sol'} rotulo={tema === 'claro' ? 'Usar o tema escuro' : 'Usar o tema claro'} onClick={alternarTema} />
+          <button type="button" className="n-conta" aria-haspopup="menu" aria-label={`Sua conta, ${nome}`} onClick={e => abrirConta(e.currentTarget)}>
+            <Retrato registro={s.perfil.registro} decorativo />
+          </button>
+        </header>
+
+        <aside className="n-trilho" id="lateral" ref={trilho}>
+          <nav aria-label="Menu principal">
+            {blocos.map(b => (
+              <div key={b.nome} className="n-bloco" role="group" aria-label={b.nome}>
+                <span className="n-bloco-nome" aria-hidden="true">{b.nome}</span>
+                {b.itens.map(e => <LugarDoMenu key={e.k} e={e} fino={fino && !movel} />)}
               </div>
-            </div>
-          </div>
-          {config.data?.pode_editar && item('#/config', 'ajustes', 'Configuração', caminho === '/config')}
-          <span className="lt-divisor">Ecossistema</span>
-          <div className="lt-sec" onMouseOver={e => ajustarVoo(e.currentTarget)} onFocus={e => ajustarVoo(e.currentTarget)}>
-            <div className="lt-linha">
-              <a className="lt-item" href={PORTAL_URL} target="_blank" rel="noopener noreferrer">
-                <Ic n="soma" /><span className="lt-rot">SOMA</span>
-              </a>
-            </div>
-            <div className="lt-sub lt-dica"><div className="lt-voo"><span className="lt-voo-tit">SOMA, o portal do membro</span></div></div>
-          </div>
+            ))}
+          </nav>
+        </aside>
+        <div className="n-gaveta-veu" onClick={() => setGaveta(false)} aria-hidden="true" />
+
+        <div className="n-principal">
+          {/* as seções do lugar aberto, quando o menu está recolhido ou na gaveta */}
+          {faixa && estreito && <nav className="n-secoes n-lugar" aria-label={faixa.nomeDosFilhos} ref={lugar}><Filhos filhos={faixa.filhos!} /></nav>}
+          <main id="main" tabIndex={-1}>{children}</main>
+          <footer className="n-rodape">
+            <span>Projects {VERSAO}</span>
+            <a href={PORTAL_URL} target="_blank" rel="noopener noreferrer">Abrir o SOMA</a>
+          </footer>
+        </div>
+
+        <nav className="n-pe-m" aria-label="Atalhos">
+          {pe.map(e => <a key={e.k} href={e.href} aria-current={e.aberto ? 'page' : undefined}><Ic n={e.n} />{CURTO[e.k] ?? e.rot}</a>)}
         </nav>
-        <div className="lt-pe">
-          <div className="lt-sec" onMouseOver={e => ajustarVoo(e.currentTarget)} onFocus={e => ajustarVoo(e.currentTarget)}>
-            <div className="lt-linha">
-              <button className="lt-item sino-bt" onClick={() => setSino(v => !v)} aria-expanded={sino} aria-haspopup="dialog"
-                aria-label={naoLidas ? `Notificações, ${naoLidas} novas` : 'Notificações'}>
-                <Ic n="sino" /><span className="lt-rot">Notificações</span>
-                {naoLidas > 0 && <span className="bolha">{naoLidas > 99 ? '99+' : naoLidas}</span>}
-              </button>
-            </div>
-            <div className="lt-sub lt-dica"><div className="lt-voo"><span className="lt-voo-tit">Notificações</span></div></div>
-          </div>
-          <div className="lt-sec lt-conta">
-            <div className="lt-linha">
-              <div className="lt-item lt-eu">
-                <Avatar registro={s.perfil.registro} tamanho={28} decorativo />
-                <span className="lt-rot"><b>{nome}</b><small>{papel}</small></span>
-              </div>
-              <button className="lt-seta lt-tema" onClick={alternarTema} aria-label={`Usar o tema ${tema === 'claro' ? 'escuro' : 'claro'}`}
-                title={`Tema ${tema === 'claro' ? 'escuro' : 'claro'}`}>
-                <Ic n={tema === 'claro' ? 'lua' : 'sol'} />
-              </button>
-              <button className="lt-seta" onClick={() => void sair()} aria-label="Sair da conta" title="Sair da conta"><Ic n="sair" /></button>
-            </div>
-            <div className="lt-sub">
-              <div className="lt-voo">
-                <span className="lt-voo-tit">{nome}</span>
-                <button className="lt-filho" onClick={alternarTema}><span className="nm">Tema {tema === 'claro' ? 'escuro' : 'claro'}</span></button>
-                <button className="lt-filho" onClick={() => void sair()}><span className="nm">Sair da conta</span></button>
-              </div>
-            </div>
-          </div>
-          <div className="lt-versao"><span>Projects {VERSAO}</span></div>
-        </div>
-      </header>
-
-      <div className="lt-topo-m">
-        <button className="tm-bt" onClick={() => setGaveta(g => !g)} aria-controls="lateral" aria-expanded={gaveta}
-          aria-label={gaveta ? 'Fechar o menu' : 'Abrir o menu'}><Ic n="menu" className="" /></button>
-        <a className="tm-marca" href="#/" aria-label="Início do Projects">
-          <img className="lt-imagotipo" src={tema === 'claro' ? '/marca/imagotipo-preto.png' : '/marca/imagotipo-branco.webp'} alt="NeuroDynamics" />
-          <span className="lt-app">Projects</span>
-        </a>
-        <button className="tm-bt" onClick={() => setSino(v => !v)} aria-expanded={sino} aria-haspopup="dialog"
-          aria-label={naoLidas ? `Notificações, ${naoLidas} novas` : 'Notificações'}>
-          <Ic n="sino" className="" />{naoLidas > 0 && <span className="bolha">{naoLidas}</span>}
-        </button>
       </div>
-      <div className="lt-veu" onClick={() => setGaveta(false)} aria-hidden="true" />
-
-      <main className="lt-conteudo" id="conteudo">{children}</main>
-      {sino && <PainelNotificacoes onFechar={() => setSino(false)} />}
+      {sino && <Notificacoes onFechar={fecharSino} />}
+      {buscando && <Paleta blocos={blocos} onFechar={() => setBuscando(false)} />}
     </>
   );
 }
 
-function PainelNotificacoes({ onFechar }: { onFechar: () => void }) {
-  const s = useSessao();
-  const qc = useQueryClient();
-  const notif = useNotificacoes(s.perfil.registro);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const fora = (e: MouseEvent) => {
-      const t = e.target as HTMLElement;
-      if (!ref.current?.contains(t) && !t.closest('.sino-bt,.tm-bt')) onFechar();
-    };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onFechar(); };
-    document.addEventListener('mousedown', fora);
-    document.addEventListener('keydown', esc);
-    ref.current?.focus();
-    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
-  }, [onFechar]);
-
-  const marcar = useCallback(async (ids: number[]) => {
-    if (!ids.length) return;
-    await sb.rpc('notificacoes_marcar_lidas', { p_ids: ids });
-    qc.invalidateQueries({ queryKey: chaves.notificacoes(s.perfil.registro) });
-  }, [qc, s.perfil.registro]);
-
-  const abrir = (id: number, href: string | null) => {
-    void marcar([id]);
-    onFechar();
-    if (!href) return;
-    const d = destino(href, PROJECTS_URL);
-    if ('interno' in d) ir(d.interno);
-    // um caminho do portal (#/...) que não é do Projects abre no SOMA
-    else window.open(d.externo.startsWith('#') ? `${PORTAL_URL}/${d.externo}` : d.externo, '_blank', 'noopener');
-  };
-
-  const lista = notif.data ?? [];
-  const naoLidas = lista.filter(n => !n.lida).map(n => n.id);
-  return createPortal(
-    <div className="notif-pop" ref={ref} role="dialog" aria-label="Notificações" tabIndex={-1}>
-      <div className="notif-topo">
-        <b>Notificações</b>
-        {naoLidas.length > 0 && <button className="btn ghost mini" onClick={() => void marcar(naoLidas)}>Marcar todas como lidas</button>}
-      </div>
-      {notif.isLoading && <p className="notif-vazio">Carregando</p>}
-      {!notif.isLoading && !lista.length && <p className="notif-vazio">Nada por aqui. Menções, prazos e decisões dos seus planos aparecem neste painel.</p>}
-      <ul className="notif-lista">
-        {lista.map(n => (
-          <li key={n.id}>
-            <button className={`notif-item${n.lida ? '' : ' nova'}`} onClick={() => abrir(n.id, n.href)}>
-              <span className="notif-tit">{n.titulo}</span>
-              {n.corpo && <span className="notif-corpo">{n.corpo}</span>}
-              <span className="notif-quando">{relativo(n.criado_em)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="notif-pe">As notificações são as mesmas do SOMA.</p>
-    </div>,
-    document.body,
-  );
-}
+const ORDEM_PE = ['minhas', 'carteira', 'horas', 'carga'];
+const CURTO: Record<string, string> = { minhas: 'Tarefas', horas: 'Horas', carga: 'Carga' };

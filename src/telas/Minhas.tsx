@@ -8,8 +8,8 @@ import { type MinhaTarefa, useCarteira, useMinhasTarefas } from '../lib/consulta
 import { dataMedia, diaDaSemana, relativo } from '../lib/formato';
 import { useSessao } from '../lib/sessao';
 import { dia, hoje, iso } from '../motor/datas';
-import { Cab, COR_PRIORIDADE, Erro, Esqueleto, PRIORIDADE, STATUS_CARTAO, Vazio } from '../ui/comum';
-import { Ic } from '../ui/icones';
+import { Busca, Cabecalho, Erro, Esqueleto, Estado, Marca, Marcavel, Recorte, Secao, Vazio } from '../ui/blocos';
+import { EstadoCartao, MARCA_STATUS, PRIORIDADE, STATUS_CARTAO, TOM_PRIORIDADE } from '../ui/comum';
 
 type Grupo = 'atrasadas' | 'semana' | 'proximas' | 'sem';
 const GRUPOS: { k: Grupo; t: string }[] = [
@@ -47,59 +47,67 @@ export default function Minhas() {
   }, [lista]);
 
   if (!eu) {
-    return <Vazio icone="alerta" titulo="Conta sem registro" texto="Sua conta ainda não está ligada a um registro de membro. Peça ao Depto. de Pessoal para fazer o vínculo no SOMA." />;
+    return <Vazio solto titulo="Conta sem registro" texto="Sua conta ainda não está ligada a um registro de membro. Peça ao Depto. de Pessoal para fazer o vínculo no SOMA." />;
   }
 
   return (
     <>
-      <Cab titulo="Minhas tarefas" lead="Os cartões em que você é responsável ou está junto, de todos os quadros e planos." />
-      <div className="ferramentas">
-        <div className="busca"><Ic n="busca" /><input type="search" placeholder="Buscar" aria-label="Buscar nas minhas tarefas" value={busca} onChange={e => setBusca(e.target.value)} /></div>
-        <div className="seg" role="group" aria-label="Quais">
-          <button className={!concluidas ? 'on' : ''} aria-pressed={!concluidas} onClick={() => setConcluidas(false)}>Abertas</button>
-          <button className={concluidas ? 'on' : ''} aria-pressed={concluidas} onClick={() => setConcluidas(true)}>Concluídas</button>
-        </div>
-        <button className={`chip${soResponsavel ? ' on' : ''}`} aria-pressed={soResponsavel} onClick={() => setSoResponsavel(v => !v)}>Só onde sou responsável</button>
+      <Cabecalho titulo="Minhas tarefas" lead={concluidas || !q.data ? 'Os cartões em que você é responsável ou está junto, de todos os quadros e planos.' : resumo(grupos)} />
+      <div className="n-barra">
+        <Busca rotulo="Buscar nas minhas tarefas" placeholder="Buscar" valor={busca} onMudar={setBusca} />
+        <Recorte rotulo="Quais" atual={concluidas ? 'c' : 'a'} onMudar={k => setConcluidas(k === 'c')} itens={[{ k: 'a', rotulo: 'Abertas' }, { k: 'c', rotulo: 'Concluídas' }]} />
+        <Marcavel ligada={soResponsavel} onMudar={setSoResponsavel}>Só onde sou responsável</Marcavel>
         <span className="total">{lista.length} {lista.length === 1 ? 'tarefa' : 'tarefas'}</span>
       </div>
       {q.isLoading ? <Esqueleto /> : q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : lista.length === 0 ? (
-        <Vazio icone="tarefas" titulo={concluidas ? 'Nada concluído ainda' : 'Nada pendente'} texto={concluidas ? undefined : 'Nenhum cartão aberto com você. Bom momento para olhar o quadro da equipe.'} />
+        <Vazio solto titulo={concluidas ? 'Nada concluído ainda' : 'Nada pendente'} texto={concluidas ? undefined : 'Nenhum cartão aberto com você. Bom momento para olhar o quadro da equipe.'} />
       ) : concluidas ? (
-        <Tabela lista={lista} planoDe={planoDe} ano={ano} concluidas />
+        <Secao titulo="Concluídas"><Tabela lista={lista} planoDe={planoDe} ano={ano} concluidas /></Secao>
       ) : (
         GRUPOS.filter(g => grupos[g.k].length).map(g => (
-          <section key={g.k} className={`mn-grupo${g.k === 'atrasadas' ? ' st-critical' : ''}`}>
-            <h2>{g.t} <span className="n">{grupos[g.k].length}</span></h2>
+          <Secao key={g.k} titulo={<>{g.k === 'atrasadas' && <Marca tom="erro" />}{g.t} <span className="q">{grupos[g.k].length}</span></>}>
             <Tabela lista={grupos[g.k]} planoDe={planoDe} ano={ano} />
-          </section>
+          </Secao>
         ))
       )}
     </>
   );
 }
 
+/** o que importa agora, em uma frase */
+function resumo(g: Record<Grupo, MinhaTarefa[]>): string {
+  const a = g.atrasadas.length, s = g.semana.length;
+  if (!a && !s) return 'Nada vence até domingo.';
+  const partes = [a && `${a} ${a === 1 ? 'atrasada' : 'atrasadas'}`, s && `${s} ${s === 1 ? 'vence' : 'vencem'} até domingo`].filter(Boolean);
+  return `${partes.join(' e ')}.`.replace(/^./, c => c.toUpperCase());
+}
+
 function Tabela({ lista, planoDe, ano, concluidas }: { lista: MinhaTarefa[]; planoDe: Map<string, { codigo: string; nome: string }>; ano: number; concluidas?: boolean }) {
   const hj = iso(hoje());
   return (
-    <div className="tabela-rola">
-      <table className="tabela trabalho mn-tab">
+    <div className="n-tab">
+      <table className="n-tabela mn-tab">
         {/* as mesmas larguras em todos os grupos, para as colunas se alinharem */}
-        <colgroup><col className="c-cod" /><col /><col className="c-plano" /><col className="c-status" /><col className="c-prazo" /></colgroup>
-        <thead><tr><th>Código</th><th>Tarefa</th><th>Plano ou quadro</th><th>Status</th><th>{concluidas ? 'Concluída' : 'Prazo'}</th></tr></thead>
+        <colgroup><col /><col className="c-plano" /><col className="c-status" /><col className="c-prio" /><col className="c-prazo" /></colgroup>
+        <thead><tr><th>Tarefa</th><th>Plano ou quadro</th><th>Status</th><th>Prioridade</th><th>{concluidas ? 'Concluída' : 'Prazo'}</th></tr></thead>
         <tbody>
           {lista.map(c => {
             const p = c.item ? planoDe.get(c.item.plano_id) : null;
             const critica = c.item?.critica && c.status !== 'concluida';
+            const tp = TOM_PRIORIDADE[c.prioridade];
             return (
-              <tr key={c.id}>
-                <td className="reg"><span className="mn-pri" style={{ background: COR_PRIORIDADE[c.prioridade] }} title={`Prioridade ${PRIORIDADE[c.prioridade].toLowerCase()}`} />{c.codigo}</td>
-                <td className="nome">
-                  <a href={`#/t/${c.codigo}`}>{c.titulo}</a>
-                  {critica && <span className="qd-critica" title="No caminho crítico do plano">Crítica</span>}
-                  {c.sinalizada && <span className="pill st-caution"><span className="dt" aria-hidden="true" />Sinalizada</span>}
+              <tr key={c.id} className="clica">
+                <td className="c-nome">
+                  <a className="n-cobre" href={`#/t/${c.codigo}`}>{c.titulo}</a>
+                  <small><span className="n-cod">{c.codigo}</span>
+                    {critica && <Estado tom="erro" marca="vencido" fraco title="No caminho crítico do plano">Crítica</Estado>}
+                    {c.sinalizada && <Estado tom="atencao" fraco>Sinalizada</Estado>}</small>
                 </td>
-                <td>{p ? <a href={`#/p/${p.codigo}/gantt`}><span className="cod">{p.codigo}</span> {p.nome}</a> : <span className="mini">{c.grupo}</span>}</td>
-                <td>{STATUS_CARTAO[c.status]}{c.item && c.item.progresso > 0 && c.status !== 'concluida' ? ` ${Math.round(c.item.progresso)}%` : ''}</td>
+                <td>{p ? <a href={`#/p/${p.codigo}/gantt`} className="ir">{p.nome}</a> : <span className="dim">{c.grupo}</span>}</td>
+                <td>{c.item && c.item.progresso > 0 && c.status !== 'concluida'
+                  ? <Estado tom={MARCA_STATUS[c.status].tom} marca={MARCA_STATUS[c.status].marca} fraco>{STATUS_CARTAO[c.status]}, {Math.round(c.item.progresso)}%</Estado>
+                  : <EstadoCartao status={c.status} />}</td>
+                <td className={tp === 'neutro' ? 'dim c-nao' : `t-${tp} tx`}>{PRIORIDADE[c.prioridade]}</td>
                 <td className={!concluidas && c.prazo && c.prazo < hj ? 'atrasado' : undefined}>
                   {concluidas ? relativo(c.concluida_em) : c.prazo ? `${diaDaSemana(c.prazo)}, ${dataMedia(c.prazo, ano)}` : ''}
                 </td>
