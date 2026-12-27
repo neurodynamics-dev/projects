@@ -2,18 +2,20 @@
 export type NomeIcone =
   'inicio' | 'caixa' | 'agenda' | 'atividades' | 'pedidos' | 'pessoas' | 'acessos' | 'recursos' | 'projetos' | 'gestao' | 'afastar' | 'agente' | 'ajuda'
   | 'ajustes' | 'alerta' | 'alvo' | 'anexo' | 'aparelhos' | 'aparencia' | 'aproximar' | 'arquivar' | 'arrastar' | 'assinatura' | 'atendimento' | 'atualizar'
-  | 'avancar' | 'baixar' | 'baixo' | 'bancada' | 'bandeira' | 'biometria' | 'bug' | 'buscar' | 'cadeado-aberto' | 'cadeado' | 'calendario' | 'camadas'
-  | 'camera' | 'capelo' | 'carga' | 'carimbo' | 'celular' | 'cerquilha' | 'certificado' | 'chave' | 'checklist' | 'chuva' | 'cima' | 'citacao' | 'codigo'
-  | 'cofre' | 'compartilhar' | 'computador' | 'configuracoes' | 'conta' | 'conversa' | 'copiar' | 'cracha' | 'cronograma' | 'dado' | 'desfazer' | 'dinheiro'
-  | 'direita' | 'documento' | 'documentos' | 'editar' | 'eeg' | 'eletrodo' | 'email' | 'enquadrar' | 'entrar' | 'enviar' | 'escrever' | 'escudo' | 'esquerda'
-  | 'estrela' | 'etiqueta' | 'evento' | 'excluir' | 'expandir' | 'externo' | 'fechar' | 'filtrar' | 'fixar' | 'fluxo' | 'fogo' | 'formulario' | 'grade'
-  | 'grafico' | 'grupo' | 'historico' | 'hoje' | 'ideia' | 'imagem' | 'imprimir' | 'info' | 'italico' | 'jaleco' | 'labbio' | 'ler-codigo' | 'link'
-  | 'lista-numerada' | 'lista' | 'livro' | 'local' | 'lua' | 'mais' | 'marca' | 'marco' | 'megafone' | 'mencao' | 'menos' | 'menu' | 'microfone' | 'modelo'
-  | 'mundo' | 'neblina' | 'negrito' | 'nuvem' | 'ocultar' | 'opcoes-verticais' | 'opcoes' | 'ordenar' | 'organograma' | 'ortese' | 'painel' | 'pasta'
-  | 'patrimonio' | 'pausar' | 'pessoa-mais' | 'pessoa-menos' | 'pessoa-visto' | 'pessoa' | 'porta' | 'presenca' | 'publicacao' | 'qr' | 'quadro'
-  | 'recalcular' | 'recolher' | 'recuar' | 'rede' | 'registro' | 'relatorio' | 'relogio' | 'repetir' | 'reproduzir' | 'revisao' | 'revogar' | 'risco'
-  | 'rosto' | 'sair' | 'sala-limpa' | 'selecao' | 'senha' | 'seta-baixo' | 'seta-cima' | 'seta-direita' | 'seta-esquerda' | 'sinal' | 'sino' | 'sistema'
-  | 'sol-nuvem' | 'sol' | 'studio' | 'subir' | 'tabela' | 'tarefa' | 'tempestade' | 'texto' | 'trocar' | 'trofeu' | 'ver' | 'video' | 'visto';
+  | 'avancar' | 'baixar' | 'baixo' | 'bancada' | 'bandeira' | 'bateria-baixa' | 'bateria-carga' | 'bateria' | 'biometria' | 'bug' | 'buscar' | 'cabo'
+  | 'cadeado-aberto' | 'cadeado' | 'calendario' | 'camadas' | 'camera' | 'capelo' | 'carga' | 'carimbo' | 'celular' | 'cerquilha' | 'certificado' | 'chave'
+  | 'checklist' | 'chuva' | 'cima' | 'citacao' | 'claquete' | 'codigo' | 'cofre' | 'compartilhar' | 'computador' | 'configuracoes' | 'conta' | 'conversa'
+  | 'copiar' | 'cracha' | 'cronograma' | 'dado' | 'desfazer' | 'dinheiro' | 'direita' | 'documento' | 'documentos' | 'editar' | 'eeg' | 'eletrodo' | 'email'
+  | 'enquadrar' | 'entrar' | 'enviar' | 'escrever' | 'escudo' | 'esquerda' | 'estrela' | 'etiqueta' | 'evento' | 'excluir' | 'expandir' | 'externo' | 'fechar'
+  | 'filtrar' | 'fixar' | 'fluxo' | 'fogo' | 'fone' | 'formulario' | 'grade' | 'grafico' | 'grupo' | 'historico' | 'hoje' | 'ideia' | 'imagem' | 'imprimir'
+  | 'info' | 'italico' | 'jaleco' | 'labbio' | 'ler-codigo' | 'link' | 'lista-numerada' | 'lista' | 'livro' | 'local' | 'lua' | 'mais' | 'manche' | 'marca'
+  | 'marco' | 'megafone' | 'mencao' | 'menos' | 'menu' | 'microfone-fora' | 'microfone' | 'modelo' | 'mundo' | 'neblina' | 'negrito' | 'nuvem' | 'ocultar'
+  | 'opcoes-verticais' | 'opcoes' | 'ordenar' | 'organograma' | 'ortese' | 'painel' | 'parar' | 'pasta' | 'patrimonio' | 'pausar' | 'pessoa-mais'
+  | 'pessoa-menos' | 'pessoa-visto' | 'pessoa' | 'porta' | 'presenca' | 'publicacao' | 'qr' | 'quadro' | 'recalcular' | 'recolher' | 'recuar' | 'rede'
+  | 'registro' | 'relatorio' | 'relogio' | 'repetir' | 'reproduzir' | 'revisao' | 'revogar' | 'risco' | 'rosto' | 'sair' | 'sala-limpa' | 'selecao' | 'senha'
+  | 'seta-baixo' | 'seta-cima' | 'seta-direita' | 'seta-esquerda' | 'sinal' | 'sino' | 'sistema' | 'sol-nuvem' | 'sol' | 'som-fora' | 'som' | 'studio'
+  | 'subir' | 'tabela' | 'tarefa' | 'tarja' | 'tempestade' | 'termometro' | 'texto' | 'transmitir' | 'trocar' | 'trofeu' | 'ver' | 'video' | 'visto'
+  | 'wifi-fora' | 'wifi';
 export type ApelidoIcone = 'ir' | 'voltar' | 'abrir-fora' | 'aviso' | 'pedido' | 'treinamento' | 'criar' | 'acesso' | 'back' | 'plus' | 'pencil' | 'x' | 'check' | 'key' | 'users' | 'shield' | 'doc' | 'servicos' | 'engrenagem' | 'chevron' | 'projeto' | 'molde' | 'ramo' | 'refazer' | 'mail' | 'copy' | 'down' | 'trash' | 'eye' | 'chat' | 'cal' | 'lampada' | 'play' | 'galeria' | 'lupa' | 'selo' | 'olho_fechado' | 'pino' | 'mais_zoom' | 'menos_zoom' | 'votar' | 'upload' | 'seta' | 'olho' | 'bandeira2' | 'partilhar' | 'mais_q' | 'pontos' | 'pontos_h' | 'ok' | 'carteira' | 'tarefas' | 'horas' | 'plano' | 'soma' | 'busca' | 'lixo' | 'ligar' | 'filtro' | 'calcular' | 'riscos' | 'status' | 'visao' | 'zoomMais' | 'zoomMenos' | 'listaNum' | 'arroba';
 export type NomeEstado = 'rascunho' | 'aberto' | 'andamento1' | 'andamento2' | 'andamento3' | 'espera' | 'aprovado' | 'recusado' | 'cancelado' | 'vencido' | 'andamento';
 export interface OpcoesIcone {

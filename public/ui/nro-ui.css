@@ -670,6 +670,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .n-caminho>li.feito .n-etapa{background:var(--acento-fundo)}.n-caminho>li.feito .n-etapa svg{color:var(--acento)}
 .n-caminho>li.agora .n-etapa{background:var(--marca);color:var(--marca-tx)}
 .n-caminho>li.agora .n-etapa::after{content:'';width:7px;height:7px;flex:none;margin-right:3px;border-radius:50%;background:var(--destaque);animation:n-respira 2.4s ease-in-out infinite}
+:root[data-tema="escuro"] .n-caminho>li.agora .n-etapa::after{box-shadow:0 0 0 4px var(--marca-tx);animation:none}
 .n-caminho>li.falta .n-etapa{background:repeating-linear-gradient(115deg,var(--risca) 0 1.5px,transparent 1.5px 6px);color:var(--tinta-3)} /* auditar: ok, a hachura: o que ainda não aconteceu */
 .n-caminho>li.falta .n-etapa b{padding:1px 7px;margin-left:-7px;border-radius:var(--raio-p);background:var(--superficie)}
 :is(.n-janela,.n-folha) .n-caminho>li.falta .n-etapa b{background:var(--camada)}

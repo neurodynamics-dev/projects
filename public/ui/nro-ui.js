@@ -1,6 +1,6 @@
 /* NRO UI 1.0.0, gerado de brand/_biblioteca/fonte. Não edite aqui: edite a fonte e rode scripts/distribuir-biblioteca.mjs. */
 /* NRO · Ícones. Gerado por _biblioteca/icones/gerar.mjs a partir de svg/. Não edite aqui.
-   175 ícones de 24 e 10 marcas de estado de 16 e 20. Parte do traço vem do Lucide (ISC) e do Feather (MIT): LICENCA.md.
+   191 ícones de 24 e 10 marcas de estado de 16 e 20. Parte do traço vem do Lucide (ISC) e do Feather (MIT): LICENCA.md.
      ic('caixa')   ic('caixa', { tamanho:24, titulo:'Caixa', classe:'g' })   ic('caixa', 'g')
      estadoIcone('aprovado')   estadoIcone('espera', { tamanho:20, titulo:'Em espera' }) */
 (function (raiz) {
@@ -36,9 +36,13 @@
     baixo:'<path d="M5.4 8.4 12 15l6.6-6.6"/>',
     bancada:'<path d="M3 13.8h18M5.4 13.8V21M18.6 13.8V21M5.4 13.8V4.2h13.2v9.6M7.8 9h2.4l1.2-2.4 1.8 4.8L14.4 9h1.8"/>',
     bandeira:'<path d="M5.4 21V4.2h13.8l-3 4.8 3 4.8H5.4"/>',
+    'bateria-baixa':'<path d="M3 7.2h15.6v9.6H3zM21 10.2v3.6M6.6 10.2v3.6"/>',
+    'bateria-carga':'<path d="M7.8 7.2H3v9.6h3.6M15 7.2h3.6v9.6h-4.8M21 10.2v3.6M11.7 6.3l-3.3 5.7h4.8l-3.3 5.7"/>',
+    bateria:'<path d="M3 7.2h15.6v9.6H3zM21 10.2v3.6M6.6 10.2v3.6M10.8 10.2v3.6M15 10.2v3.6"/>',
     biometria:'<path d="M12 11.4c0 3.6-.6 6.8-1.8 9.6M6.6 18.6c1.2-2.2 1.8-4.6 1.8-7.2a3.6 3.6 0 0 1 7.2 0c0 3.2-.5 6.2-1.4 9M4.2 14.7c.4-1 .6-2.1.6-3.3a7.2 7.2 0 0 1 14.4 0c0 2.4-.2 4.6-.6 6.6"/>',
     bug:'<path d="M7.2 10.2h9.6v4.8a4.8 4.8 0 0 1-9.6 0zM8.4 10.2V8.4a3.6 3.6 0 0 1 7.2 0v1.8M7.2 13.8H3M21 13.8h-4.2M7.8 17.4 4.2 21M16.2 17.4l3.6 3.6M7.2 10.2 4.2 7.2M16.8 10.2l3-3"/>',
     buscar:'<circle cx="10.2" cy="10.2" r="7.2"/><path d="M15.3 15.3l5.7 5.7"/>',
+    cabo:'<path d="M9 3v4.2M15 3v4.2M6 7.2h12v3.6a6 6 0 0 1-12 0zM12 16.8V21"/>',
     'cadeado-aberto':'<path d="M5.4 10.2h13.2V21H5.4zM7.8 10.2V7.2a4.2 4.2 0 0 1 8.1-1.5M11.55 15.15h.9v.9h-.9z"/>',
     cadeado:'<path d="M5.4 10.2h13.2V21H5.4zM7.8 10.2V7.2a4.2 4.2 0 0 1 8.4 0v3M11.55 15.15h.9v.9h-.9z"/>',
     calendario:'<path d="M4.2 5.4h15.6v14.4H4.2zM4.2 10.2h15.6M7.8 3v4.8M16.2 3v4.8"/>',
@@ -55,6 +59,7 @@
     chuva:'<path d="M6 15.9a6.6 6.6 0 1 1 9.4-8.1h1.9a4.2 4.2 0 0 1 1.5 8.1M7.8 14.4v5.4M11.4 16.8v5.4M15 14.4v5.4"/>',
     cima:'<path d="M5.4 15.6 12 9l6.6 6.6"/>',
     citacao:'<path d="M9 12.6H4.2v-6H9v6c0 2.8-1.2 4.4-3.6 5.4M19.8 12.6H15v-6h4.8v6c0 2.8-1.2 4.4-3.6 5.4"/>',
+    claquete:'<path d="M3 10.2h18v10.2H3zM3 10.2V6.6L20.1 3.3l.7 3.5zM8.1 5.6l2.7 3.1M13.9 4.5l2.7 3.1"/>',
     codigo:'<path d="M7.8 7.2 3 12l4.8 4.8M16.2 7.2 21 12l-4.8 4.8M13.8 4.2l-3.6 15.6"/>',
     cofre:'<path d="M4.2 4.2h15.6v14.4H4.2zM7.2 18.6V21M16.8 18.6V21M16.2 9v4.8"/><circle cx="10.2" cy="11.4" r="2.7"/>',
     compartilhar:'<path d="M12 14.4V3.6M7.8 7.8 12 3.6l4.2 4.2M8.4 11.4H5.4V21h13.2v-9.6h-3"/>',
@@ -92,6 +97,7 @@
     fixar:'<path d="M7.8 3h8.4M9 3v6.6l-3.6 4.2v2.4h13.2v-2.4L15 9.6V3M12 16.2v5.4"/>',
     fluxo:'<circle cx="5.4" cy="5.4" r="2.4"/><circle cx="18.6" cy="18.6" r="2.4"/><path d="M7.8 5.4H15a3.3 3.3 0 0 1 0 6.6H9a3.3 3.3 0 0 0 0 6.6h7.2"/>',
     fogo:'<path d="M12 3q1 4 4 6.5t3 5.5a7 7 0 0 1-14 0 5 5 0 0 1 1-3 2.5 2.5 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4z"/>',
+    fone:'<path d="M4.2 14.4V12a7.8 7.8 0 0 1 15.6 0v2.4M4.2 13.8h3.6v6.6H4.2zM16.2 13.8h3.6v6.6h-3.6z"/>',
     formulario:'<path d="M9 4.2H5.4V21h13.2V4.2H15M9 3h6v3.6H9zM8.4 11.4h7.2M8.4 15h4.8"/>',
     grade:'<path d="M4.2 4.2h6v6h-6zM13.8 4.2h6v6h-6zM4.2 13.8h6v6h-6zM13.8 13.8h6v6h-6z"/>',
     grafico:'<path d="M3 3v18h18M7.2 15.6l4.2-5.4 3.6 3 6-7.2"/>',
@@ -113,12 +119,14 @@
     local:'<path d="M12 21.6S4.2 15.6 4.2 10.2a7.8 7.8 0 0 1 15.6 0c0 5.4-7.8 11.4-7.8 11.4z"/><circle cx="12" cy="10.2" r="2.7"/>',
     lua:'<path d="M20.4 13.2A8.7 8.7 0 1 1 10.8 3.6a6.9 6.9 0 0 0 9.6 9.6z"/>',
     mais:'<path d="M12 4.2v15.6M4.2 12h15.6"/>',
+    manche:'<circle cx="12" cy="6" r="3"/><path d="M12 9v6.6M4.2 15.6h15.6v4.8H4.2zM15.6 18h1.8"/>',
     marca:'<path d="M12 21a9 9 0 1 1 9-9c0 2.4-1.6 3.9-3.9 3.9h-2.7a1.7 1.7 0 0 0-1.3 2.8c.8 1 .2 2.3-1.1 2.3zM7.95 13.95h.9v.9h-.9zM7.95 9.15h.9v.9h-.9zM11.55 6.75h.9v.9h-.9zM15.15 9.15h.9v.9h-.9z"/>',
     marco:'<path d="M12 3.6l8.4 8.4-8.4 8.4L3.6 12z"/>',
     megafone:'<path d="M3 9.6h3.6L15 4.8v14.4l-8.4-4.8H3zM18.3 8.7a4.5 4.5 0 0 1 0 6.6"/>',
     mencao:'<circle cx="12" cy="12" r="3.9"/><path d="M15.9 8.1v5.1a2.6 2.6 0 0 0 5.1 0V12a9 9 0 1 0-3.6 7.2"/>',
     menos:'<path d="M4.2 12h15.6"/>',
     menu:'<path d="M3 5.4h18M3 11.4h18M3 17.4h10.8"/>',
+    'microfone-fora':'<path d="M9 9v2.4a3 3 0 0 0 4.8 2.4M15 11.4V6a3 3 0 0 0-5.7-1.3M5.4 11.4a6.6 6.6 0 0 0 10.8 5.1M18.6 11.4a6.6 6.6 0 0 1-.6 2.7M12 18v3.6M3.6 3.6l16.8 16.8"/>',
     microfone:'<path d="M12 3a3 3 0 0 1 3 3v5.4a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.4 11.4a6.6 6.6 0 0 0 13.2 0M12 18v3.6"/>',
     modelo:'<path d="M5.4 6.6V3H9M12 3h1.8l4.8 4.8M18.6 10.8v3M18.6 16.8V21H15M12 21H9M5.4 17.4V21M5.4 9.6v4.8M8.4 12.6h7.2"/>',
     mundo:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/>',
@@ -132,6 +140,7 @@
     organograma:'<path d="M9 3h6v4.8H9zM3 16.2h6V21H3zM15 16.2h6V21h-6zM12 7.8V12M6 16.2V12h12v4.2"/>',
     ortese:'<path d="M5.4 3H12v8.4c0 1.8 1 2.7 2.7 3 2.9.5 4.5 2.1 4.5 5.4H8.4a3 3 0 0 1-3-3zM5.4 6.6h10.2M5.4 10.2h10.2"/>',
     painel:'<path d="M4.2 4.2h6v8.4h-6zM13.8 4.2h6v3.6h-6zM13.8 11.4h6v8.4h-6zM4.2 16.2h6v3.6h-6z"/>',
+    parar:'<path d="M6 6h12v12H6z"/>',
     pasta:'<path d="M3 4.2h6l2.4 3H21v12.6H3z"/>',
     patrimonio:'<path d="M3 4.2h18v15.6H3zM6.6 7.8V13M12.6 7.8V13M15 7.8V13M17.4 7.8V13M9.15 8.55h.9v3.7h-.9zM6.6 16.2h7.2"/>',
     pausar:'<path d="M9 5.4v13.2M15 5.4v13.2"/>',
@@ -170,17 +179,24 @@
     sistema:'<path d="M3 4.2h18v15.6H3zM3 9h18M5.4 6.6h1.2M8.4 6.6h1.2"/>',
     'sol-nuvem':'<path d="M12 2.4v2.4M5 5l1.7 1.7M19 5l-1.7 1.7M19.2 12h2.4M15.9 12.6a4 4 0 0 0-5.9-4M13.2 21H7.8a4.8 4.8 0 1 1 4.7-6h.7a3 3 0 0 1 0 6z"/>',
     sol:'<circle cx="12" cy="12" r="3.9"/><path d="M12 2.4v2.4M12 19.2v2.4M2.4 12h2.4M19.2 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M5.2 18.8l1.7-1.7M17.1 6.9l1.7-1.7"/>',
+    'som-fora':'<path d="M3 9.6h3.6l4.8-4.2v13.2l-4.8-4.2H3zM15.6 9.3l5.4 5.4M21 9.3l-5.4 5.4"/>',
+    som:'<path d="M3 9.6h3.6l4.8-4.2v13.2l-4.8-4.2H3zM14.7 9a4.2 4.2 0 0 1 0 6M17.4 6.3a8 8 0 0 1 0 11.4"/>',
     studio:'<path d="M3 16.2h4.8V21H3zM16.2 3H21v4.8h-4.8zM7.8 18.6C16.2 18.6 7.8 5.4 16.2 5.4"/>',
     subir:'<path d="M12 16.2v-12M6.6 9.6 12 4.2l5.4 5.4M4.2 19.8h15.6"/>',
     tabela:'<path d="M3 4.2h18v14.4H3zM3 9h18M3 13.8h18M9 9v9.6"/>',
     tarefa:'<path d="M4.2 4.2h15.6v15.6H4.2zM8.4 12l2.7 2.7 4.8-5.4"/>',
+    tarja:'<path d="M3 4.8h18v14.4H3zM6.6 12v4.2M9.6 12.9h7.2M9.6 15.6h4.2"/>',
     tempestade:'<path d="M6 15.9a6.6 6.6 0 1 1 9.4-8.1h1.9a4.2 4.2 0 0 1 1.5 8.1M13.2 11.4l-3 4.8h4.2l-3 4.8"/>',
+    termometro:'<path d="M9.6 13.5V5.4a2.4 2.4 0 0 1 4.8 0v8.1a4.2 4.2 0 1 1-4.8 0zM12 8.4v8.4"/>',
     texto:'<path d="M3 5.4h18M3 10.2h18M3 15h12M3 19.8h7.2"/>',
+    transmitir:'<circle cx="12" cy="12" r="2.1"/><path d="M7.9 16.1a5.8 5.8 0 0 1 0-8.2M16.1 7.9a5.8 5.8 0 0 1 0 8.2M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
     trocar:'<path d="M3 7.8h17.4M16.2 3.6l4.2 4.2-4.2 4.2M21 16.2H3.6M7.8 12l-4.2 4.2 4.2 4.2"/>',
     trofeu:'<path d="M7.8 3h8.4v7.2a4.2 4.2 0 0 1-8.4 0zM7.8 5.4H4.2c0 3 1.2 4.9 4 5.5M16.2 5.4h3.6c0 3-1.2 4.9-4 5.5M12 14.4V21M7.8 21h8.4"/>',
     ver:'<path d="M2.4 12C4.7 7.8 7.9 5.4 12 5.4s7.3 2.4 9.6 6.6c-2.3 4.2-5.5 6.6-9.6 6.6S4.7 16.2 2.4 12z"/><circle cx="12" cy="12" r="3"/>',
     video:'<path d="M3 6.6h12v10.8H3zM15 11.4l6-3v7.2l-6-3"/>',
-    visto:'<path d="M3.6 12.6 9 18 20.4 6.6"/>'
+    visto:'<path d="M3.6 12.6 9 18 20.4 6.6"/>',
+    'wifi-fora':'<path d="M3 9.6a12.9 12.9 0 0 1 5.4-3.2M12.6 5.9A12.9 12.9 0 0 1 21 9.6M6 13.2a8.7 8.7 0 0 1 4.8-2.4M15.6 11.5a8.7 8.7 0 0 1 2.4 1.7M9 16.6a4.3 4.3 0 0 1 6 0M12 18.9v1.5M4.2 3.6l15.6 16.8"/>',
+    wifi:'<path d="M3 9.6a12.9 12.9 0 0 1 18 0M6 13.2a8.7 8.7 0 0 1 12 0M9 16.6a4.3 4.3 0 0 1 6 0M12 18.9v1.5"/>'
   };
   var E = {
     rascunho:'<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.847 2.062" stroke-dashoffset="1.424"/>',
