@@ -4,7 +4,7 @@
    fica no sistema, em volta destes. As classes também valem soltas no JSX. */
 
 import {
-  type ComponentProps, type CSSProperties, type KeyboardEvent as KE, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
+  type ComponentProps, type CSSProperties, type KeyboardEvent as KE, type ReactNode, type Ref, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Ic, MarcaEstado, type NomeEstado, type NomeIcone } from './icones';
@@ -473,4 +473,46 @@ export function Widget({ titulo, n, tom, cols = 4, grande, href, valor, un, chil
     UI.* escapa todo texto que recebe; nunca passe aqui HTML de outra origem. */
 export function Html({ html, ...p }: Omit<ComponentProps<'div'>, 'children'> & { html: string }) {
   return <div {...p} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+/* ---------------- barrinhas e sinóptico ---------------- */
+
+export type Zona = [de: number, tom: string];
+/** O que UI.barrinhas recebe (blocos/barrinhas.js). */
+export interface OpcoesBarrinhas {
+  forma?: 'regua' | 'historico' | 'arco' | 'onda'; v?: number; de?: number; ate?: number; dados?: (number | null)[];
+  zonas?: Zona[]; limites?: [number, string?][]; inverso?: boolean; porRisco?: boolean; tom?: string; passo?: number; casas?: number;
+  meta?: number; pico?: number; marcas?: [number, string, (boolean | string)?][]; previsto?: number; cheio?: boolean; vazia?: boolean; empe?: boolean;
+  volta?: [number, number]; agulha?: boolean; faixa?: [number, number]; alvo?: number; raio?: number; traco?: number; riscos?: number; nasce?: 'inicio' | 'fim'; jato?: boolean;
+}
+/** n: quantos traços cabem agora */
+export interface ElBarrinhas extends HTMLElement { pinta(o: OpcoesBarrinhas): void; n?: number }
+
+/** Um gráfico de barrinhas. O que muda dez vezes por segundo entra por
+    ref.pinta({ … }), fora do React; o resto, por propriedade. */
+export function Barrinhas({ rotulo, alto, className, refEl, ...o }: OpcoesBarrinhas & { rotulo?: string; alto?: number; className?: string; refEl?: Ref<ElBarrinhas> }) {
+  return (
+    <n-barrinhas ref={refEl as never} class={junta(o.forma ?? 'regua', o.empe && 'empe', className)} style={alto ? ({ '--ba': `${alto}px` } as CSSProperties) : undefined}
+      data-o={JSON.stringify(o)} role={rotulo ? 'img' : undefined} aria-label={rotulo} aria-hidden={rotulo ? undefined : true} />
+  );
+}
+
+/** O nome, o número e o gráfico: o número é o dado, o gráfico repete. */
+export function Instrumento({ rotulo, valor, un, nota, tom, arco, className, children }: {
+  rotulo?: ReactNode; valor: ReactNode; un?: ReactNode; nota?: ReactNode; tom?: string; arco?: boolean; className?: string; children?: ReactNode;
+}) {
+  return (
+    <div className={junta('n-inst', arco && 'arco', className)} data-tom={tom && tom !== 'ok' ? tom : undefined}>
+      <div className="n-inst-tx">{rotulo ? <span>{rotulo}</span> : null}<b>{valor}{un ? <small>{un}</small> : null}</b>{nota ? <em>{nota}</em> : null}</div>
+      {children}
+    </div>
+  );
+}
+
+export interface Fio { de: string; para: string; estado?: 'vivo' | 'parado' | 'cortado'; tom?: string; sinal?: string; zonas?: Zona[] }
+export interface ElFios extends HTMLElement { pinta(o: { sinais?: Record<string, number[]>; salto?: number; fios?: Fio[] }): void }
+
+/** Os fios no vão entre duas colunas de um [data-sinoptico]; cada bloco diz quem é com data-no. */
+export function Fios({ fios, className, refEl }: { fios: Fio[]; className?: string; refEl?: Ref<ElFios> }) {
+  return <n-fios ref={refEl as never} class={className} aria-hidden data-o={JSON.stringify({ fios })} />;
 }

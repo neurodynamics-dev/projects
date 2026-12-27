@@ -940,6 +940,42 @@ button.n-marca:hover{background:var(--toque-2)}
 .n-menu:has(.n-menu-eu){min-width:300px}
 }
 
+/* ---------- BARRINHAS (UI.barrinhas, UI.instrumento, UI.colunas e UI.barras em traços) ----------
+   O traço é reto e tem a ponta quadrada; o vão é três vezes a largura. */
+@layer blocos{
+n-barrinhas{--ba:14px;--barra:var(--acento);--barra-vazia:var(--linha-2);position:relative;display:block;width:100%;height:var(--ba);min-width:0}
+n-barrinhas.historico{--ba:44px}n-barrinhas.onda{--ba:36px}n-barrinhas.empe{width:14px;height:100%}n-barrinhas.arco{height:auto;aspect-ratio:1/.86}
+n-barrinhas canvas{position:absolute;inset:0;width:100%;height:100%}
+@media (forced-colors:active){n-barrinhas{--barra:CanvasText;--barra-vazia:GrayText}}
+/* o nome, o número e o gráfico */
+.n-inst{display:flex;flex-direction:column;gap:8px;min-width:0;font-variant-numeric:tabular-nums}
+.n-inst-tx{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:10px;line-height:1.3}
+.n-inst-tx span{font-size:var(--t-menor);color:var(--tinta-2)}
+.n-inst-tx b{grid-row:2;font:300 var(--t-2)/1.05 var(--f-titulo);letter-spacing:-.035em;color:var(--tinta);white-space:nowrap}
+.n-inst-tx b small{margin-left:.18em;font-size:.5em;letter-spacing:0;color:var(--tinta-3)} /* auditar: ok, a unidade é metade do número, que cresce com o mostrador */
+.n-inst-tx em{grid-row:2;grid-column:2;font-style:normal;font-size:var(--t-nota);color:var(--tinta-3);text-align:right}
+.n-inst[data-tom="atencao"] .n-inst-tx b{color:var(--atencao)}.n-inst[data-tom="erro"] .n-inst-tx b{color:var(--erro)}
+.n-inst.arco{position:relative;display:grid;container-type:inline-size}
+.n-inst.arco>*{grid-area:1/1}
+.n-inst.arco .n-inst-tx{align-self:end;display:flex;flex-direction:column;align-items:center;gap:1px;padding-bottom:4%;text-align:center} /* auditar: ok, o número fica no centro do mostrador */
+.n-inst.arco .n-inst-tx b{order:-1;font-size:clamp(20px,20cqw,56px)} /* auditar: ok, o número acompanha o diâmetro do mostrador */
+/* os gráficos de sempre, em traços: data-grafico="barrinhas" no <html> vale para o sistema inteiro; a classe tq, para um */
+:is([data-grafico="barrinhas"],.tq) .n-g-eixo span::after{display:none}
+:is([data-grafico="barrinhas"],.tq) .n-g-col{position:relative}
+:is([data-grafico="barrinhas"],.tq) .n-g-col i,:is([data-grafico="barrinhas"],.tq) .n-g-col::before{flex:0 1 28px;max-width:28px;border-radius:0;box-shadow:none;background:repeating-linear-gradient(to top,var(--c) 0 1.5px,transparent 1.5px 6px)} /* auditar: ok, barrinhas: traço chapado que se repete, da mesma família da hachura */
+:is([data-grafico="barrinhas"],.tq) .n-g-col i.prev{opacity:.42}
+:is([data-grafico="barrinhas"],.tq) .n-g-col::before{--c:var(--linha-2);content:"";position:absolute;inset:0;z-index:0;width:min(28px,100% - 4px);margin:auto;opacity:.55}
+:is([data-grafico="barrinhas"],.tq) .n-g-col.viva i{background:repeating-linear-gradient(to top,var(--tinta) 0 1.5px,transparent 1.5px 6px)} /* auditar: ok, barrinhas: o traço em que se passa, da mesma família da hachura */
+:is([data-grafico="barrinhas"],.tq) .n-g-col.viva{background:none}
+:is([data-grafico="barrinhas"],.tq) .n-g-col i{z-index:1;height:round(up,var(--h),6px)}
+:is([data-grafico="barrinhas"],.tq) .n-g-col b{padding:0 4px;background:var(--superficie)}
+:is([data-grafico="barrinhas"],.tq).n-gb i,:is([data-grafico="barrinhas"],.tq) .n-gb i{height:12px;border-radius:0;background:repeating-linear-gradient(to right,var(--c,var(--serie-1)) 0 1.5px,transparent 1.5px 6px) 0/round(up,max(6px,var(--v)),6px) 100% no-repeat,repeating-linear-gradient(to right,var(--linha-2) 0 1.5px,transparent 1.5px 6px)} /* auditar: ok, barrinhas: traço chapado que se repete, da mesma família da hachura */
+:is([data-grafico="barrinhas"],.tq) .n-gf{gap:6px;height:22px}
+:is([data-grafico="barrinhas"],.tq) .n-gf i{border-radius:0!important;background:repeating-linear-gradient(to right,var(--c) 0 1.5px,transparent 1.5px 6px)} /* auditar: ok, barrinhas: traço chapado que se repete, da mesma família da hachura */
+:is([data-grafico="barrinhas"],.tq) :is(.n-gl li,.n-g-fat dt)::before{width:2px;height:12px;border-radius:0;box-shadow:4px 0 0 var(--c)}
+:is([data-grafico="barrinhas"],.tq) .n-gl li::before,:is([data-grafico="barrinhas"],.tq) .n-g-fat dt::before{margin-right:4px}
+}
+
 /* Calendário: dia, semana, mês, lista e o mês pequeno. O uso está em calendario.js.
    O compromisso tem um desenho só em todo lugar: papel na cor do calendário
    dele, com a borda cheia à esquerda. Contorno tracejado é o que ainda espera
@@ -1125,13 +1161,13 @@ button.n-cal-dcab:hover{background:var(--toque)}
 .n-g-cols,.n-g-x{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
 .n-g-cols{position:absolute;inset:0}
 .n-g-col{display:flex;align-items:flex-end;justify-content:center;gap:2px;outline-offset:-2px;border-radius:var(--raio-p,8px) var(--raio-p,8px) 0 0}
-.n-g-col i{position:relative;flex:0 1 24px;min-width:2px;max-width:24px;border-radius:4px 4px 0 0;background:var(--c)}
+.n-g-col i{position:relative;flex:0 1 24px;height:var(--h);min-width:2px;max-width:24px;border-radius:4px 4px 0 0;background:var(--c)}
 .pilha .n-g-col{flex-direction:column-reverse;align-items:center;justify-content:flex-start;gap:0}
 .pilha .n-g-col i{flex:none;width:min(24px,72%);border-radius:0;box-shadow:inset 0 2px 0 var(--superficie)}
 .pilha .n-g-col i:last-child{border-radius:4px 4px 0 0;box-shadow:none}
 .n-g-col.viva{background:var(--toque)}
 .n-g-col i.prev,.n-gf i.prev{background:repeating-linear-gradient(115deg,var(--c) 0 1.5px,transparent 1.5px 5px)} /* auditar: ok, a hachura: o que ainda não aconteceu */
-.n-g-col b{position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);font-weight:550;color:var(--tinta);white-space:nowrap}
+.n-g-col b{position:absolute;font-style:normal;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);font-weight:550;color:var(--tinta);white-space:nowrap}
 .n-g-x{margin:8px 0 0 var(--ge)}.n-g-x span{text-align:center;white-space:nowrap;overflow:visible;min-width:0;display:flex;justify-content:center}
 /* linhas */
 .n-g-lin svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -1155,6 +1191,7 @@ button.n-cal-dcab:hover{background:var(--toque)}
 /* a tabela dos números */
 .n-gt{margin-top:var(--e3)}
 .n-gt summary{display:inline-flex;align-items:center;min-height:32px;cursor:pointer;color:var(--tinta-3);text-decoration:underline;text-decoration-color:var(--linha-2);text-underline-offset:3px;list-style:none}
+@media (max-width:700px){.n-gt summary{min-height:var(--alvo)}}
 .n-gt summary::-webkit-details-marker{display:none}.n-gt summary:hover{color:var(--tinta)}
 .n-gt-rola{overflow-x:auto;max-height:280px}
 .n-gt table{width:100%;border-collapse:collapse;color:var(--tinta-2)}
@@ -1601,6 +1638,15 @@ a.n-ramo-tx:hover b{text-decoration:underline;text-underline-offset:.25em}
 .com-veu>n-pintura{--pintura-texto:1}
 :root[data-tema="escuro"] .com-veu>n-pintura{-webkit-mask-image:linear-gradient(to right,rgb(0 0 0/.3) 30%,#000 60%);mask-image:linear-gradient(to right,rgb(0 0 0/.3) 30%,#000 60%)} /* auditar: ok, máscara que baixa a luz da pintura atrás do texto, para a letra ter contraste */
 .com-veu .n-mz-n{flex-direction:column;align-items:flex-start;gap:6px}
+}
+
+/* ---------- SINÓPTICO (UI.fios) ----------
+   Uma malha discreta no fundo, blocos cheios por cima e o fio no vão. */
+@layer blocos{
+.n-sinoptico{--malha:color-mix(in srgb,var(--linha) 55%,transparent);display:grid;min-width:0;min-height:0;background:linear-gradient(var(--malha) 1px,transparent 1px) 0 -1px/100% 48px,linear-gradient(90deg,var(--malha) 1px,transparent 1px) -1px 0/48px 100%} /* auditar: ok, a malha do painel: fio de 1px, da mesma família da hachura */
+n-fios{--barra:var(--acento);--barra-vazia:var(--linha-2);position:relative;display:block;min-width:0;pointer-events:none}
+n-fios canvas{position:absolute;inset:0;width:100%;height:100%}
+@media (forced-colors:active){n-fios{--barra:CanvasText;--barra-vazia:GrayText}}
 }
 
 /* Tabela que se busca, filtra, ordena e marca. O uso está em tabela.js.

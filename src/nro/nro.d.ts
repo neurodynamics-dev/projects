@@ -37,6 +37,10 @@ declare module 'react' {
     interface IntrinsicElements {
       /** a luz da casa atrás de um widget (blocos/pintura.js) */
       'n-pintura': { cena: 'veu' | 'horizonte' | 'fitas' | 'seda' | 'ceu'; v?: string; vivo?: string; noite?: string; semente?: string; hora?: string };
+      /** os traços de blocos/barrinhas.js; use <Barrinhas> */
+      'n-barrinhas': HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement>; class?: string; 'data-o'?: string };
+      /** os fios de blocos/sinoptico.js; use <Fios> */
+      'n-fios': HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement>; class?: string; 'data-o'?: string };
     }
   }
 }

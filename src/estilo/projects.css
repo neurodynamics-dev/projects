@@ -21,7 +21,7 @@ fieldset:disabled :is(.btn,.n-recorte button){opacity:.45;pointer-events:none}
 .n-nota{margin-bottom:var(--vao)}
 .n-secao .n-nota:last-child{margin-bottom:0}
 .n-superficie>.n-barra,.n-secao>.n-barra{margin-bottom:var(--e4)}
-.gt-barra-ferr .n-seletor{width:auto;min-width:168px;max-width:240px;min-height:var(--alvo);padding-block:4px}
+.gt-barra-ferr .n-seletor{width:auto;min-width:168px;max-width:240px;min-height:var(--alvo);padding-block:4px} /* auditar: ok, na barra do cronograma o seletor divide a linha com os botões */
 /* a janela: o corpo rola inteiro, as ações no pé */
 .n-janela-corpo{margin-top:var(--e4)}
 .pj-ini{margin-right:auto}
