@@ -423,6 +423,7 @@ span.chip{min-height:0;padding:2px 8px;border-color:var(--linha)}
 :is(.n-sup-topo,.n-widget>header,.n-secao-topo,.card>.head) h2>svg{width:20px;height:20px;color:var(--tinta-3)}
 :is(.n-sup-topo,.n-widget>header,.n-secao-topo,.card>.head) .q{color:var(--tinta-3);font-weight:400}
 :is(.n-sup-topo,.n-widget>header,.n-secao-topo,.card>.head)>:is(a,button):not(.btn,.n-bic){display:inline-flex;align-items:center;min-height:30px;font-size:var(--t-menor);font-weight:500;color:var(--acento);white-space:nowrap}
+@media (pointer:coarse){:is(.n-sup-topo,.n-widget>header,.n-secao-topo,.card>.head)>:is(a,button):not(.btn,.n-bic){position:relative}:is(.n-sup-topo,.n-widget>header,.n-secao-topo,.card>.head)>:is(a,button):not(.btn,.n-bic)::after{content:'';position:absolute;inset:-7px 0}}
 :is(.n-sup-topo,.n-widget>header,.n-secao-topo,.card>.head)>:is(a,button):not(.btn,.n-bic):hover{text-decoration:underline;text-underline-offset:.25em}
 /* dentro de uma superfície, camada ou área de cor, o bloco perde a dele */
 :is(.n-superficie,.n-widget,.n-secao:not(.solta),.card,.n-tab,.n-duas-lista,.n-duas-detalhe,.n-janela,.n-folha,.n-menu,.luz,.n-miolo,.miolo,.n-solto) :is(.n-lista,.n-rola,.tabela-rolar,.n-pares,.spec,.n-tab,.card,.n-secao){background:none;border-radius:0;padding:0}
@@ -1232,6 +1233,8 @@ button.n-cal-dcab:hover{background:var(--toque)}
 .n-tipos li>*{text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:24px}
 .n-tipos li>*::before{content:'';width:8px;height:8px;flex:none;border-radius:2px;background:var(--tc,var(--neutro))}
 .n-tipos b{font-weight:600;color:var(--tinta);font-variant-numeric:tabular-nums}
+.n-tipos a,.n-mz-pe a{position:relative}
+@media (pointer:coarse){.n-tipos a::after,.n-mz-pe a::after{content:'';position:absolute;inset:-13px 0}}
 .n-tipos a:hover{color:var(--tinta);text-decoration:underline;text-underline-offset:3px}
 .luz .n-tipos li>*::before{background:color-mix(in srgb,var(--tc,#fff) 45%,#fff)}
 /* as primeiras de cada bloco grande */
