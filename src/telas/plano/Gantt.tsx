@@ -1,7 +1,9 @@
 /* O gráfico de Gantt, em SVG. As barras vão de início a término em dias
    corridos; os fins de semana e feriados ficam sombreados; as sprints se
-   alternam no fundo, com a atual destacada; o caminho crítico em
-   Critical; a linha de base é a barra fina embaixo. Quem edita arrasta a
+   alternam no fundo, com a atual destacada. A barra clara é o que está
+   planejado e o trecho cheio é o que já foi feito; depois dela, a folga
+   em hachura (ainda pode atrasar); o caminho crítico leva a cor do erro;
+   a linha de base é o traço fino embaixo. Quem edita arrasta a
    barra (muda o início), estica a ponta (muda a duração) e puxa a
    bolinha do fim até outra barra (cria a dependência término-início). */
 
@@ -13,8 +15,10 @@ import { type Dia, dia, diaSemana, hoje, iso, partes, somarMeses, inicioMes } fr
 import type { NoEap } from '../../motor/eap';
 import { type Cadencia, fimDaSprint, inicioDaSprint, rotuloSprint, rotuloSprints, sprintDe, textoDiasUteis, textoSprints } from '../../motor/sprints';
 
-export const ALTURA_LINHA = 32;
-export const ALTURA_CAB = 48;
+export const ALTURA_LINHA = 36;
+export const ALTURA_CAB = 58;
+/** metade da altura da barra */
+const MB = 8;
 
 export type Escala = 'dia' | 'semana' | 'sprint' | 'mes' | 'trimestre';
 export const ESCALAS: readonly Escala[] = ['dia', 'semana', 'sprint', 'mes', 'trimestre'];
@@ -194,6 +198,9 @@ export function Gantt({
         <marker id="gt-seta-c" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L8,4 L0,8 z" className="gt-ponta critica" />
         </marker>
+        <pattern id="gt-hachura" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(25)">
+          <line x1="0" x2="0" y1="0" y2="6" className="gt-risca" />
+        </pattern>
       </defs>
       {/* fundo: as sprints, as folgas e a linha selecionada */}
       {sprints.map(s => (s.n === atual || s.n % 2 === 0) && (
@@ -203,7 +210,7 @@ export function Gantt({
       {folgas.map(f => <rect key={f.d} x={x(f.d)} y={0} width={px} height={H} className={f.nome ? 'gt-feriado' : 'gt-folga'}><title>{f.nome ?? 'Dia não útil'}</title></rect>)}
       {linhas.map((n, k) => (
         <rect key={n.item.id} x={0} y={k * ALTURA_LINHA} width={W} height={ALTURA_LINHA}
-          className={`gt-fundo${n.item.id === selecionado ? ' sel' : ''}`} onClick={() => onSelecionar(n.item.id)} onDoubleClick={() => onAbrir(n.item.id)} />
+          className={`gt-fundo${n.item.id === selecionado ? ' escolhida' : ''}`} onClick={() => onSelecionar(n.item.id)} onDoubleClick={() => onAbrir(n.item.id)} />
       ))}
       {hj >= faixa.de && hj <= faixa.ate && <line x1={x(hj)} x2={x(hj)} y1={0} y2={H} className="gt-hoje" />}
       {dataStatus !== null && dataStatus >= faixa.de && dataStatus <= faixa.ate && (
@@ -217,7 +224,7 @@ export function Gantt({
       {linhaBase && linhas.map((n, k) => {
         const b = pc.linhaBase.get(n.item.id);
         if (!b?.inicio || !b.fim) return null;
-        const y = k * ALTURA_LINHA + ALTURA_LINHA / 2 + 8;
+        const y = k * ALTURA_LINHA + ALTURA_LINHA / 2 + MB + 4;
         if (n.item.tipo === 'marco') {
           const cx = x(dia(b.fim)) + px / 2;
           return <path key={`lb${n.item.id}`} d={`M${cx},${y - 3} l3,3 l-3,3 l-3,-3z`} className="gt-lb" />;
@@ -268,22 +275,26 @@ export function Gantt({
           );
         }
         const w = Math.max(px * 0.6, g.x2 - g.x1 + estica);
+        // a folga vai até o último dia em que a tarefa pode terminar sem atrasar o plano
+        const sobra = !c.critica && c.folgaTotal > 0 && it.status !== 'concluida'
+          ? x(Math.min(faixa.ate, cal.somar(dia(c.prazo), Math.round(c.folgaTotal))) + 1) - g.x2 : 0;
         const resp = it.responsavel ? nomeCurto(nome(it.responsavel)) : '';
         return (
           <g key={n.item.id} className={`gt-barra${crit ? ' critica' : ''}${fixo ? ' manual' : ''}${it.status === 'concluida' ? ' feito' : ''}${c.conflitos.length ? ' conflito' : ''}`}
             onDoubleClick={() => onAbrir(n.item.id)}>
             <title>{titulo}</title>
-            <rect x={g.x1 + desloc} y={y - 7} width={w} height={14} rx={3} className="gt-corpo"
+            {sobra > 2 && <rect x={g.x2 + desloc} y={y - 3} width={sobra} height={6} className="gt-sobra" />}
+            <rect x={g.x1 + desloc} y={y - MB} width={w} height={2 * MB} rx={4} className="gt-corpo"
               onPointerDown={e => comecar(e, n.item.id, 'mover')} style={{ cursor: editavel ? 'grab' : 'pointer' }} />
             {it.progresso > 0 && (
-              <rect x={g.x1 + desloc} y={y - 7} width={w * Math.min(100, it.progresso) / 100} height={14} rx={3} className="gt-prog" pointerEvents="none" />
+              <rect x={g.x1 + desloc} y={y - MB} width={w * Math.min(100, it.progresso) / 100} height={2 * MB} rx={4} className="gt-prog" pointerEvents="none" />
             )}
-            {editavel && <rect x={g.x1 + desloc + w - 5} y={y - 7} width={6} height={14} className="gt-ponta-est" onPointerDown={e => comecar(e, n.item.id, 'esticar')} />}
+            {editavel && <rect x={g.x1 + desloc + w - 5} y={y - MB} width={6} height={2 * MB} className="gt-ponta-est" onPointerDown={e => comecar(e, n.item.id, 'esticar')} />}
             {editavel && <circle cx={g.x1 + desloc + w + 6} cy={y} r={4} className="gt-alca" onPointerDown={e => comecar(e, n.item.id, 'ligar')} />}
-            {resp && <text x={g.x1 + desloc + w + 14} y={y + 4} className="gt-rot">{resp}</text>}
+            {resp && <text x={g.x1 + desloc + w + Math.max(0, sobra) + 14} y={y + 4} className="gt-rot">{resp}</text>}
             {it.data_limite && (() => {
               const lx = x(dia(it.data_limite) + 1);
-              return <path d={`M${lx - 4},${y - 12} h8 l-4,5 z`} className={`gt-limite${c.atrasoLimite > 0 ? ' estourou' : ''}`}><title>{`Data-limite ${dataBr(it.data_limite)}`}</title></path>;
+              return <path d={`M${lx - 4},${y - 15} h8 l-4,5 z`} className={`gt-limite${c.atrasoLimite > 0 ? ' estourou' : ''}`}><title>{`Data-limite ${dataBr(it.data_limite)}`}</title></path>;
             })()}
           </g>
         );
@@ -310,7 +321,7 @@ export function CabecalhoTempo({ escala, faixa, cadencia }: { escala: Escala; fa
   const x = (d: Dia) => (d - faixa.de) * px;
   const cima: { a: Dia; b: Dia; t: string }[] = [];
   const baixo: { a: Dia; b: Dia; t: string; fds?: boolean; sub?: string }[] = [];
-  const meio = ALTURA_CAB / 2;
+  const meio = 24;
 
   if (escala === 'dia' || escala === 'semana' || escala === 'sprint') {
     for (let m = inicioMes(faixa.de); m <= faixa.ate; m = somarMeses(m, 1)) {
@@ -347,7 +358,7 @@ export function CabecalhoTempo({ escala, faixa, cadencia }: { escala: Escala; fa
       {cima.map(c => (
         <g key={`c${c.a}`}>
           <line x1={x(c.a)} x2={x(c.a)} y1={0} y2={meio} className="gt-div" />
-          <text x={x(c.a) + 6} y={meio - 8} className="gt-cab-t">{x(c.b + 1) - x(c.a) > 60 ? c.t : c.t.slice(0, 3)}</text>
+          <text x={x(c.a) + 8} y={meio - 7} className="gt-cab-t">{x(c.b + 1) - x(c.a) > 60 ? c.t : c.t.slice(0, 3)}</text>
         </g>
       ))}
       <line x1={0} x2={W} y1={meio} y2={meio} className="gt-div" />
@@ -356,18 +367,18 @@ export function CabecalhoTempo({ escala, faixa, cadencia }: { escala: Escala; fa
         const agora = c.a <= hj && hj <= c.b;
         return (
           <g key={`b${c.a}`}>
-            {escala === 'sprint' && agora && <rect x={x(c.a)} y={meio} width={w} height={meio} className="gt-cab-atual" />}
+            {escala === 'sprint' && agora && <rect x={x(c.a)} y={meio} width={w} height={ALTURA_CAB - meio} className="gt-cab-atual" />}
             <line x1={x(c.a)} x2={x(c.a)} y1={meio} y2={ALTURA_CAB} className="gt-div" />
-            {c.sub && w >= 64
-              ? <text x={x(c.a) + w / 2} y={ALTURA_CAB - 8} className={`gt-cab-b${agora ? ' hoje' : ''}`} textAnchor="middle">
-                  {c.t}<tspan className="gt-cab-sub" dx={5}>{c.sub}</tspan>
-                </text>
-              : w >= 14 && <text x={x(c.a) + w / 2} y={escala === 'dia' ? ALTURA_CAB - 4 : ALTURA_CAB - 8} className={`gt-cab-b${c.fds ? ' fds' : ''}${agora ? ' hoje' : ''}`} textAnchor="middle">{c.t}</text>}
+            {c.sub && w >= 44 ? (
+              <text x={x(c.a) + 8} y={meio + 14} className={`gt-cab-s${agora ? ' hoje' : ''}`}>
+                {c.t}<tspan className="gt-cab-sub" x={x(c.a) + 8} dy={14}>{c.sub}</tspan>
+              </text>
+            ) : w >= 14 && <text x={x(c.a) + w / 2} y={escala === 'dia' ? ALTURA_CAB - 6 : meio + 21} className={`gt-cab-b${c.fds ? ' fds' : ''}${agora ? ' hoje' : ''}`} textAnchor="middle">{c.t}</text>}
           </g>
         );
       })}
       {escala === 'dia' && baixo.map(c => (
-        <text key={`w${c.a}`} x={x(c.a) + px / 2} y={meio + 9} className="gt-cab-w" textAnchor="middle">{DIA1[diaSemana(c.a)]}</text>
+        <text key={`w${c.a}`} x={x(c.a) + px / 2} y={meio + 13} className="gt-cab-w" textAnchor="middle">{DIA1[diaSemana(c.a)]}</text>
       ))}
     </svg>
   );

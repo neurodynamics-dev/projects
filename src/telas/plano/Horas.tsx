@@ -13,7 +13,8 @@ import { useNome, useSessao } from '../../lib/sessao';
 import type { Hora } from '../../lib/tipos';
 import { hoje, iso } from '../../motor/datas';
 import { horasPorDia } from '../../motor/recursos';
-import { Alerta, Campo, Dialogo, Erro, Escolha, Esqueleto, type Opcao, Pill, useAvisos, useConfirmar, Vazio } from '../../ui/comum';
+import { Campo, Erro, Escolha, Esqueleto, Estado, Janela, Nota, type Opcao, Vazio } from '../../ui/blocos';
+import { confirmar, useAvisos } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
 import { CampoData } from '../Tarefa';
 import { usePlanoAtual } from './contexto';
@@ -25,9 +26,9 @@ export const CATEGORIAS: Record<Hora['categoria'], string> = {
 const OP_CATEGORIA: Opcao<Hora['categoria']>[] = (Object.keys(CATEGORIAS) as Hora['categoria'][]).map(k => ({ valor: k, rotulo: CATEGORIAS[k] }));
 
 export function PillEstado({ h }: { h: Pick<Hora, 'estado' | 'motivo'> }) {
-  if (h.estado === 'aprovado') return <Pill tom="nominal">Aprovado</Pill>;
-  if (h.estado === 'recusado') return <span title={h.motivo ?? undefined}><Pill tom="critical">Recusado</Pill></span>;
-  return <Pill tom="idle">Enviado</Pill>;
+  if (h.estado === 'aprovado') return <Estado tom="ok">Aprovado</Estado>;
+  if (h.estado === 'recusado') return <span title={h.motivo ?? undefined}><Estado tom="erro">Recusado</Estado></span>;
+  return <Estado tom="neutro">Enviado</Estado>;
 }
 
 type Vista = 'lancamentos' | 'tarefas';
@@ -40,7 +41,6 @@ export default function Horas() {
   const eu = s.perfil.registro;
   const q = useHoras(id);
   const { avisar, falhou } = useAvisos();
-  const { confirmar, elemento } = useConfirmar();
   const [vista, setVista] = useState<Vista>('lancamentos');
   const [quem, setQuem] = useState<'minhas' | 'todas'>(gestor ? 'todas' : 'minhas');
   const [estado, setEstado] = useState<'todos' | Hora['estado']>(gestor ? 'enviado' : 'todos');
@@ -80,30 +80,30 @@ export default function Horas() {
 
   return (
     <div className="hr">
-      <div className="ferramentas">
-        <div className="seg" role="tablist" aria-label="Vista">
+      <div className="n-barra">
+        <div className="n-secoes" role="tablist" aria-label="Vista">
           <button role="tab" aria-selected={vista === 'lancamentos'} className={vista === 'lancamentos' ? 'on' : ''} onClick={() => setVista('lancamentos')}>Lançamentos</button>
           <button role="tab" aria-selected={vista === 'tarefas'} className={vista === 'tarefas' ? 'on' : ''} onClick={() => setVista('tarefas')}>Planejado e realizado</button>
         </div>
         {vista === 'lancamentos' && <>
-          <div className="seg" role="group" aria-label="De quem">
+          <div className="n-recorte" role="group" aria-label="De quem">
             <button className={quem === 'minhas' ? 'on' : ''} aria-pressed={quem === 'minhas'} onClick={() => setQuem('minhas')}>Minhas</button>
             <button className={quem === 'todas' ? 'on' : ''} aria-pressed={quem === 'todas'} onClick={() => setQuem('todas')}>Todas</button>
           </div>
           {(['todos', 'enviado', 'aprovado', 'recusado'] as const).map(k => (
-            <button key={k} className={`chip${estado === k ? ' on' : ''}`} aria-pressed={estado === k} onClick={() => { setEstado(k); setSel(new Set()); }}>
+            <button key={k} className={`n-escolha${estado === k ? ' on' : ''}`} aria-pressed={estado === k} onClick={() => { setEstado(k); setSel(new Set()); }}>
               {k === 'todos' ? 'Todos' : k === 'enviado' ? 'A aprovar' : k === 'aprovado' ? 'Aprovados' : 'Recusados'}
             </button>
           ))}
         </>}
         <span className="total">{vista === 'lancamentos' ? `${lista.length} lançamentos, ${horas(total)}` : ''}</span>
         <button className="btn ghost mini" onClick={() => exportarHorasCsv(codigo, todas, nome, id => pc.porId.get(id ?? '')?.codigo ?? '')}><Ic n="baixar" />CSV</button>
-        {dados.plano.lanca_horas && <button className="btn claro mini" onClick={() => setEditando('nova')}><Ic n="mais" />Lançar horas</button>}
+        {dados.plano.lanca_horas && <button className="btn solid mini" onClick={() => setEditando('nova')}><Ic n="mais" />Lançar horas</button>}
       </div>
       {!dados.plano.lanca_horas && (
-        <Alerta tom="idle" titulo="Este plano vai por sprint, sem horas">
+        <Nota tom="neutro" titulo="Este plano vai por sprint, sem horas">
           As horas já lançadas ficam aqui para consulta, correção e aprovação; lançamento novo, não.{gestor ? <> Para voltar a lançar, ligue as horas em <a href={`#/p/${codigo}/ajustes`}>Ajustes</a>.</> : ''}
-        </Alerta>
+        </Nota>
       )}
 
       {vista === 'tarefas' ? <PlanejadoRealizado horasLancadas={todas} /> : (
@@ -111,21 +111,21 @@ export default function Horas() {
           {gestor && sel.size > 0 && (
             <div className="barra-lote" role="toolbar" aria-label="Ações nos selecionados">
               <b>{sel.size} {sel.size === 1 ? 'selecionado' : 'selecionados'}</b>
-              <button className="btn claro mini" disabled={ocupado} onClick={() => void decidir('aprovado')}><Ic n="check" />Aprovar</button>
+              <button className="btn solid mini" disabled={ocupado} onClick={() => void decidir('aprovado')}><Ic n="check" />Aprovar</button>
               <button className="btn ghost mini" disabled={ocupado} onClick={() => setRecusar(true)}>Recusar</button>
               <button className="btn ghost mini" disabled={ocupado} onClick={() => void decidir('enviado')}>Voltar a enviado</button>
               <button className="btn ghost mini" onClick={() => setSel(new Set())}>Limpar</button>
             </div>
           )}
           {lista.length === 0 ? (
-            <Vazio icone="horas" titulo="Nenhum lançamento aqui" texto={estado === 'enviado' ? 'Nada esperando aprovação.' : 'Lance as horas trabalhadas no plano: elas viram o custo real do valor agregado.'} />
+            <Vazio titulo="Nenhum lançamento aqui" texto={estado === 'enviado' ? 'Nada esperando aprovação.' : 'Lance as horas trabalhadas no plano: elas viram o custo real do valor agregado.'} />
           ) : (
-            <div className="tabela-rola">
-              <table className="tabela trabalho">
+            <div className="n-rola">
+              <table className="n-tabela">
                 <thead>
                   <tr>
                     {gestor && (
-                      <th className="sel">
+                      <th className="c-sel">
                         <input type="checkbox" aria-label="Selecionar todos" checked={selecionaveis.length > 0 && selecionaveis.every(h => sel.has(h.id))}
                           onChange={e => setSel(e.target.checked ? new Set(selecionaveis.map(h => h.id)) : new Set())} />
                       </th>
@@ -139,23 +139,23 @@ export default function Horas() {
                     const meu = h.registro === eu;
                     const podeEditar = gestor || (meu && h.estado !== 'aprovado');
                     return (
-                      <tr key={h.id} className={sel.has(h.id) ? 'sel' : undefined}>
+                      <tr key={h.id} className={sel.has(h.id) ? 'escolhida' : undefined}>
                         {gestor && (
-                          <td className="sel">
+                          <td className="c-sel">
                             {!meu && <input type="checkbox" aria-label={`Selecionar ${dataCurta(h.data)} de ${nome(h.registro)}`} checked={sel.has(h.id)}
                               onChange={e => setSel(st => { const n = new Set(st); if (e.target.checked) n.add(h.id); else n.delete(h.id); return n; })} />}
                           </td>
                         )}
                         <td>{dataCurta(h.data)}</td>
                         <td>{nome(h.registro)}</td>
-                        <td className="nome">{it ? <a href={`#/t/${it.codigo}`}><span className="cod">{it.codigo}</span> {it.titulo}</a> : <span className="mini">O plano</span>}</td>
+                        <td className="nome">{it ? <a href={`#/t/${it.codigo}`}><span className="n-cod">{it.codigo}</span> {it.titulo}</a> : <span className="n-ajuda">O plano</span>}</td>
                         <td>{CATEGORIAS[h.categoria]}</td>
                         <td className="num">{num(Number(h.horas), 2)}</td>
                         <td className="hr-desc" title={h.descricao ?? undefined}>{h.descricao ?? ''}{h.estado === 'recusado' && h.motivo && <span className="hr-motivo">Motivo: {h.motivo}</span>}</td>
                         <td><PillEstado h={h} /></td>
                         <td className="acoes">
-                          {podeEditar && <button className="icbtn sm" aria-label="Editar o lançamento" onClick={() => setEditando(h)}><Ic n="editar" /></button>}
-                          {podeEditar && <button className="icbtn sm" aria-label="Excluir o lançamento" onClick={() => void excluir(h)}><Ic n="lixo" /></button>}
+                          {podeEditar && <button className="n-bic p" aria-label="Editar o lançamento" onClick={() => setEditando(h)}><Ic n="editar" /></button>}
+                          {podeEditar && <button className="n-bic p" aria-label="Excluir o lançamento" onClick={() => void excluir(h)}><Ic n="lixo" /></button>}
                         </td>
                       </tr>
                     );
@@ -172,13 +172,12 @@ export default function Horas() {
           pessoas={[...new Set([...dados.engajamentos.map(e => e.registro), ...dados.alocacoes.map(a => a.registro), ...(eu ? [eu] : [])])]}
           onFechar={() => setEditando(null)} onSalvo={recarregar} />
       )}
-      <Dialogo aberto={recusar} onFechar={() => setRecusar(false)} titulo={`Recusar ${sel.size} ${sel.size === 1 ? 'lançamento' : 'lançamentos'}`}
-        rodape={<><button className="btn ghost" onClick={() => setRecusar(false)}>Cancelar</button><button className="btn danger" disabled={!motivo.trim() || ocupado} onClick={() => void decidir('recusado', motivo.trim())}>Recusar</button></>}>
+      <Janela aberto={recusar} onFechar={() => setRecusar(false)} titulo={`Recusar ${sel.size} ${sel.size === 1 ? 'lançamento' : 'lançamentos'}`}
+        rodape={<><button className="btn ghost" onClick={() => setRecusar(false)}>Cancelar</button><button className="btn perigo" disabled={!motivo.trim() || ocupado} onClick={() => void decidir('recusado', motivo.trim())}>Recusar</button></>}>
         <Campo rotulo="Motivo" htmlFor="hr-motivo" ajuda="Quem lançou recebe o motivo no aviso.">
           <textarea id="hr-motivo" rows={3} value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Ex.: lançar na tarefa certa, horas acima do combinado" />
         </Campo>
-      </Dialogo>
-      {elemento}
+      </Janela>
     </div>
   );
 }
@@ -229,9 +228,9 @@ export function EditorHora({ planoId, hora, tarefas, escolherPessoa, pessoas, on
   };
 
   return (
-    <Dialogo aberto onFechar={onFechar} titulo={hora ? 'Editar o lançamento' : 'Lançar horas'}
-      rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn claro" disabled={ocupado} onClick={salvar}>{ocupado ? 'Salvando' : 'Salvar'}</button></>}>
-      <div className="form-grade">
+    <Janela aberto onFechar={onFechar} titulo={hora ? 'Editar o lançamento' : 'Lançar horas'}
+      rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn solid" disabled={ocupado} onClick={salvar}>{ocupado ? 'Salvando' : 'Salvar'}</button></>}>
+      <div className="form-grid">
         {escolherPessoa && pessoas && (
           <Campo rotulo="Pessoa" htmlFor="hr-pessoa">
             <Escolha id="hr-pessoa" valor={registro} opcoes={pessoas.map(r => ({ valor: r as number | null, rotulo: nome(r) }))} onMudar={setRegistro} />
@@ -243,8 +242,8 @@ export function EditorHora({ planoId, hora, tarefas, escolherPessoa, pessoas, on
       </div>
       <Campo rotulo="Tarefa" htmlFor="hr-tarefa"><Escolha id="hr-tarefa" valor={tarefa} opcoes={tarefas} onMudar={setTarefa} /></Campo>
       <Campo rotulo="O que foi feito" htmlFor="hr-desc"><textarea id="hr-desc" rows={3} value={desc} onChange={e => setDesc(e.target.value)} /></Campo>
-      {hora?.estado === 'recusado' && hora.motivo && <p className="mini">Recusado: {hora.motivo}. Ao salvar, volta para aprovação.</p>}
-    </Dialogo>
+      {hora?.estado === 'recusado' && hora.motivo && <p className="n-ajuda">Recusado: {hora.motivo}. Ao salvar, volta para aprovação.</p>}
+    </Janela>
   );
 }
 
@@ -270,10 +269,10 @@ function PlanejadoRealizado({ horasLancadas }: { horasLancadas: Hora[] }) {
     });
   }, [pc, horasLancadas]);
   const tot = linhas.reduce((t, l) => ({ est: t.est + (l.estimativa ?? 0), alo: t.alo + l.alocado, ap: t.ap + l.aprov, en: t.en + l.env }), { est: 0, alo: 0, ap: 0, en: 0 });
-  if (!linhas.length) return <Vazio icone="horas" titulo="Sem tarefas" />;
+  if (!linhas.length) return <Vazio titulo="Sem tarefas" />;
   return (
-    <div className="tabela-rola">
-      <table className="tabela trabalho">
+    <div className="n-rola">
+      <table className="n-tabela">
         <thead>
           <tr><th>EAP</th><th>Tarefa</th><th className="num">Estimativa</th><th className="num">Alocado</th><th className="num">Aprovado</th><th className="num">A aprovar</th><th className="num">Saldo</th><th className="num">% gasto</th></tr>
         </thead>
@@ -283,7 +282,7 @@ function PlanejadoRealizado({ horasLancadas }: { horasLancadas: Hora[] }) {
             return (
               <tr key={l.it.id}>
                 <td className="reg">{l.eap}</td>
-                <td className="nome"><a href={`#/t/${l.it.codigo}`}><span className="cod">{l.it.codigo}</span> {l.it.titulo}</a></td>
+                <td className="nome"><a href={`#/t/${l.it.codigo}`}><span className="n-cod">{l.it.codigo}</span> {l.it.titulo}</a></td>
                 <td className="num">{l.estimativa === null ? '' : num(l.estimativa, 1)}</td>
                 <td className="num">{l.alocado ? num(l.alocado, 1) : ''}</td>
                 <td className="num">{l.aprov ? num(l.aprov, 1) : ''}</td>

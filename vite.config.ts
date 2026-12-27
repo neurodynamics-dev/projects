@@ -12,8 +12,9 @@ function politicaDeConteudo(urlSupabase: string): Plugin {
     "default-src 'self'",
     "script-src 'self'",
     // o React escreve estilos pelo CSSOM; o markdown-it alinha colunas de tabela com style=""
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline'",
+    // as fontes vêm com a biblioteca, em /ui/fontes
+    "font-src 'self'",
     "img-src 'self' data: blob: https:",
     `connect-src 'self' ${supa.origin} wss://${supa.host}`,
     "object-src 'none'",

@@ -13,9 +13,8 @@ import { dataBr, dataHora, horas, lerNumero, num, relativo } from '../lib/format
 import { ativoNaEquipe, useNome, useSessao } from '../lib/sessao';
 import type { Cartao, Comentario, EventoLog, Prioridade, StatusCartao } from '../lib/tipos';
 import { contarTarefas } from '../md/markdown';
-import {
-  Avatar, Cab, Campo, Erro, Escolha, Esqueleto, type Opcao, PRIORIDADE, STATUS_CARTAO, useAvisos, useConfirmar, Vazio,
-} from '../ui/comum';
+import { Cabecalho, Campo, Erro, Escolha, Esqueleto, Estado, type Opcao, Retrato, Vazio } from '../ui/blocos';
+import { confirmar, EstadoCartao, PRIORIDADE, STATUS_CARTAO, useAvisos } from '../ui/comum';
 import { Ic } from '../ui/icones';
 import { MdEditor, MdVista, useMencoes } from '../ui/Markdown';
 
@@ -38,7 +37,7 @@ export function ConteudoTarefa({ codigo, compacto, onAbrirPagina }: { codigo: st
   if (q.isError) return <Erro erro={q.error} tentar={() => q.refetch()} />;
   if (!c) {
     return (
-      <Vazio icone="alerta" titulo={`${codigo} não encontrada`} texto="O código pode estar errado, a tarefa pode ter sido arquivada, ou o quadro da equipe não está visível para a sua conta.">
+      <Vazio titulo={`${codigo} não encontrada`} texto="O código pode estar errado, a tarefa pode ter sido arquivada, ou o quadro da equipe não está visível para a sua conta.">
         <a className="btn ghost mini" href="#/minhas">Minhas tarefas</a>
       </Vazio>
     );
@@ -91,13 +90,13 @@ function TarefaAberta({ c, compacto, onAbrirPagina }: { c: Cartao; compacto?: bo
   };
   // na página, o lápis fica fora do h1: o nome do título é só o título
   const botaoTitulo = editavel && !editandoTitulo
-    ? <button className="icbtn sm" aria-label="Editar o título" onClick={() => { setTitulo(c.titulo); setEditandoTitulo(true); }}><Ic n="editar" /></button>
+    ? <button className="n-bic p" aria-label="Editar o título" onClick={() => { setTitulo(c.titulo); setEditandoTitulo(true); }}><Ic n="editar" /></button>
     : null;
   const tituloEl = editandoTitulo ? (
     <span className="tf-titulo-ed">
       <input autoFocus value={titulo} maxLength={300} aria-label="Título" onChange={e => setTitulo(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') void salvarTitulo(); if (e.key === 'Escape') { e.stopPropagation(); setEditandoTitulo(false); } }} />
-      <button className="btn claro mini" disabled={ocupado} onClick={() => void salvarTitulo()}>Salvar</button>
+      <button className="btn solid mini" disabled={ocupado} onClick={() => void salvarTitulo()}>Salvar</button>
       <button className="btn ghost mini" onClick={() => setEditandoTitulo(false)}>Cancelar</button>
     </span>
   ) : (
@@ -110,19 +109,19 @@ function TarefaAberta({ c, compacto, onAbrirPagina }: { c: Cartao; compacto?: bo
   const cabecalho = compacto ? (
     <div className="tf-cab">
       <div className="tf-cab-linha">
-        <span className="cod">{c.codigo}</span>
         <span className="tf-grupo">{grupoAmigavel}</span>
         {onAbrirPagina && <button className="btn ghost mini" onClick={onAbrirPagina}><Ic n="expandir" />Abrir a página</button>}
       </div>
       {tituloEl}
     </div>
   ) : (
-    <Cab voltar={plano ? { href: `#/p/${plano.codigo}/gantt`, rotulo: `${plano.codigo} ${plano.nome}` } : { href: '#/minhas', rotulo: 'Minhas tarefas' }}
-      eyebrow={item.data ? ROTULO_TIPO[item.data.tipo] ?? 'Tarefa' : grupoAmigavel} titulo={tituloEl} aposTitulo={botaoTitulo} codigo={c.codigo}
+    <Cabecalho voltar={plano ? { href: `#/p/${plano.codigo}/gantt`, rotulo: `${plano.codigo} ${plano.nome}` } : { href: '#/minhas', rotulo: 'Minhas tarefas' }}
+      titulo={tituloEl} aposTitulo={botaoTitulo} codigo={c.codigo}
       meta={<>
-        <span className={`pill${c.status === 'concluida' ? ' st-signal' : ''}`}>{c.status === 'concluida' && <span className="dt" aria-hidden="true" />}{STATUS_CARTAO[c.status]}</span>
-        {atrasada && <span className="pill st-critical"><span className="dt" aria-hidden="true" />Atrasada</span>}
-        {c.sinalizada && <span className="pill st-caution"><span className="dt" aria-hidden="true" />Sinalizada</span>}
+        <EstadoCartao status={c.status} />
+        {atrasada && <Estado tom="erro">Atrasada</Estado>}
+        {c.sinalizada && <Estado tom="atencao">Sinalizada</Estado>}
+        <span>{item.data ? ROTULO_TIPO[item.data.tipo] ?? 'Tarefa' : grupoAmigavel}</span>
         <a href={`${PORTAL_URL}/#/atividades/card/${c.codigo}`} target="_blank" rel="noopener noreferrer">Abrir no SOMA</a>
       </>} />
   );
@@ -130,15 +129,15 @@ function TarefaAberta({ c, compacto, onAbrirPagina }: { c: Cartao; compacto?: bo
   return (
     <div className={`tf${compacto ? ' compacto' : ''}`}>
       {cabecalho}
-      <div className="tf-grade">
-        <div className="tf-principal">
+      <div className="n-objeto tf-grade">
+        <div>
           <Descricao c={c} editavel={editavel} plano={plano?.codigo ?? null} salvar={d => editar({ descricao: d })} />
           <Comentarios c={c} plano={plano?.codigo ?? null} />
           <Historico atividadeId={c.id} />
         </div>
 
-        <aside className="tf-lado">
-          <section className="painel tf-campos">
+        <aside className="n-lateral">
+          <section className="n-secao tf-campos">
             <Campo rotulo="Status" htmlFor={`st-${c.id}`}>
               <Escolha id={`st-${c.id}`} valor={c.status} opcoes={OP_STATUS} desativado={!editavel || ocupado}
                 onMudar={v => void editar({ status: v }, v === 'concluida' ? `${c.codigo} concluída.` : undefined)} />
@@ -160,28 +159,28 @@ function TarefaAberta({ c, compacto, onAbrirPagina }: { c: Cartao; compacto?: bo
           </section>
 
           {item.data && (
-            <section className="painel">
-              <div className="painel-cab"><h2>No cronograma</h2>{plano && <a className="btn ghost mini" href={`#/p/${plano.codigo}/gantt`}>{plano.codigo}</a>}</div>
-              <dl className="spec">
-                <dt>Tipo</dt><dd>{item.data.tipo === 'marco' ? 'Marco' : item.data.tipo === 'fase' ? 'Fase' : 'Tarefa'}</dd>
-                <dt>Início</dt><dd>{dataBr(item.data.inicio)}</dd>
-                <dt>Término</dt><dd>{dataBr(c.prazo)}</dd>
-                <dt>Duração</dt><dd>{item.data.duracao === null ? '' : `${num(item.data.duracao, 1)} ${item.data.duracao === 1 ? 'dia útil' : 'dias úteis'}`}</dd>
-                <dt>Concluído</dt><dd>{num(item.data.progresso, 0)}%</dd>
-                <dt>Agendamento</dt><dd>{MODO[item.data.modo] ?? item.data.modo}</dd>
-                <dt>Restrição</dt><dd>{RESTRICAO[item.data.restricao] ?? item.data.restricao}{item.data.restricao_data ? ` ${dataBr(item.data.restricao_data)}` : ''}</dd>
-                {item.data.data_limite && <><dt>Data-limite</dt><dd>{dataBr(item.data.data_limite)}</dd></>}
-                {item.data.inicio_real && <><dt>Início real</dt><dd>{dataBr(item.data.inicio_real)}</dd></>}
-                {item.data.fim_real && <><dt>Término real</dt><dd>{dataBr(item.data.fim_real)}</dd></>}
+            <section className="n-secao">
+              <div className="n-secao-topo"><h2>No cronograma</h2>{plano && <a className="btn ghost mini" href={`#/p/${plano.codigo}/gantt`}>{plano.codigo}</a>}</div>
+              <dl className="n-pares">
+                <div><dt>Tipo</dt><dd>{item.data.tipo === 'marco' ? 'Marco' : item.data.tipo === 'fase' ? 'Fase' : 'Tarefa'}</dd></div>
+                <div><dt>Início</dt><dd>{dataBr(item.data.inicio)}</dd></div>
+                <div><dt>Término</dt><dd>{dataBr(c.prazo)}</dd></div>
+                <div><dt>Duração</dt><dd>{item.data.duracao === null ? '' : `${num(item.data.duracao, 1)} ${item.data.duracao === 1 ? 'dia útil' : 'dias úteis'}`}</dd></div>
+                <div><dt>Concluído</dt><dd>{num(item.data.progresso, 0)}%</dd></div>
+                <div><dt>Agendamento</dt><dd>{MODO[item.data.modo] ?? item.data.modo}</dd></div>
+                <div><dt>Restrição</dt><dd>{RESTRICAO[item.data.restricao] ?? item.data.restricao}{item.data.restricao_data ? ` ${dataBr(item.data.restricao_data)}` : ''}</dd></div>
+                {item.data.data_limite && <><div><dt>Data-limite</dt><dd>{dataBr(item.data.data_limite)}</dd></div></>}
+                {item.data.inicio_real && <><div><dt>Início real</dt><dd>{dataBr(item.data.inicio_real)}</dd></div></>}
+                {item.data.fim_real && <><div><dt>Término real</dt><dd>{dataBr(item.data.fim_real)}</dd></div></>}
               </dl>
             </section>
           )}
 
-          <section className="painel tf-meta">
-            <dl className="spec">
-              <dt>Criada</dt><dd>{dataHora(c.criado_em)}{c.criado_por ? `, por ${nome(c.criado_por)}` : ''}</dd>
-              <dt>Atualizada</dt><dd>{relativo(c.atualizado_em)}</dd>
-              {c.concluida_em && <><dt>Concluída</dt><dd>{dataHora(c.concluida_em)}</dd></>}
+          <section className="n-secao tf-meta">
+            <dl className="n-pares">
+              <div><dt>Criada</dt><dd>{dataHora(c.criado_em)}{c.criado_por ? `, por ${nome(c.criado_por)}` : ''}</dd></div>
+              <div><dt>Atualizada</dt><dd>{relativo(c.atualizado_em)}</dd></div>
+              {c.concluida_em && <><div><dt>Concluída</dt><dd>{dataHora(c.concluida_em)}</dd></div></>}
             </dl>
             {compacto && <a className="btn ghost mini" href={`${PORTAL_URL}/#/atividades/card/${c.codigo}`} target="_blank" rel="noopener noreferrer">Abrir no SOMA</a>}
           </section>
@@ -213,10 +212,10 @@ function Descricao({ c, editavel, plano, salvar }: { c: Cartao; editavel: boolea
   const t = contarTarefas(c.descricao ?? '');
   const gravar = async () => { if (await salvar(texto.trim() || null)) setEditando(false); };
   return (
-    <section className="painel tf-desc">
-      <div className="painel-cab">
+    <section className="n-secao tf-desc">
+      <div className="n-secao-topo">
         <h2>Descrição</h2>
-        {t.total > 0 && !editando && <span className="mini tf-check"><Ic n="caixa" />{t.feitas} de {t.total}</span>}
+        {t.total > 0 && !editando && <span className="n-ajuda tf-check">{t.feitas} de {t.total}</span>}
         {editavel && !editando && <button className="btn ghost mini" onClick={() => { setTexto(c.descricao ?? ''); setEditando(true); }}><Ic n="editar" />Editar</button>}
       </div>
       {editando ? (
@@ -224,7 +223,7 @@ function Descricao({ c, editavel, plano, salvar }: { c: Cartao; editavel: boolea
           <MdEditor valor={texto} onMudar={setTexto} rotulo="Descrição" ocultarRotulo plano={plano} linhas={10} autoFocus onEnviar={() => void gravar()}
             placeholder="Contexto, critérios de aceite, links. - [ ] cria uma lista de verificação." />
           <div className="tf-acoes">
-            <button className="btn claro mini" onClick={() => void gravar()}>Salvar</button>
+            <button className="btn solid mini" onClick={() => void gravar()}>Salvar</button>
             <button className="btn ghost mini" onClick={() => setEditando(false)}>Cancelar</button>
           </div>
         </>
@@ -243,11 +242,11 @@ function Pessoas({ c, editavel, opcoes, salvar }: { c: Cartao; editavel: boolean
       <div className="tf-pessoas">
         {outras.map(r => (
           <span key={r} className="pessoa-chip">
-            <Avatar registro={r} tamanho={20} decorativo /> {nome(r)}
-            {editavel && <button className="icbtn sm" aria-label={`Tirar ${nome(r)}`} onClick={() => void salvar(outras.filter(x => x !== r))}><Ic n="fechar" /></button>}
+            <Retrato registro={r} tam="p" decorativo /> {nome(r)}
+            {editavel && <button className="n-bic p" aria-label={`Tirar ${nome(r)}`} onClick={() => void salvar(outras.filter(x => x !== r))}><Ic n="fechar" /></button>}
           </span>
         ))}
-        {!outras.length && <span className="mini">Ninguém além do responsável.</span>}
+        {!outras.length && <span className="n-ajuda">Ninguém além do responsável.</span>}
         {editavel && (
           <Escolha valor={null} vazio="Incluir pessoa" rotulo="Incluir pessoa" className="tf-incluir"
             opcoes={opcoes.filter(o => o.valor !== c.responsavel && !outras.includes(o.valor as number))}
@@ -295,7 +294,6 @@ function Comentarios({ c, plano }: { c: Cartao; plano: string | null }) {
   const qc = useQueryClient();
   const mencoes = useMencoes();
   const { falhou } = useAvisos();
-  const { confirmar, elemento } = useConfirmar();
   const [texto, setTexto] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [editando, setEditando] = useState<{ id: string; texto: string } | null>(null);
@@ -335,23 +333,23 @@ function Comentarios({ c, plano }: { c: Cartao; plano: string | null }) {
 
   const lista = q.data ?? [];
   return (
-    <section className="painel tf-coment">
-      <div className="painel-cab"><h2>Comentários</h2>{lista.length > 0 && <span className="mini">{lista.length}</span>}</div>
+    <section className="n-secao tf-coment">
+      <div className="n-secao-topo"><h2>Comentários</h2>{lista.length > 0 && <span className="q">{lista.length}</span>}</div>
       {q.isError && <Erro erro={q.error} tentar={() => q.refetch()} />}
       <ol className="tf-lista-coment">
         {lista.map(k => {
           const meu = k.registro === s.perfil.registro;
           return (
             <li key={k.id} className="tf-comentario">
-              <Avatar registro={k.registro} tamanho={28} decorativo />
+              <Retrato registro={k.registro} tam="p" decorativo />
               <div className="tf-coment-corpo">
                 <div className="tf-coment-cab">
                   <b>{k.registro ? s.porRegistro.get(k.registro)?.nome ?? `Registro ${k.registro}` : 'Sistema'}</b>
-                  <span className="mini" title={dataHora(k.criado_em)}>{relativo(k.criado_em)}{k.editado_em ? ', editado' : ''}</span>
+                  <span className="n-ajuda" title={dataHora(k.criado_em)}>{relativo(k.criado_em)}{k.editado_em ? ', editado' : ''}</span>
                   {meu && editando?.id !== k.id && (
                     <span className="tf-coment-acoes">
-                      <button className="icbtn sm" aria-label="Editar o comentário" onClick={() => setEditando({ id: k.id, texto: k.corpo })}><Ic n="editar" /></button>
-                      <button className="icbtn sm" aria-label="Excluir o comentário" onClick={() => void excluir(k)}><Ic n="lixo" /></button>
+                      <button className="n-bic p" aria-label="Editar o comentário" onClick={() => setEditando({ id: k.id, texto: k.corpo })}><Ic n="editar" /></button>
+                      <button className="n-bic p" aria-label="Excluir o comentário" onClick={() => void excluir(k)}><Ic n="lixo" /></button>
                     </span>
                   )}
                 </div>
@@ -359,7 +357,7 @@ function Comentarios({ c, plano }: { c: Cartao; plano: string | null }) {
                   <>
                     <MdEditor valor={editando.texto} onMudar={t => setEditando({ id: k.id, texto: t })} rotulo="Editar comentário" ocultarRotulo plano={plano} linhas={4} autoFocus onEnviar={() => void salvarEdicao()} />
                     <div className="tf-acoes">
-                      <button className="btn claro mini" onClick={() => void salvarEdicao()}>Salvar</button>
+                      <button className="btn solid mini" onClick={() => void salvarEdicao()}>Salvar</button>
                       <button className="btn ghost mini" onClick={() => setEditando(null)}>Cancelar</button>
                     </div>
                   </>
@@ -374,9 +372,8 @@ function Comentarios({ c, plano }: { c: Cartao; plano: string | null }) {
       <div className="tf-novo-coment">
         <MdEditor valor={texto} onMudar={setTexto} rotulo="Novo comentário" ocultarRotulo plano={plano} linhas={3} onEnviar={() => void enviar()} desativado={ocupado}
           placeholder="Comente. @ menciona alguém, # cita uma tarefa." />
-        <div className="tf-acoes"><button className="btn claro mini" disabled={ocupado || !texto.trim()} onClick={() => void enviar()}>{ocupado ? 'Enviando' : 'Comentar'}</button></div>
+        <div className="tf-acoes"><button className="btn solid mini" disabled={ocupado || !texto.trim()} onClick={() => void enviar()}>{ocupado ? 'Enviando' : 'Comentar'}</button></div>
       </div>
-      {elemento}
     </section>
   );
 }
@@ -391,11 +388,11 @@ function Historico({ atividadeId }: { atividadeId: string }) {
   if (!lista.length) return null;
   const v = todos ? lista : lista.slice(0, 8);
   return (
-    <section className="painel tf-hist">
-      <div className="painel-cab"><h2>Histórico</h2></div>
+    <section className="n-secao tf-hist">
+      <div className="n-secao-topo"><h2>Histórico</h2></div>
       <ol className="tf-log">
         {v.map(e => (
-          <li key={e.id}><b>{e.registro ? nome(e.registro) : 'Sistema'}</b> {frase(e, nome)} <span className="mini" title={dataHora(e.criado_em)}>{relativo(e.criado_em)}</span></li>
+          <li key={e.id}><b>{e.registro ? nome(e.registro) : 'Sistema'}</b> {frase(e, nome)} <span className="n-ajuda" title={dataHora(e.criado_em)}>{relativo(e.criado_em)}</span></li>
         ))}
       </ol>
       {lista.length > 8 && <button className="btn ghost mini" onClick={() => setTodos(t => !t)}>{todos ? 'Menos' : `Ver tudo (${lista.length})`}</button>}

@@ -13,7 +13,8 @@ import { ativoNaEquipe, useNome, useSessao } from '../../lib/sessao';
 import type { Engajamento } from '../../lib/tipos';
 import { type Dia, dia, hoje, iso } from '../../motor/datas';
 import { cargaDoPlano, nivelar, PESO_PRIORIDADE } from '../../motor/recursos';
-import { Avatar, Campo, Dialogo, Erro, Escolha, Esqueleto, Pill, useAvisos, useConfirmar, Vazio } from '../../ui/comum';
+import { Campo, Erro, Escolha, Esqueleto, Estado, Janela, Retrato, Vazio } from '../../ui/blocos';
+import { confirmar, useAvisos } from '../../ui/comum';
 import { type Cadencia, cadenciaDe, fimDaSprint, inicioDaSprint, periodoDaSprint, rotuloSprint, sprintDe } from '../../motor/sprints';
 import { MapaCalor } from '../../ui/graficos';
 import { Ic } from '../../ui/icones';
@@ -26,7 +27,7 @@ export default function Recursos() {
   const [aba, setAba] = useState<Aba>('equipe');
   return (
     <div className="rc">
-      <div className="seg rc-abas" role="tablist" aria-label="Recursos">
+      <div className="n-secoes" role="tablist" aria-label="Recursos">
         {([['equipe', 'Equipe e FTE'], ['carga', 'Carga das pessoas'], ['nivelar', 'Nivelamento']] as [Aba, string][]).map(([k, r]) => (
           <button key={k} role="tab" aria-selected={aba === k} className={aba === k ? 'on' : ''} onClick={() => setAba(k)}>{r}</button>
         ))}
@@ -49,7 +50,6 @@ function Equipe() {
   const { dados, pc, gestor, recarregar } = usePlanoAtual();
   const nome = useNome();
   const { avisar, falhou } = useAvisos();
-  const { confirmar, elemento } = useConfirmar();
   const [editando, setEditando] = useState<Engajamento | 'novo' | null>(null);
   const horasFte = dados.config?.horas_fte ?? 40;
 
@@ -100,17 +100,17 @@ function Equipe() {
 
   return (
     <>
-      <div className="painel-cab rc-cab">
+      <div className="n-secao-topo rc-cab">
         <h2>Distribuição de FTE</h2>
-        {gestor && <button className="btn claro mini" onClick={() => setEditando('novo')}><Ic n="mais" />Engajar pessoa</button>}
+        {gestor && <button className="btn solid mini" onClick={() => setEditando('novo')}><Ic n="mais" />Engajar pessoa</button>}
       </div>
-      <p className="mini rc-ajuda">O engajamento é a reserva do tempo de alguém no projeto (1 FTE = {num(horasFte, 0)} h por semana). A alocação é o trabalho nas tarefas do cronograma. Os dois juntos mostram se o plano cabe na equipe.</p>
+      <p className="n-ajuda rc-ajuda">O engajamento é a reserva do tempo de alguém no projeto (1 FTE = {num(horasFte, 0)} h por semana). A alocação é o trabalho nas tarefas do cronograma. Os dois juntos mostram se o plano cabe na equipe.</p>
       {tabela.linhas.length === 0 ? (
-        <Vazio icone="recursos" titulo="Ninguém engajado ainda" texto="Engaje as pessoas no plano (o FTE de cada uma por período) e aloque-as nas tarefas, no inspetor do cronograma." />
+        <Vazio titulo="Ninguém engajado ainda" texto="Engaje as pessoas no plano (o FTE de cada uma por período) e aloque-as nas tarefas, no inspetor do cronograma." />
       ) : (
         <MapaCalor titulo="FTE engajado por sprint" linhas={tabela.linhas} colunas={colunas}
           legenda={{ titulo: 'FTE engajado', faixas: ['até 0,25', 'até 0,5', 'até 0,75', 'até 1'], acima: 'Acima de 1 FTE' }}
-          rotuloLinha={l => <span className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} decorativo />{nome(l.registro)}</span>}
+          rotuloLinha={l => <span className="rc-pessoa"><Retrato registro={l.registro} tam="p" decorativo />{nome(l.registro)}</span>}
           rotuloColuna={c => cabecalhoSprint(pc.cadencia, c.n)}
           celula={(l, c) => {
             const e = tabela.eng.get(`${l.registro}|${c.n}`) ?? 0;
@@ -119,31 +119,31 @@ function Equipe() {
             return {
               razao: e,
               texto: e > 0.004 ? num(e, 2) : '',
-              dica: <><b>{nome(l.registro)}, {rotuloSprint(c.n)} ({periodoDaSprint(pc.cadencia, c.n)})</b><span>Engajado: {num(e, 2)} FTE</span><span>Alocado nas tarefas: {num(a, 2)} FTE</span>{a > e + 0.05 && <span className="st-caution">Alocado acima do engajado</span>}</>,
+              dica: <><b>{nome(l.registro)}, {rotuloSprint(c.n)} ({periodoDaSprint(pc.cadencia, c.n)})</b><span>Engajado: {num(e, 2)} FTE</span><span>Alocado nas tarefas: {num(a, 2)} FTE</span>{a > e + 0.05 && <span className="t-atencao">Alocado acima do engajado</span>}</>,
             };
           }}
           totais={{ rotulo: 'Total', valor: c => { let t = 0; for (const l of tabela.linhas) t += tabela.eng.get(`${l.registro}|${c.n}`) ?? 0; return t > 0.004 ? num(t, 2) : ''; } }} />
       )}
 
       {engajamentos.length > 0 && (
-        <div className="tabela-rola">
-          <table className="tabela trabalho">
+        <div className="n-rola">
+          <table className="n-tabela">
             <thead>
               <tr><th>Pessoa</th><th>Papel</th><th>Período</th><th className="num">FTE</th><th className="num">h/semana</th><th>Estado</th>{gestor && <th><span className="sr">Ações</span></th>}</tr>
             </thead>
             <tbody>
               {engajamentos.map(e => (
                 <tr key={e.id}>
-                  <td className="nome"><span className="rc-pessoa"><Avatar registro={e.registro} tamanho={22} decorativo />{nome(e.registro)}</span></td>
+                  <td className="nome"><span className="rc-pessoa"><Retrato registro={e.registro} tam="p" decorativo />{nome(e.registro)}</span></td>
                   <td>{e.papel ?? ''}</td>
                   <td>{dataMedia(e.inicio, ano)} a {dataMedia(e.fim, ano)}</td>
                   <td className="num">{num(Number(e.fte), 2)}</td>
                   <td className="num">{num(Number(e.fte) * horasFte, 1)}</td>
-                  <td>{e.estado === 'confirmado' ? <Pill tom="nominal">Confirmado</Pill> : <Pill tom="idle">Proposto</Pill>}</td>
+                  <td>{e.estado === 'confirmado' ? <Estado tom="ok">Confirmado</Estado> : <Estado tom="neutro">Proposto</Estado>}</td>
                   {gestor && (
                     <td className="acoes">
-                      <button className="icbtn sm" aria-label={`Editar o engajamento de ${nome(e.registro)}`} onClick={() => setEditando(e)}><Ic n="editar" /></button>
-                      <button className="icbtn sm" aria-label={`Tirar ${nome(e.registro)} do plano`} onClick={() => void excluir(e)}><Ic n="lixo" /></button>
+                      <button className="n-bic p" aria-label={`Editar o engajamento de ${nome(e.registro)}`} onClick={() => setEditando(e)}><Ic n="editar" /></button>
+                      <button className="n-bic p" aria-label={`Tirar ${nome(e.registro)} do plano`} onClick={() => void excluir(e)}><Ic n="lixo" /></button>
                     </td>
                   )}
                 </tr>
@@ -153,7 +153,6 @@ function Equipe() {
         </div>
       )}
       {editando && <EditorEngajamento e={editando === 'novo' ? null : editando} onFechar={() => setEditando(null)} />}
-      {elemento}
     </>
   );
 }
@@ -190,9 +189,9 @@ function EditorEngajamento({ e, onFechar }: { e: Engajamento | null; onFechar: (
   };
 
   return (
-    <Dialogo aberto onFechar={onFechar} titulo={e ? 'Editar o engajamento' : 'Engajar pessoa'}
-      rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn claro" disabled={ocupado} onClick={salvar}>{ocupado ? 'Salvando' : 'Salvar'}</button></>}>
-      <div className="form-grade">
+    <Janela aberto onFechar={onFechar} titulo={e ? 'Editar o engajamento' : 'Engajar pessoa'}
+      rodape={<><button className="btn ghost" onClick={onFechar}>Cancelar</button><button className="btn solid" disabled={ocupado} onClick={salvar}>{ocupado ? 'Salvando' : 'Salvar'}</button></>}>
+      <div className="form-grid">
         <Campo rotulo="Pessoa" htmlFor="eg-pessoa" erro={erro}><Escolha id="eg-pessoa" valor={registro} opcoes={opcoes} onMudar={setRegistro} vazio="Escolha a pessoa" /></Campo>
         <Campo rotulo="Papel" htmlFor="eg-papel"><input id="eg-papel" value={papel} maxLength={80} onChange={x => setPapel(x.target.value)} placeholder="Ex.: desenvolvimento, pesquisa" /></Campo>
         <Campo rotulo="Início" htmlFor="eg-ini"><CampoData id="eg-ini" valor={inicio} onMudar={setInicio} /></Campo>
@@ -201,14 +200,14 @@ function EditorEngajamento({ e, onFechar }: { e: Engajamento | null; onFechar: (
           <input id="eg-fte" inputMode="decimal" value={fte} onChange={x => setFte(x.target.value)} />
         </Campo>
         <Campo rotulo="Estado" ajuda={estado === 'confirmado' ? 'A pessoa é avisada ao confirmar.' : 'Uma reserva ainda em conversa.'}>
-          <div className="chave" role="radiogroup" aria-label="Estado do engajamento">
-            <button role="radio" aria-checked={estado === 'proposto'} onClick={() => setEstado('proposto')}>Proposto</button>
-            <button role="radio" aria-checked={estado === 'confirmado'} className="st-nominal" onClick={() => setEstado('confirmado')}>Confirmado</button>
+          <div className="n-recorte" role="radiogroup" aria-label="Estado do engajamento">
+            <button type="button" role="radio" aria-checked={estado === 'proposto'} className={estado === 'proposto' ? 'on' : undefined} onClick={() => setEstado('proposto')}>Proposto</button>
+            <button type="button" role="radio" aria-checked={estado === 'confirmado'} className={estado === 'confirmado' ? 'on' : undefined} onClick={() => setEstado('confirmado')}>Confirmado</button>
           </div>
         </Campo>
       </div>
       <Campo rotulo="Observação" htmlFor="eg-obs"><textarea id="eg-obs" rows={2} value={obs} onChange={x => setObs(x.target.value)} /></Campo>
-    </Dialogo>
+    </Janela>
   );
 }
 
@@ -247,20 +246,20 @@ function CargaDoPlano() {
     return m;
   }, [q.data, planoId]);
 
-  if (!pessoas.length) return <Vazio icone="recursos" titulo="Ninguém no plano ainda" texto="Engaje pessoas ou aloque-as nas tarefas para ver a carga." />;
+  if (!pessoas.length) return <Vazio titulo="Ninguém no plano ainda" texto="Engaje pessoas ou aloque-as nas tarefas para ver a carga." />;
   const linhas = [...pessoas].sort((a, b) => nome(a).localeCompare(nome(b), 'pt-BR')).map(r => ({ chave: String(r), registro: r }));
   return (
     <>
-      <div className="ferramentas rc-ferr">
-        <button className="icbtn" aria-label="6 sprints antes" onClick={() => setDesloc(d => d - 1)}><Ic n="esquerda" /></button>
+      <div className="n-barra rc-ferr">
+        <button className="n-bic" aria-label="6 sprints antes" onClick={() => setDesloc(d => d - 1)}><Ic n="esquerda" /></button>
         <span className="rc-periodo">{dataMedia(de)} a {dataMedia(ate)}</span>
-        <button className="icbtn" aria-label="6 sprints depois" onClick={() => setDesloc(d => d + 1)}><Ic n="direita" /></button>
+        <button className="n-bic" aria-label="6 sprints depois" onClick={() => setDesloc(d => d + 1)}><Ic n="direita" /></button>
         {desloc !== 0 && <button className="btn ghost mini" onClick={() => setDesloc(0)}>Voltar</button>}
         <span className="total">Soma de todos os planos; a capacidade já desconta férias e afastamentos.</span>
       </div>
       {q.isError ? <Erro erro={q.error} tentar={() => q.refetch()} /> : q.isLoading ? <Esqueleto linhas={pessoas.length} /> : (
         <MapaCalor titulo="Carga por sprint (FTE alocado em todos os planos)" linhas={linhas} colunas={colunas}
-          rotuloLinha={l => <a href={`#/pessoas/${l.registro}`} className="rc-pessoa"><Avatar registro={l.registro} tamanho={20} decorativo />{nome(l.registro)}</a>}
+          rotuloLinha={l => <a href={`#/pessoas/${l.registro}`} className="rc-pessoa"><Retrato registro={l.registro} tam="p" decorativo />{nome(l.registro)}</a>}
           rotuloColuna={c => cabecalhoSprint(cad, c.n)}
           celula={(l, c) => {
             const x = mapa.get(`${l.registro}|${c.p}`);
@@ -334,37 +333,37 @@ function Nivelamento() {
     if (ok) setSimulado(null);
   };
 
-  if (!pessoas.length) return <Vazio icone="recursos" titulo="Sem alocações" texto="O nivelamento olha a carga das pessoas alocadas nas tarefas. Aloque no inspetor do cronograma (aba Pessoas)." />;
+  if (!pessoas.length) return <Vazio titulo="Sem alocações" texto="O nivelamento olha a carga das pessoas alocadas nas tarefas. Aloque no inspetor do cronograma (aba Pessoas)." />;
   const mudadas = simulado ? [...simulado.atraso].sort((a, b) => (simulado.depois.itens.get(a[0])!.ce - simulado.depois.itens.get(b[0])!.ce)) : [];
   const fimAntes = simulado?.antes.fim, fimDepois = simulado?.depois.fim;
 
   return (
     <>
-      <div className="painel">
+      <div className="n-secao">
         <p className="rc-ajuda">O nivelamento atrasa tarefas até a carga de cada pessoa caber na capacidade dela, dia a dia. Quem anda primeiro é a tarefa de menor prioridade, depois a de mais folga. Tarefas manuais, começadas ou com data obrigatória ficam onde estão. Ao aplicar, as tarefas atrasadas ganham a restrição <b>Não iniciar antes de</b>.</p>
         <div className="rc-opcoes">
           <Campo rotulo="Até onde atrasar">
-            <div className="chave" role="radiogroup" aria-label="Até onde atrasar">
-              <button role="radio" aria-checked={!dentroDaFolga} onClick={() => setDentroDaFolga(false)}>O necessário</button>
-              <button role="radio" aria-checked={dentroDaFolga} onClick={() => setDentroDaFolga(true)}>Só dentro da folga</button>
+            <div className="n-recorte" role="radiogroup" aria-label="Até onde atrasar">
+              <button type="button" role="radio" aria-checked={!dentroDaFolga} className={!dentroDaFolga ? 'on' : undefined} onClick={() => setDentroDaFolga(false)}>O necessário</button>
+              <button type="button" role="radio" aria-checked={dentroDaFolga} className={dentroDaFolga ? 'on' : undefined} onClick={() => setDentroDaFolga(true)}>Só dentro da folga</button>
             </div>
           </Campo>
           <Campo rotulo="Outros planos">
-            <div className="chave" role="radiogroup" aria-label="Considerar a carga de outros planos">
-              <button role="radio" aria-checked={outros} onClick={() => setOutros(true)}>Contam</button>
-              <button role="radio" aria-checked={!outros} onClick={() => setOutros(false)}>Não contam</button>
+            <div className="n-recorte" role="radiogroup" aria-label="Considerar a carga de outros planos">
+              <button type="button" role="radio" aria-checked={outros} className={outros ? 'on' : undefined} onClick={() => setOutros(true)}>Contam</button>
+              <button type="button" role="radio" aria-checked={!outros} className={!outros ? 'on' : undefined} onClick={() => setOutros(false)}>Não contam</button>
             </div>
           </Campo>
-          <button className="btn claro" disabled={ocupado || q.isLoading} onClick={simular}><Ic n="calcular" />{ocupado && !simulado ? 'Calculando' : 'Simular'}</button>
+          <button className="btn solid" disabled={ocupado || q.isLoading} onClick={simular}><Ic n="calcular" />{ocupado && !simulado ? 'Calculando' : 'Simular'}</button>
         </div>
         {q.isError && <Erro erro={q.error} tentar={() => q.refetch()} />}
       </div>
 
       {simulado && (
-        <section className="painel">
-          <div className="painel-cab">
+        <section className="n-secao">
+          <div className="n-secao-topo">
             <h2>Resultado</h2>
-            {editor && mudadas.length > 0 && <button className="btn claro mini" disabled={ocupado} onClick={() => void aplicar()}>{ocupado ? 'Gravando' : 'Aplicar e gravar'}</button>}
+            {editor && mudadas.length > 0 && <button className="btn solid mini" disabled={ocupado} onClick={() => void aplicar()}>{ocupado ? 'Gravando' : 'Aplicar e gravar'}</button>}
           </div>
           {mudadas.length === 0 && !simulado.naoResolvidas.length ? (
             <p>Nada a nivelar: a carga já cabe na capacidade de todos.</p>
@@ -375,15 +374,15 @@ function Nivelamento() {
                 {fimAntes && fimDepois && fimDepois !== fimAntes ? ` O fim do plano passa de ${dataBr(fimAntes)} para ${dataBr(fimDepois)}.` : ' O fim do plano não muda.'}
               </p>
               {mudadas.length > 0 && (
-                <div className="tabela-rola">
-                  <table className="tabela trabalho">
+                <div className="n-rola">
+                  <table className="n-tabela">
                     <thead><tr><th>Tarefa</th><th>Pessoas</th><th className="num">Atraso</th><th>Início antes</th><th>Início depois</th></tr></thead>
                     <tbody>
                       {mudadas.map(([id, n]) => {
                         const it = pc.porId.get(id)!;
                         return (
                           <tr key={id}>
-                            <td className="nome"><span className="cod">{it.codigo}</span> {it.titulo}</td>
+                            <td className="nome"><span className="n-cod">{it.codigo}</span> {it.titulo}</td>
                             <td>{dados.alocacoes.filter(a => a.atividade_id === id).map(a => nome(a.registro)).join(', ')}</td>
                             <td className="num">{dias(n)}</td>
                             <td>{dataBr(simulado.antes.itens.get(id)?.inicio)}</td>
@@ -396,7 +395,7 @@ function Nivelamento() {
                 </div>
               )}
               {simulado.naoResolvidas.length > 0 && (
-                <p className="mini rc-nao">Continuam acima da capacidade (não podem andar, ou sozinhas já passam do dia): {simulado.naoResolvidas.map(id => pc.porId.get(id)?.codigo).filter(Boolean).join(', ')}.</p>
+                <p className="n-ajuda rc-nao">Continuam acima da capacidade (não podem andar, ou sozinhas já passam do dia): {simulado.naoResolvidas.map(id => pc.porId.get(id)?.codigo).filter(Boolean).join(', ')}.</p>
               )}
             </>
           )}

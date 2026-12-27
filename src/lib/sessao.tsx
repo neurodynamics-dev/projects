@@ -8,7 +8,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import type { Pessoa } from '../md/markdown';
 import { traduzirErro } from './api';
 import { resolverCodigo } from './referencias';
-import { sb } from './supabase';
+import { sb, sso } from './supabase';
 import type { Grupo, Membro, Perfil } from './tipos';
 
 export interface DadosSessao {
@@ -94,6 +94,9 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
     let vivo = true;
     const abrir = (s: Session | null) => {
       if (!vivo) return;
+      /* na entrada única, quem não tem sessão entra lá e volta para esta tela.
+         Quem tinha e perdeu já está sendo levado pela biblioteca, com o motivo. */
+      if (!s && sso && !usuario.current) sso.irParaEntrada();
       if (!s) { usuario.current = null; setEstado(e => (e.fase === 'fora' ? e : { fase: 'fora' })); return; }
       if (usuario.current === s.user.id) return; // renovação do token: nada muda
       usuario.current = s.user.id;
@@ -116,7 +119,8 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
   }, []);
 
   const sair = useCallback(async () => {
-    await sb.auth.signOut();
+    if (sso) { await sso.sair(); return; } // sai de todas as plataformas neste navegador e vai para a entrada
+    await sb.auth.signOut({ scope: 'local' }); // só este aparelho; o padrão encerraria os outros e os agentes
     usuario.current = null;
     setEstado({ fase: 'fora' });
   }, []);

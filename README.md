@@ -122,7 +122,7 @@ Apache Superset. Veja [superset/LEIAME.md](superset/LEIAME.md).
 | Markdown | `src/md/` | markdown-it com menções, códigos e listas de verificação; a saída passa pelo DOMPurify |
 | Portabilidade | `src/portabilidade/` | MS Project XML, CSV, JSON e iCalendar sobre um modelo comum |
 | App | `src/telas/`, `src/ui/`, `src/lib/` | Vite, React 19, TypeScript estrito, TanStack Query, supabase-js |
-| Visual | `ds/` | o design system da NeuroDynamics. Não edite aqui: vem do repositório brand (`scripts/distribuir.mjs`) |
+| Visual | `public/ui/` | a biblioteca NRO UI, a mesma do SOMA. Não edite aqui: vem do repositório brand (`scripts/distribuir-biblioteca.mjs`). O que é só do Projects fica em `src/estilo/projects.css` |
 
 As decisões de arquitetura estão em [docs/decisoes](docs/decisoes/).
 

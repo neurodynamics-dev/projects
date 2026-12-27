@@ -5,7 +5,7 @@ import { lazy, Suspense } from 'react';
 import { casar, useCaminho } from './lib/rota';
 import { useContaSessao } from './lib/sessao';
 import { Casca } from './ui/Casca';
-import { Carregando, Vazio } from './ui/comum';
+import { Carregando, Vazio } from './ui/blocos';
 import { AcessoEncerrado, ErroDeEntrada, Login } from './ui/Login';
 
 const Carteira = lazy(() => import('./telas/Carteira'));
@@ -30,7 +30,7 @@ function Rotas() {
   if ((m = casar('/t/:codigo', c))) return <Tarefa codigo={m.codigo.toUpperCase()} />;
   if ((m = casar('/r/:codigo', c))) return <AtalhoRaid codigo={m.codigo.toUpperCase()} />;
   return (
-    <Vazio icone="alerta" titulo="Esta página não existe" texto="O endereço pode ter mudado ou estar incompleto.">
+    <Vazio solto titulo="Esta página não existe" texto="O endereço pode ter mudado ou estar incompleto.">
       <a className="btn ghost mini" href="#/">Ir para a carteira</a>
     </Vazio>
   );

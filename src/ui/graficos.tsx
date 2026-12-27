@@ -1,7 +1,7 @@
 /* Os gráficos do Projects, no método de dataviz da equipe: forma antes
    da cor, uma escala só, marcas finas, legenda sempre que há duas séries
    (com rótulo direto até quatro), camada de passar o mouse e a tabela
-   como alternativa. As cores são papéis (--viz-*), definidas em app.css
+   como alternativa. As cores são papéis (--serie-*), da biblioteca
    para os dois temas e conferidas com o validador de paleta. */
 
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -157,8 +157,8 @@ export function CurvaS({ pontos, series, unidade, dataStatus, titulo, formatar }
         <button className="btn ghost mini" onClick={() => setTabela(t => !t)} aria-pressed={tabela}>{tabela ? 'Ver gráfico' : 'Ver tabela'}</button>
       </figcaption>
       {tabela ? (
-        <div className="tabela-rola viz-tabela">
-          <table className="tabela">
+        <div className="n-rola viz-tabela">
+          <table className="n-tabela">
             <thead><tr><th>Data</th>{series.map(s => <th key={s.chave} className="num">{s.rotulo} ({unidade})</th>)}</tr></thead>
             <tbody>
               {pontos.map(p => (
@@ -301,8 +301,8 @@ export function BarrasSprint({ barras, titulo, unidade, media }: {
         <button className="btn ghost mini" onClick={() => setTabela(t => !t)} aria-pressed={tabela}>{tabela ? 'Ver gráfico' : 'Ver tabela'}</button>
       </figcaption>
       {tabela ? (
-        <div className="tabela-rola viz-tabela">
-          <table className="tabela">
+        <div className="n-rola viz-tabela">
+          <table className="n-tabela">
             <thead><tr><th>Sprint</th><th>Período</th><th className="num">{unidade[1][0].toUpperCase() + unidade[1].slice(1)}</th></tr></thead>
             <tbody>
               {barras.map(b => (
@@ -327,7 +327,7 @@ export function BarrasSprint({ barras, titulo, unidade, media }: {
                 {barras.map((b, k) => (
                   <rect key={`alvo-${b.numero}`} className="viz-coluna" x={k * geo.banda} y={0} width={geo.banda} height={ih}
                     tabIndex={0} role="img" aria-label={descricao(b)}
-                    {...dica.props(<><b>S{b.numero} · {b.periodo}</b><span>{qtd(b.valor)}{b.andamento ? ' até agora' : ''}</span>{b.andamento && <span>A sprint ainda está em andamento.</span>}</>)} />
+                    {...dica.props(<><b>S{b.numero}, {b.periodo}</b><span>{qtd(b.valor)}{b.andamento ? ' até agora' : ''}</span>{b.andamento && <span>A sprint ainda está em andamento.</span>}</>)} />
                 ))}
                 {barras.map((b, k) => b.valor > 0 && (
                   <path key={`barra-${b.numero}`} className={`viz-barra${b.andamento ? ' andamento' : ''}`} pointerEvents="none"
@@ -410,7 +410,7 @@ export function MapaCalor<L extends { chave: string }, C extends { chave: string
           </span>
         </figcaption>
       ) : <figcaption className="sr">{titulo}</figcaption>}
-      <div className="tabela-rola">
+      <div className="n-rola">
         <table className="calor" aria-label={titulo}>
           <thead>
             <tr><th scope="col" className="calor-canto">{rotuloCanto}</th>{colunas.map(c => <th key={c.chave} scope="col">{rotuloColuna(c)}</th>)}</tr>

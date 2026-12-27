@@ -21,15 +21,16 @@ import type { Indicadores, PontoSerie } from '../../lib/tipos';
 import { type Dia, dia, hoje, iso } from '../../motor/datas';
 import { cronogramaAgregado, faixaIndice } from '../../motor/evm';
 import { type Cadencia, desvioDaLinhaDeBase, desvioEmSprints, periodoDaSprint, rotuloSprint, sprintDe, textoDiasUteis } from '../../motor/sprints';
-import { Alerta, Barra, Erro, Esqueleto, PillSaude, type Tom } from '../../ui/comum';
+import { Erro, Esqueleto, Estado, Item, Marca, Nota, Secao, type Tom, Widget } from '../../ui/blocos';
+import { EstadoSaude } from '../../ui/comum';
 import { BarrasSprint, CurvaS, type PontoCurvaS } from '../../ui/graficos';
 import { Ic } from '../../ui/icones';
 import { MdVista } from '../../ui/Markdown';
 import { usePlanoAtual } from './contexto';
 
-/** 'S32 · 22 mar 2027': a sprint e o dia */
+/** 'S32, 22 mar 2027': a sprint e o dia */
 function sprintEData(c: Cadencia, data: string, ano: number) {
-  return <><b>{rotuloSprint(sprintDe(c, dia(data)))}</b> · {dataMedia(data, ano)}</>;
+  return <><b>{rotuloSprint(sprintDe(c, dia(data)))}</b>, {dataMedia(data, ano)}</>;
 }
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
@@ -66,13 +67,13 @@ export default function VisaoGeral() {
       const c = pc.resultado.itens.get(it.id);
       if (!c || no.filhos.length) continue;
       if (it.status !== 'concluida' && c.prazo < d) {
-        r.push({ id: it.id, codigo: it.codigo, titulo: it.titulo, tom: 'critical', texto: `Atrasada: o término era ${dataMedia(c.prazo, ano)}.` });
+        r.push({ id: it.id, codigo: it.codigo, titulo: it.titulo, tom: 'erro', texto: `Atrasada: o término era ${dataMedia(c.prazo, ano)}.` });
       } else if (c.atrasoLimite > 0) {
-        r.push({ id: it.id, codigo: it.codigo, titulo: it.titulo, tom: 'critical', texto: `Passa ${textoDiasUteis(c.atrasoLimite)} da data-limite.` });
+        r.push({ id: it.id, codigo: it.codigo, titulo: it.titulo, tom: 'erro', texto: `Passa ${textoDiasUteis(c.atrasoLimite)} da data-limite.` });
       }
-      for (const k of c.conflitos) if (k !== 'limite') r.push({ id: it.id, codigo: it.codigo, titulo: it.titulo, tom: 'caution', texto: TEXTO_CONFLITO[k] });
+      for (const k of c.conflitos) if (k !== 'limite') r.push({ id: it.id, codigo: it.codigo, titulo: it.titulo, tom: 'atencao', texto: TEXTO_CONFLITO[k] });
       if (it.status !== 'concluida' && it.inicio && it.inicio < d && !it.inicio_real && it.progresso === 0 && c.inicio < d) {
-        r.push({ id: it.id, codigo: it.codigo, titulo: it.titulo, tom: 'caution', texto: `Devia ter começado em ${dataMedia(c.inicio, ano)} e não tem início real.` });
+        r.push({ id: it.id, codigo: it.codigo, titulo: it.titulo, tom: 'atencao', texto: `Devia ter começado em ${dataMedia(c.inicio, ano)} e não tem início real.` });
       }
     }
     return r.slice(0, 12);
@@ -83,113 +84,87 @@ export default function VisaoGeral() {
   const i = ind.data!;
 
   return (
-    <div className="vg">
-      <Metricas i={i} ano={ano} fimCalculado={pc.resultado.fim} cad={pc.cadencia} diasSprint={pc.diasSprint} />
+    <>
+      <Numeros i={i} ano={ano} fimCalculado={pc.resultado.fim} cad={pc.cadencia} diasSprint={pc.diasSprint} codigo={codigo} />
 
-      <div className="vg-grade">
-        <section className="vg-principal">
+      <div className="n-objeto vg">
+        <div>
           <SprintAtual r={acomp.resumo} tarefas={acomp.tarefas} pc={pc} ds={ds} codigo={codigo} ano={ano} />
           <RitmoEPrevisao entregas={acomp.entregas} fechadas={acomp.fechadas} atual={acomp.atual} restantes={acomp.restantes}
             ritmo={acomp.ritmo} pc={pc} i={i} ano={ano} />
           <ValorAgregado i={i} serie={serie.data ?? []} codigo={codigo} gestor={gestor} comHoras={p.lanca_horas} cad={pc.cadencia} ano={ano} />
-        </section>
+        </div>
 
-        <aside className="vg-lado">
-          <section className="painel">
-            <div className="painel-cab"><h2>Saúde</h2><a className="btn ghost mini" href={`#/p/${codigo}/status`}>Relatórios</a></div>
-            <PillSaude saude={p.saude} />
-            <MdVista fonte={p.saude_texto} plano={codigo} vazio="Sem comentário de saúde. Escreva um no relatório de status." />
-          </section>
-
-          <section className="painel">
-            <div className="painel-cab"><h2>Próximos marcos</h2></div>
-            {i.proximos_marcos.length ? (
-              <ul className="lista-marcos">
-                {i.proximos_marcos.map(m => (
-                  <li key={m.id}>
-                    <span className="lm-data">{dataMedia(m.data, ano)}</span>
-                    <a href={`#/t/${m.codigo}`}><span className="cod">{m.codigo}</span> {m.titulo}</a>
-                    <span className="lm-sprint" title={periodoDaSprint(pc.cadencia, sprintDe(pc.cadencia, dia(m.data)))}>{rotuloSprint(sprintDe(pc.cadencia, dia(m.data)))}</span>
-                    {m.critica && <span className="pill st-critical"><span className="dt" aria-hidden="true" />Crítico</span>}
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="mini">Nenhum marco pela frente.</p>}
-          </section>
-
-          <section className="painel">
-            <div className="painel-cab"><h2>Pede atenção</h2>{atencao.length > 0 && <a className="btn ghost mini" href={`#/p/${codigo}/gantt`}>Cronograma</a>}</div>
+        <aside className="n-lateral">
+          <Secao titulo="Pede atenção" acoes={atencao.length > 0 && <a href={`#/p/${codigo}/gantt`}>Cronograma</a>}>
             {atencao.length ? (
-              <ul className="lista-atencao">
+              <ul className="n-lista">
                 {atencao.map((a, k) => (
-                  <li key={`${a.id}-${k}`} className={`st-${a.tom}`}>
-                    <span className="dt" aria-hidden="true" />
-                    <div><a href={`#/t/${a.codigo}`}><span className="cod">{a.codigo}</span> {a.titulo}</a><p>{a.texto}</p></div>
-                  </li>
+                  <Item key={`${a.id}-${k}`} href={`#/t/${a.codigo}`} antes={<Marca tom={a.tom} />} titulo={a.titulo} sub={<><span className="n-cod">{a.codigo}</span> {a.texto}</>} />
                 ))}
               </ul>
-            ) : <p className="mini">Nada atrasado nem em conflito.</p>}
-          </section>
+            ) : <p className="dim">Nada atrasado nem em conflito.</p>}
+          </Secao>
 
-          <section className="painel" aria-labelledby="vg-riscos-tit">
-            <div className="painel-cab"><h2 id="vg-riscos-tit">{comHoras ? 'Riscos e horas' : 'Riscos'}</h2></div>
-            <dl className="spec">
-              <dt><a href={`#/p/${codigo}/riscos`}>Riscos abertos</a></dt><dd>{i.riscos_abertos}{i.riscos_altos > 0 && <span className="vg-nota st-critical"> {i.riscos_altos} {i.riscos_altos === 1 ? 'alto' : 'altos'}</span>}</dd>
-              <dt>Problemas abertos</dt><dd>{i.problemas_abertos}</dd>
-              <dt>Revisões vencidas</dt><dd>{i.revisoes_vencidas}</dd>
+          <Secao titulo="Próximos marcos">
+            {i.proximos_marcos.length ? (
+              <ul className="n-lista lista-marcos">
+                {i.proximos_marcos.map(m => (
+                  <Item key={m.id} href={`#/t/${m.codigo}`} antes={<Ic n="marco" />} titulo={m.titulo}
+                    sub={<><span className="n-cod">{m.codigo}</span>{m.critica && <Estado tom="erro" marca="vencido" fraco>Crítico</Estado>}</>}
+                    fim={<span className="lm-data" title={periodoDaSprint(pc.cadencia, sprintDe(pc.cadencia, dia(m.data)))}>{dataMedia(m.data, ano)}<small>{rotuloSprint(sprintDe(pc.cadencia, dia(m.data)))}</small></span>} />
+                ))}
+              </ul>
+            ) : <p className="dim">Nenhum marco pela frente.</p>}
+          </Secao>
+
+          <Secao titulo="Saúde" acoes={<a href={`#/p/${codigo}/status`}>Relatórios</a>}>
+            <EstadoSaude saude={p.saude} />
+            <MdVista fonte={p.saude_texto} plano={codigo} vazio="Sem comentário de saúde. Escreva um no relatório de status." />
+          </Secao>
+
+          <Secao titulo={comHoras ? 'Riscos e horas' : 'Riscos'}>
+            <dl className="n-pares">
+              <div><dt><a href={`#/p/${codigo}/riscos`}>Riscos abertos</a></dt><dd>{i.riscos_abertos}{i.riscos_altos > 0 && <span className="t-erro tx"> {i.riscos_altos} {i.riscos_altos === 1 ? 'alto' : 'altos'}</span>}</dd></div>
+              <div><dt>Problemas abertos</dt><dd>{i.problemas_abertos}</dd></div>
+              <div><dt>Revisões vencidas</dt><dd>{i.revisoes_vencidas}</dd></div>
               {comHoras && <>
-                <dt><a href={`#/p/${codigo}/horas`}>Horas lançadas</a></dt><dd>{horas(i.horas_lancadas)}</dd>
-                <dt>Aprovadas</dt><dd>{horas(i.horas_aprovadas)}</dd>
-                <dt>A aprovar</dt><dd>{horas(i.horas_pendentes)}</dd>
+                <div><dt><a href={`#/p/${codigo}/horas`}>Horas lançadas</a></dt><dd>{horas(i.horas_lancadas)}</dd></div>
+                <div><dt>Aprovadas</dt><dd>{horas(i.horas_aprovadas)}</dd></div>
+                <div><dt>A aprovar</dt><dd>{horas(i.horas_pendentes)}</dd></div>
               </>}
             </dl>
-          </section>
+          </Secao>
         </aside>
       </div>
-    </div>
+    </>
   );
 }
 
-function Metricas({ i, ano, fimCalculado, cad, diasSprint }: { i: Indicadores; ano: number; fimCalculado: string | null; cad: Cadencia; diasSprint: number }) {
+/** O andamento, com o véu até onde o plano chegou; o término contra a linha de base; o que segura a data. */
+function Numeros({ i, ano, fimCalculado, cad, diasSprint, codigo }: { i: Indicadores; ano: number; fimCalculado: string | null; cad: Cadencia; diasSprint: number; codigo: string }) {
   const fim = fimCalculado ?? i.fim;
   // em dias corridos (o desvio da linha de base vem em dias úteis)
   const desvioAlvo = fim && i.fim_alvo ? dia(fim) - dia(i.fim_alvo) : null;
   return (
-    <div className="metricas">
-      <div className="metrica">
-        <span className="rot">Progresso</span>
-        <span className="val">{pct(i.progresso)}</span>
-        <Barra valor={i.progresso} />
-      </div>
-      <div className="metrica">
-        <span className="rot">Término previsto</span>
-        <span className="val">{fim ? rotuloSprint(sprintDe(cad, dia(fim))) : 'Sem datas'}</span>
-        {fim && <span className="var">{dataMedia(fim, ano)}</span>}
-        {i.desvio_fim !== null ? (
-          <span className={`var ${i.desvio_fim > 0 ? 'st-critical' : 'st-nominal'}`} title={i.desvio_fim ? `${textoDiasUteis(Math.abs(i.desvio_fim))} ${i.desvio_fim > 0 ? 'depois' : 'antes'} da linha de base` : undefined}>
+    <div className="n-mosaico">
+      <Widget titulo="Andamento" n="visao" tom="ion" cols={6} grande veu={i.progresso / 100} valor={pct(i.progresso)} un="do trabalho feito"
+        pe={<ul className="n-tipos">
+          <li className="t-ok"><span><b>{i.concluidas}</b> de {plural(i.tarefas, 'tarefa', 'tarefas')}</span></li>
+          <li className={i.atrasadas ? 't-erro' : undefined}><span>{i.atrasadas ? <><b>{i.atrasadas}</b> {i.atrasadas === 1 ? 'atrasada' : 'atrasadas'}</> : 'Nenhuma atrasada'}</span></li>
+        </ul>} />
+      <Widget titulo="Término previsto" n="plano" tom="retina" cols={3} valor={fim ? rotuloSprint(sprintDe(cad, dia(fim))) : 'Sem datas'} un={fim ? dataMedia(fim, ano) : undefined}
+        pe={i.desvio_fim !== null ? (
+          <span className={i.desvio_fim > 0 ? 't-erro tx' : 't-ok tx'} title={i.desvio_fim ? `${textoDiasUteis(Math.abs(i.desvio_fim))} ${i.desvio_fim > 0 ? 'depois' : 'antes'} da linha de base` : undefined}>
             {desvioDaLinhaDeBase(i.desvio_fim, diasSprint)}
           </span>
         ) : desvioAlvo !== null ? (
-          <span className={`var ${desvioAlvo > 0 ? 'st-critical' : 'st-nominal'}`}>
+          <span className={desvioAlvo > 0 ? 't-erro tx' : 't-ok tx'}>
             {desvioAlvo > 0 ? `${desvioEmSprints(desvioAlvo, 7 * cad.semanas, false)} depois do fim desejado` : 'Dentro do fim desejado'}
           </span>
-        ) : <span className="var">Sem linha de base</span>}
-      </div>
-      <div className="metrica">
-        <span className="rot">Tarefas concluídas</span>
-        <span className="val">{i.concluidas} <small>de {i.tarefas}</small></span>
-        <span className={`var${i.atrasadas ? ' st-critical' : ''}`}>{i.atrasadas ? `${i.atrasadas} ${i.atrasadas === 1 ? 'atrasada' : 'atrasadas'}` : 'Nenhuma atrasada'}</span>
-      </div>
-      <div className="metrica">
-        <span className="rot">Marcos</span>
-        <span className="val">{i.marcos_concluidos} <small>de {i.marcos}</small></span>
-        <span className={`var${i.marcos_atrasados ? ' st-critical' : ''}`}>{i.marcos_atrasados ? `${i.marcos_atrasados} ${i.marcos_atrasados === 1 ? 'atrasado' : 'atrasados'}` : 'Nenhum atrasado'}</span>
-      </div>
-      <div className="metrica">
-        <span className="rot">Caminho crítico</span>
-        <span className="val">{i.criticas}</span>
-        <span className="var">{i.criticas === 1 ? 'tarefa aberta sem folga' : 'tarefas abertas sem folga'}</span>
-      </div>
+        ) : 'Sem linha de base'} />
+      <Widget titulo="Caminho crítico" n="alerta" tom="impulso" cols={3} href={`#/p/${codigo}/gantt`} valor={i.criticas} un={i.criticas === 1 ? 'tarefa aberta sem folga' : 'tarefas abertas sem folga'}
+        pe={<>Marcos: {i.marcos_concluidos} de {i.marcos}{i.marcos_atrasados ? <span className="t-erro tx">, {plural(i.marcos_atrasados, 'atrasado', 'atrasados')}</span> : ', nenhum atrasado'}</>} />
     </div>
   );
 }
@@ -198,10 +173,10 @@ function Metricas({ i, ano, fimCalculado, cad, diasSprint }: { i: Indicadores; a
 
 function Numero({ rotulo, valor, nota, tom }: { rotulo: string; valor: number; nota: string; tom?: Tom }) {
   return (
-    <div className={`indice${tom ? ` st-${tom}` : ''}`}>
+    <div className="n-metrica indice">
       <span className="rot">{rotulo}</span>
-      <span className="val">{valor}</span>
-      <span className="var">{tom && <span className="dt" aria-hidden="true" />}{nota}</span>
+      <b className="val">{valor}</b>
+      <small className={tom && `t-${tom} tx`}>{nota}</small>
     </div>
   );
 }
@@ -216,23 +191,16 @@ function SprintAtual({ r, tarefas, pc, ds, codigo, ano }: { r: ResumoSprint; tar
   const quem = (id: string) => { const it = pc.porId.get(id); return it?.responsavel ? nomeCurto(nome(it.responsavel)) : null; };
   const linha = (t: TarefaDoPlano, tom: Tom, texto: string) => {
     const q = quem(t.id);
-    return (
-      <li key={t.id} className={`st-${tom}`}>
-        <span className="dt" aria-hidden="true" />
-        <div><a href={`#/t/${t.codigo}`}><span className="cod">{t.codigo}</span> {t.titulo}</a><p>{texto}{q && ` · ${q}`}</p></div>
-      </li>
-    );
+    return <Item key={t.id} href={`#/t/${t.codigo}`} antes={<Marca tom={tom} n={tom === 'neutro' ? 'andamento2' : undefined} />} titulo={t.titulo}
+      sub={<><span className="n-cod">{t.codigo}</span> {q}</>} fim={<span className={tom === 'erro' ? 't-erro tx' : undefined}>{texto}</span>} className="quebra" />;
   };
   return (
-    <section className="painel vg-sprint" aria-labelledby="vg-sprint-tit">
-      <div className="painel-cab">
-        <h2 id="vg-sprint-tit">Sprint atual: {rotuloSprint(r.numero)}</h2>
-        <span className="mini">{periodoDaSprint(cad, r.numero)} · {uteis ? `dia útil ${decorridos} de ${uteis}` : 'sem dias úteis'}</span>
-      </div>
-      {uteis > 0 && <Barra valor={(decorridos / uteis) * 100} />}
-      <div className="indices vg-sprint-numeros">
+    <Secao titulo={`Sprint atual: ${rotuloSprint(r.numero)}`} acoes={<span className="n-ajuda">{periodoDaSprint(cad, r.numero)}, {uteis ? `dia útil ${decorridos} de ${uteis}` : 'sem dias úteis'}</span>}>
+      {/* um traço por dia útil: cheio já foi, hachurado falta */}
+      {uteis > 0 && <div className="n-partes vg-dias" aria-hidden="true">{Array.from({ length: uteis }, (_, k) => <i key={k} className={k < decorridos ? undefined : 'falta'} />)}</div>}
+      <div className="n-metricas">
         <Numero rotulo="Entregues" valor={r.entregues.length} nota="nesta sprint" />
-        <Numero rotulo="A entregar" valor={r.pendentes.length} tom={r.atrasadas.length ? 'critical' : undefined}
+        <Numero rotulo="A entregar" valor={r.pendentes.length} tom={r.atrasadas.length ? 'erro' : undefined}
           nota={r.atrasadas.length ? plural(r.atrasadas.length, 'atrasada', 'atrasadas') : 'até o fim da sprint'} />
         <Numero rotulo="Em andamento" valor={r.emAndamento.length} nota="começaram e não terminaram" />
         <Numero rotulo="Marcos" valor={r.marcos.length} nota="nesta sprint" />
@@ -240,27 +208,27 @@ function SprintAtual({ r, tarefas, pc, ds, codigo, ano }: { r: ResumoSprint; tar
       {r.pendentes.length > 0 ? (
         <>
           <h3>A entregar até o fim da sprint</h3>
-          <ul className="lista-atencao">
+          <ul className="n-lista">
             {r.pendentes.map(t => (t.fim < ds
-              ? linha(t, 'critical', `Atrasada: o término era ${dataMedia(iso(t.fim), ano)}`)
-              : linha(t, 'idle', `Termina em ${dataMedia(iso(t.fim), ano)}`)))}
+              ? linha(t, 'erro', `Atrasada: o término era ${dataMedia(iso(t.fim), ano)}`)
+              : linha(t, 'neutro', `Termina em ${dataMedia(iso(t.fim), ano)}`)))}
           </ul>
         </>
-      ) : <p className="mini vg-sprint-vazio">Nada a entregar até o fim da sprint.</p>}
+      ) : <p className="dim">Nada a entregar até o fim da sprint.</p>}
       {r.entregues.length > 0 && (
         <>
           <h3>Entregues nesta sprint</h3>
-          <ul className="lista-atencao">
-            {r.entregues.map(t => linha(t, 'nominal', `Entregue em ${dataMedia(iso(t.entrega!), ano)}`))}
+          <ul className="n-lista">
+            {r.entregues.map(t => linha(t, 'ok', `Entregue em ${dataMedia(iso(t.entrega!), ano)}`))}
           </ul>
         </>
       )}
-      <p className="mini vg-sprint-prox">
+      <p className="n-ajuda vg-prox">
         A próxima, {rotuloSprint(prox)}, vai de {periodoDaSprint(cad, prox)}
         {aComecar ? ` e tem ${plural(aComecar, 'tarefa', 'tarefas')} para começar.` : '.'}
         {' '}<a href={`#/p/${codigo}/quadro`}>Abrir o quadro</a>
       </p>
-    </section>
+    </Secao>
   );
 }
 
@@ -286,54 +254,52 @@ function RitmoEPrevisao({ entregas, fechadas, atual, restantes, ritmo, pc, i, an
     ? `Prever pelo ritmo pede ${MINIMO_HISTORICO} sprints fechadas desde o começo do plano; ${fechadas.length === 0 ? 'ainda não há nenhuma' : fechadas.length === 1 ? 'há 1' : `há ${fechadas.length}`}.`
     : 'Nenhuma entrega nas sprints fechadas do gráfico: ainda não há ritmo para prever.';
   return (
-    <section className="painel" aria-labelledby="vg-ritmo-tit">
-      <div className="painel-cab">
-        <h2 id="vg-ritmo-tit">Ritmo e previsão</h2>
-        <span className="mini">{restantes ? `${plural(restantes, 'tarefa aberta', 'tarefas abertas')} no plano` : 'Todas as tarefas entregues'}</span>
-      </div>
+    <Secao titulo="Ritmo e previsão" acoes={<span className="n-ajuda">{restantes ? `${plural(restantes, 'tarefa aberta', 'tarefas abertas')} no plano` : 'Todas as tarefas entregues'}</span>}>
       {nenhuma ? (
-        <p className="mini vg-sem-entregas">
+        <p className="dim">
           Nenhuma tarefa entregue {entregas.length > 1 ? `de ${rotuloSprint(entregas[0].numero)} a ${rotuloSprint(atual)}` : `na ${rotuloSprint(atual)}`}:
           as entregas por sprint aparecem aqui a partir da primeira tarefa concluída.
         </p>
       ) : <BarrasSprint titulo="Entregas por sprint" unidade={['entrega', 'entregas']} barras={barras} media={media} />}
       <h3>Previsão de término</h3>
-      <dl className="spec vg-previsao">
-        <dt>Pelo cronograma</dt>
-        <dd>{fim ? sprintEData(cad, fim, ano) : 'Sem datas'}</dd>
-        <dt>Pelo ritmo das entregas</dt>
+      <dl className="n-pares">
+        <div><dt>Pelo cronograma</dt>
+        <dd>{fim ? sprintEData(cad, fim, ano) : 'Sem datas'}</dd></div>
+        <div><dt>Pelo ritmo das entregas</dt>
         <dd>
           {!restantes ? 'Nada a entregar' : ritmo && s50 !== null && s85 !== null ? (
             <><b>{rotuloSprint(s50)}</b> em metade das simulações; <b>{rotuloSprint(s85)}</b> com 85% de confiança</>
-          ) : <span className="mini">{semRitmo}</span>}
-        </dd>
-        {i.fim_alvo && <><dt>Fim desejado</dt><dd>{sprintEData(cad, i.fim_alvo, ano)}</dd></>}
-        {i.fim_linha_base && <><dt>Linha de base</dt><dd>{sprintEData(cad, i.fim_linha_base, ano)}</dd></>}
+          ) : <span className="n-ajuda">{semRitmo}</span>}
+        </dd></div>
+        {i.fim_alvo && <><div><dt>Fim desejado</dt><dd>{sprintEData(cad, i.fim_alvo, ano)}</dd></div></>}
+        {i.fim_linha_base && <><div><dt>Linha de base</dt><dd>{sprintEData(cad, i.fim_linha_base, ano)}</dd></div></>}
       </dl>
       {ritmo && s50 !== null && sCrono !== null && s50 > sCrono && (
-        <p className="vg-aviso st-caution"><span className="dt" aria-hidden="true" />
-          No ritmo das últimas sprints, o mais provável é terminar depois do cronograma: reveja o escopo ou o que está em andamento.
-        </p>
+        <Nota tom="atencao" className="vg-aviso">No ritmo das últimas sprints, o mais provável é terminar depois do cronograma: reveja o escopo ou o que está em andamento.</Nota>
       )}
       {ritmo && restantes > 0 && (
-        <p className="mini vg-explica">
+        <p className="n-ajuda">
           O ritmo sorteia, para cada sprint a partir da atual, as entregas de uma das sprints fechadas do gráfico ({de === ate ? de : `${de} a ${ate}`}),
           até cobrir as {restantes} tarefas abertas, em 2.000 simulações. Supõe tarefas de tamanho parecido; o cronograma considera a duração de cada uma.
         </p>
       )}
-    </section>
+    </Secao>
   );
 }
 
 /* ---------------- o valor agregado ---------------- */
 
+const TOM_FAIXA: Record<ReturnType<typeof faixaIndice>, { tom: Tom; texto: string }> = {
+  nominal: { tom: 'ok', texto: 'Bom' }, caution: { tom: 'atencao', texto: 'Atenção' }, critical: { tom: 'erro', texto: 'Crítico' }, idle: { tom: 'neutro', texto: 'Sem dado' },
+};
+
 function Indice({ rotulo, valor, dica, faixa }: { rotulo: string; valor: number | null; dica: string; faixa?: ReturnType<typeof faixaIndice> }) {
-  const f = faixa ?? faixaIndice(valor);
+  const f = TOM_FAIXA[faixa ?? faixaIndice(valor)];
   return (
-    <div className={`indice st-${f}`} title={dica}>
+    <div className="n-metrica indice" data-dica={dica}>
       <span className="rot">{rotulo}</span>
-      <span className="val">{valor === null ? 'n/d' : indice(valor)}</span>
-      <span className="var"><span className="dt" aria-hidden="true" />{f === 'nominal' ? 'Bom' : f === 'caution' ? 'Atenção' : f === 'critical' ? 'Crítico' : 'Sem dado'}</span>
+      <b className="val">{valor === null ? 'n/d' : indice(valor)}</b>
+      <small><Estado tom={f.tom} fraco>{f.texto}</Estado></small>
     </div>
   );
 }
@@ -365,13 +331,12 @@ function ValorAgregado({ i, serie, codigo, gestor, comHoras, cad, ano }: {
 
   if (!e.com_linha_base) {
     return (
-      <section className="painel">
-        <div className="painel-cab"><h2>Valor agregado</h2></div>
-        <Alerta tom="signal" titulo="Sem linha de base"
-          acao={gestor ? <a className="btn claro mini" href={`#/p/${codigo}/ajustes`}><Ic n="bandeira" />Gravar a linha de base</a> : undefined}>
+      <Secao titulo="Valor agregado">
+        <Nota tom="info" titulo="Sem linha de base"
+          acao={gestor ? <a className="btn solid mini" href={`#/p/${codigo}/ajustes`}><Ic n="bandeira" />Gravar a linha de base</a> : undefined}>
           O valor agregado compara o feito com o planejado. Para isso o plano precisa de uma linha de base: a fotografia das datas e do trabalho aprovados.
-        </Alerta>
-      </section>
+        </Nota>
+      </Secao>
     );
   }
   // SV(t) vem em dias corridos; a sprint tem 7 vezes as semanas dela
@@ -382,51 +347,47 @@ function ValorAgregado({ i, serie, codigo, gestor, comHoras, cad, ano }: {
   const termino = es?.terminoProjetado ? sprintEData(cad, es.terminoProjetado, ano) : 'n/d';
   const svPontos = e.bac_h > 0 ? ((e.ev_h - e.pv_h) / e.bac_h) * 100 : null;
   return (
-    <section className="painel" aria-labelledby="vg-va-tit">
-      <div className="painel-cab">
-        <h2 id="vg-va-tit">Valor agregado</h2>
-        <span className="mini">{comHoras ? 'em horas' : 'pelo trabalho planejado'}, na data de status {dataMedia(i.data_status)}</span>
-      </div>
+    <Secao titulo="Valor agregado" acoes={<span className="n-ajuda">{comHoras ? 'em horas' : 'pelo trabalho planejado'}, na data de status {dataMedia(i.data_status)}</span>}>
       {comHoras ? (
-        <div className="indices">
+        <div className="n-metricas">
           <Indice rotulo="SPI" valor={e.spi} dica="Índice de desempenho de prazo: valor agregado sobre o planejado (EV/PV)." />
           <Indice rotulo="CPI" valor={e.cpi} dica="Índice de desempenho de custo, em horas: valor agregado sobre o realizado (EV/AC)." />
           <Indice rotulo="SPI(t)" valor={es?.spit ?? null} dica="Cronograma agregado: o tempo agregado sobre o tempo decorrido. Não volta a 1 no fim de um projeto atrasado." />
           <Indice rotulo="TCPI" valor={e.tcpi} faixa={faixaTcpi(e.tcpi)} dica="A eficiência que falta para terminar no orçamento: (BAC − EV)/(BAC − AC). Acima de 1, o resto precisa render mais do que rendeu até aqui." />
         </div>
       ) : (
-        <div className="indices dois">
+        <div className="n-metricas">
           <Indice rotulo="SPI" valor={e.spi} dica="Índice de desempenho de prazo: o trabalho agregado sobre o planejado até a data de status (EV/PV)." />
           <Indice rotulo="SPI(t)" valor={es?.spit ?? null} dica="Cronograma agregado: o tempo agregado sobre o tempo decorrido. Não volta a 1 no fim de um projeto atrasado." />
         </div>
       )}
-      <dl className="spec spec-evm">
+      <dl className="n-pares duas">
         {comHoras ? <>
-          <dt>Orçamento no término (BAC)</dt><dd>{horas(e.bac_h, 0)}</dd>
-          <dt>Planejado até hoje (PV)</dt><dd>{horas(e.pv_h, 0)}</dd>
-          <dt>Agregado (EV)</dt><dd>{horas(e.ev_h, 0)}</dd>
-          <dt>Realizado (AC)</dt><dd>{horas(e.ac_h, 0)}</dd>
-          <dt>Variação de prazo (SV)</dt><dd className={e.sv_h < 0 ? 'neg' : undefined}>{horas(e.sv_h, 0)}</dd>
-          <dt>Variação de custo (CV)</dt><dd className={e.cv_h < 0 ? 'neg' : undefined}>{horas(e.cv_h, 0)}</dd>
-          <dt>Estimativa no término (EAC)</dt><dd>{horas(e.eac_h, 0)}</dd>
-          <dt>Para terminar (ETC)</dt><dd>{horas(e.etc_h, 0)}</dd>
-          <dt>Variação no término (VAC)</dt><dd className={e.vac_h < 0 ? 'neg' : undefined}>{horas(e.vac_h, 0)}</dd>
+          <div><dt>Orçamento no término (BAC)</dt><dd>{horas(e.bac_h, 0)}</dd></div>
+          <div><dt>Planejado até hoje (PV)</dt><dd>{horas(e.pv_h, 0)}</dd></div>
+          <div><dt>Agregado (EV)</dt><dd>{horas(e.ev_h, 0)}</dd></div>
+          <div><dt>Realizado (AC)</dt><dd>{horas(e.ac_h, 0)}</dd></div>
+          <div><dt>Variação de prazo (SV)</dt><dd className={e.sv_h < 0 ? 'neg' : undefined}>{horas(e.sv_h, 0)}</dd></div>
+          <div><dt>Variação de custo (CV)</dt><dd className={e.cv_h < 0 ? 'neg' : undefined}>{horas(e.cv_h, 0)}</dd></div>
+          <div><dt>Estimativa no término (EAC)</dt><dd>{horas(e.eac_h, 0)}</dd></div>
+          <div><dt>Para terminar (ETC)</dt><dd>{horas(e.etc_h, 0)}</dd></div>
+          <div><dt>Variação no término (VAC)</dt><dd className={e.vac_h < 0 ? 'neg' : undefined}>{horas(e.vac_h, 0)}</dd></div>
         </> : <>
-          <dt>Planejado até hoje (PV)</dt><dd>{pct(doTotal(e.pv_h))} do trabalho</dd>
-          <dt>Agregado (EV)</dt><dd>{pct(doTotal(e.ev_h))} do trabalho</dd>
-          <dt>Variação de prazo (SV)</dt><dd className={(svPontos ?? 0) < 0 ? 'neg' : undefined}>{svPontos === null ? 'n/d' : `${svPontos > 0 ? '+' : ''}${num(svPontos, 0)} pontos percentuais`}</dd>
+          <div><dt>Planejado até hoje (PV)</dt><dd>{pct(doTotal(e.pv_h))} do trabalho</dd></div>
+          <div><dt>Agregado (EV)</dt><dd>{pct(doTotal(e.ev_h))} do trabalho</dd></div>
+          <div><dt>Variação de prazo (SV)</dt><dd className={(svPontos ?? 0) < 0 ? 'neg' : undefined}>{svPontos === null ? 'n/d' : `${svPontos > 0 ? '+' : ''}${num(svPontos, 0)} pontos percentuais`}</dd></div>
         </>}
         {es && <>
-          <dt>Variação de prazo no tempo, SV(t)</dt><dd className={(svt ?? 0) < 0 ? 'neg' : undefined}>{textoSvt}</dd>
-          <dt>Término projetado pelo SPI(t)</dt><dd>{termino}</dd>
+          <div><dt>Variação de prazo no tempo, SV(t)</dt><dd className={(svt ?? 0) < 0 ? 'neg' : undefined}>{textoSvt}</dd></div>
+          <div><dt>Término projetado pelo SPI(t)</dt><dd>{termino}</dd></div>
         </>}
         {e.bac !== undefined && <>
-          <dt>Orçamento (custo)</dt><dd>{moeda(e.bac, e.moeda)}</dd>
-          <dt>Agregado (custo)</dt><dd>{moeda(e.ev, e.moeda)}</dd>
+          <div><dt>Orçamento (custo)</dt><dd>{moeda(e.bac, e.moeda)}</dd></div>
+          <div><dt>Agregado (custo)</dt><dd>{moeda(e.ev, e.moeda)}</dd></div>
           {comHoras && <>
-            <dt>Realizado (custo)</dt><dd>{moeda(e.ac, e.moeda)}</dd>
-            <dt>CPI de custo</dt><dd>{e.cpi_custo == null ? 'n/d' : indice(e.cpi_custo)}</dd>
-            <dt>Estimativa no término (custo)</dt><dd>{moeda(e.eac, e.moeda)}</dd>
+            <div><dt>Realizado (custo)</dt><dd>{moeda(e.ac, e.moeda)}</dd></div>
+            <div><dt>CPI de custo</dt><dd>{e.cpi_custo == null ? 'n/d' : indice(e.cpi_custo)}</dd></div>
+            <div><dt>Estimativa no término (custo)</dt><dd>{moeda(e.eac, e.moeda)}</dd></div>
           </>}
         </>}
       </dl>
@@ -444,6 +405,6 @@ function ValorAgregado({ i, serie, codigo, gestor, comHoras, cad, ano }: {
             { chave: 'ev', rotulo: 'Agregado (EV)', cor: 2 },
           ]} />
       ))}
-    </section>
+    </Secao>
   );
 }

@@ -20,7 +20,8 @@ import { fimDaSprint, inicioDaSprint, lerDuracao, numeroSprints, rotuloSprint, r
   textoSprints } from '../../motor/sprints';
 import type { ItemMotor } from '../../lib/plano';
 import { lerPredecessoras } from '../../portabilidade/csv';
-import { Alerta, Escolha, useAvisos, useConfirmar, Vazio } from '../../ui/comum';
+import { BotaoIcone, Escolha, Nota, Vazio } from '../../ui/blocos';
+import { confirmar, useAvisos } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
 import { usePlanoAtual } from './contexto';
 import { ALTURA_CAB, ALTURA_LINHA, CabecalhoTempo, type Escala, ESCALAS, faixaDoPlano, Gantt, xDe } from './Gantt';
@@ -33,17 +34,20 @@ type Filtro = 'todas' | 'sprint' | 'proxima' | 'criticas' | 'atrasadas' | 'minha
 
 /* as colunas da tabela (a mesma conta de --gt-tabela no CSS): o divisor
    entre a tabela e o gráfico para nas bordas delas */
-const COLUNAS = [34, 46, 260, 84, 64, 74, 74, 86, 48, 92];
+const COLUNAS = [38, 50, 270, 88, 78, 80, 80, 90, 54, 104];
 const BORDAS = COLUNAS.map((_, k) => COLUNAS.slice(0, k + 1).reduce((a, b) => a + b, 0));
 const LARGURA_TABELA = BORDAS[BORDAS.length - 1];
 const MIN_TABELA = BORDAS[1] + 160;
+/** no celular o id e a EAP saem (a folha os zera) e fica só o nome, para o gráfico caber */
+const MIN_ESTREITA = 150;
+const minimo = (tela: number) => (tela && tela < 600 ? MIN_ESTREITA : MIN_TABELA);
 const CHAVE_DIVISAO = 'nd.projects.divisao';
 const divisaoSalva = (): number | null => {
-  try { const v = Number(localStorage.getItem(CHAVE_DIVISAO)); if (v >= MIN_TABELA && v <= LARGURA_TABELA) return v; } catch { /* ok */ }
+  try { const v = Number(localStorage.getItem(CHAVE_DIVISAO)); if (v >= MIN_ESTREITA && v <= LARGURA_TABELA) return v; } catch { /* ok */ }
   return null;
 };
-/** sem escolha da pessoa, a tabela fica com as colunas inteiras que cabem em 58% da largura */
-const divisaoPadrao = (tela: number) => (tela ? Math.max(MIN_TABELA, ...BORDAS.filter(b => b <= tela * 0.58)) : LARGURA_TABELA);
+/** sem escolha da pessoa, a tabela fica com as colunas inteiras que cabem em metade da largura: o gráfico é a outra metade */
+const divisaoPadrao = (tela: number) => (tela ? tela < 600 ? MIN_ESTREITA : Math.max(MIN_TABELA, ...BORDAS.filter(b => b <= tela * 0.5)) : LARGURA_TABELA);
 
 const CHAVE_ESCALA = 'nd.projects.escala';
 /** a escala que a pessoa escolheu; sem escolha, a de sprints (a unidade de tempo da equipe) */
@@ -59,7 +63,6 @@ export default function Cronograma() {
   const nome = useNome();
   const { escrever } = useEscrever();
   const { avisar, falhou } = useAvisos();
-  const { confirmar, elemento: dialogoConfirmar } = useConfirmar();
   const [escala, setEscala] = useState<Escala>(escalaSalva);
   const [recolhidos, setRecolhidos] = useState<Set<string>>(new Set());
   const [sel, setSel] = useState<string | null>(null);
@@ -388,9 +391,9 @@ export default function Cronograma() {
   };
 
   // a largura da tabela: a que a pessoa arrastou ou a padrão, sempre deixando o gráfico à vista
-  const largura = Math.max(MIN_TABELA, Math.min(divisao ?? divisaoPadrao(tela), LARGURA_TABELA, tela ? tela - 160 : LARGURA_TABELA));
+  const largura = Math.max(minimo(tela), Math.min(divisao ?? divisaoPadrao(tela), LARGURA_TABELA, tela ? tela - 160 : LARGURA_TABELA));
   const mudarDivisao = (v: number | null, gravar: boolean) => {
-    const n = v === null ? null : Math.round(Math.max(MIN_TABELA, Math.min(v, LARGURA_TABELA)));
+    const n = v === null ? null : Math.round(Math.max(minimo(tela), Math.min(v, LARGURA_TABELA)));
     setDivisao(n);
     if (gravar) try { if (n === null) localStorage.removeItem(CHAVE_DIVISAO); else localStorage.setItem(CHAVE_DIVISAO, String(n)); } catch { /* ok */ }
   };
@@ -398,49 +401,48 @@ export default function Cronograma() {
   if (!dados.itens.length) {
     return (
       <>
-        <Vazio icone="plano" titulo="O cronograma está vazio"
+        <Vazio solto titulo="O cronograma está vazio"
           texto="Crie a primeira tarefa aqui, traga as tarefas de um arquivo do MS Project, CSV ou JSON (em Ajustes), ou ponha no plano os cartões que já existem no quadro.">
           {editor ? (
-            <div className="row" style={{ justifyContent: 'center' }}>
+            <div className="n-acoes">
               <button className="btn solid" onClick={() => void novo('tarefa')} disabled={ocupado}><Ic n="mais" />Primeira tarefa</button>
               <a className="btn ghost" href={`#/p/${codigo}/ajustes`}><Ic n="subir" />Importar</a>
             </div>
           ) : <p>Quem edita o plano são os responsáveis pelo projeto e a gestão.</p>}
         </Vazio>
-        {dialogoConfirmar}
       </>
     );
   }
 
   return (
-    <div className="gt">
+    <div className="gt n-superficie">
       <div className="gt-barra-ferr" role="toolbar" aria-label="Cronograma">
         {editor && (
           <div className="gt-grupo">
-            <button className="btn ghost mini" onClick={() => void novo('tarefa')} disabled={ocupado} title="Nova tarefa abaixo da selecionada"><Ic n="mais" />Tarefa</button>
+            <button className="btn solid mini" onClick={() => void novo('tarefa')} disabled={ocupado} title="Nova tarefa abaixo da selecionada"><Ic n="mais" />Tarefa</button>
             <button className="btn ghost mini" onClick={() => void novo('marco')} disabled={ocupado} title="Novo marco abaixo da selecionada"><Ic n="marco" />Marco</button>
             <button className="btn ghost mini" onClick={() => void novo('fase')} disabled={ocupado} title="Nova fase (tarefa-resumo)"><Ic n="plano" />Fase</button>
             <span className="gt-sep" />
-            <button className="icbtn" disabled={!sel} onClick={() => sel && void estrutura(avancar(pc.arvore, sel), 'Subiu um nível.')} title="Subir um nível (Alt+Shift+Tab)" aria-label="Subir um nível"><Ic n="recuar" /></button>
-            <button className="icbtn" disabled={!sel} onClick={() => sel && void estrutura(recuar(pc.arvore, sel), 'Desceu um nível.')} title="Descer um nível (Alt+Tab)" aria-label="Descer um nível"><Ic n="avancar" /></button>
-            <button className="icbtn" disabled={!sel} onClick={() => {
+            <button className="n-bic" disabled={!sel} onClick={() => sel && void estrutura(avancar(pc.arvore, sel), 'Subiu um nível.')} title="Subir um nível (Alt+Shift+Tab)" aria-label="Subir um nível"><Ic n="recuar" /></button>
+            <button className="n-bic" disabled={!sel} onClick={() => sel && void estrutura(recuar(pc.arvore, sel), 'Desceu um nível.')} title="Descer um nível (Alt+Tab)" aria-label="Descer um nível"><Ic n="avancar" /></button>
+            <button className="n-bic" disabled={!sel} onClick={() => {
               if (!itemSel) return;
               const irmaos = itemSel.pai ? itemSel.pai.filhos : pc.arvore.raiz;
               const k = irmaos.indexOf(itemSel);
               if (k > 0) void estrutura(reordenar(pc.arvore, itemSel.item.id, { paiId: itemSel.pai?.item.id ?? null, antesDe: irmaos[k - 1].item.id }), 'Movida para cima.');
             }} title="Mover para cima" aria-label="Mover para cima"><Ic n="cima" /></button>
-            <button className="icbtn" disabled={!sel} onClick={() => {
+            <button className="n-bic" disabled={!sel} onClick={() => {
               if (!itemSel) return;
               const irmaos = itemSel.pai ? itemSel.pai.filhos : pc.arvore.raiz;
               const k = irmaos.indexOf(itemSel);
               if (k >= 0 && k < irmaos.length - 1) void estrutura(reordenar(pc.arvore, itemSel.item.id, { paiId: itemSel.pai?.item.id ?? null, antesDe: irmaos[k + 2]?.item.id ?? null }), 'Movida para baixo.');
             }} title="Mover para baixo" aria-label="Mover para baixo"><Ic n="baixo" /></button>
-            <button className="icbtn" disabled={!sel} onClick={() => {
+            <button className="n-bic" disabled={!sel} onClick={() => {
               const k = linhas.findIndex(n => n.item.id === sel);
               const ant = linhas[k - 1];
               if (ant && sel) void ligar(ant.item.id, sel);
             }} title="Ligar à tarefa de cima (término-início)" aria-label="Ligar à tarefa de cima"><Ic n="ligar" /></button>
-            <button className="icbtn" disabled={!sel} onClick={() => void remover()} title="Tirar do plano" aria-label="Tirar do plano"><Ic n="lixo" /></button>
+            <button className="n-bic" disabled={!sel} onClick={() => void remover()} title="Tirar do plano" aria-label="Tirar do plano"><Ic n="lixo" /></button>
           </div>
         )}
         <div className="gt-grupo">
@@ -451,14 +453,14 @@ export default function Cronograma() {
             { valor: 'criticas', rotulo: 'Só as críticas' },
             { valor: 'atrasadas', rotulo: 'Só as atrasadas' }, { valor: 'marcos', rotulo: 'Só os marcos' }, { valor: 'minhas', rotulo: 'Só as minhas' },
           ]} />
-          <button className={`chip${critico ? ' on' : ''}`} aria-pressed={critico} onClick={() => setCritico(v => !v)}>Caminho crítico</button>
-          <button className={`chip${linhaBase ? ' on' : ''}`} aria-pressed={linhaBase} disabled={!dados.linha_base.length}
+          <button className={`n-escolha${critico ? ' on' : ''}`} aria-pressed={critico} onClick={() => setCritico(v => !v)}>Caminho crítico</button>
+          <button className={`n-escolha${linhaBase ? ' on' : ''}`} aria-pressed={linhaBase} disabled={!dados.linha_base.length}
             title={dados.linha_base.length ? 'Mostrar a linha de base ativa' : 'Ainda não há linha de base (crie em Ajustes)'} onClick={() => setLinhaBase(v => !v)}>Linha de base</button>
-          <button className="chip" onClick={() => setRecolhidos(new Set(pc.arvore.lista.filter(n => n.filhos.length).map(n => n.item.id)))}>Recolher tudo</button>
-          <button className="chip" onClick={() => setRecolhidos(new Set())}>Expandir tudo</button>
+          <BotaoIcone n="recolher" rotulo="Recolher tudo" onClick={() => setRecolhidos(new Set(pc.arvore.lista.filter(n => n.filhos.length).map(n => n.item.id)))} />
+          <BotaoIcone n="expandir" rotulo="Expandir tudo" onClick={() => setRecolhidos(new Set())} />
         </div>
         <div className="gt-grupo gt-dir">
-          <div className="seg" role="group" aria-label="Escala do tempo">
+          <div className="n-recorte" role="group" aria-label="Escala do tempo">
             {ESCALAS.map(e => (
               <button key={e} className={escala === e ? 'on' : ''} aria-pressed={escala === e} onClick={() => setEscala(e)}>{NOME_ESCALA[e]}</button>
             ))}
@@ -469,16 +471,16 @@ export default function Cronograma() {
       </div>
 
       {pc.resultado.emCiclo.length > 0 && (
-        <Alerta tom="critical" titulo="Há um ciclo de dependências">
+        <Nota tom="erro" titulo="Há um ciclo de dependências">
           {pc.resultado.emCiclo.length} tarefas dependem umas das outras em roda. O cálculo ignorou uma das ligações; abra uma delas e confira as predecessoras.
-        </Alerta>
+        </Nota>
       )}
 
       <div className={`gt-corpo-tela${inspetor && itemSel ? ' com-inspetor' : ''}`}>
         <div className="gt-area">
         <div className="gt-rolo" ref={rolo} tabIndex={0} onKeyDown={tecla} aria-label="Cronograma: use as setas para escolher a tarefa">
           <div className="gt-grade" style={{ gridTemplateColumns: `${largura}px auto` }}>
-            <div className="gt-canto" role="row" style={{ height: ALTURA_CAB }}>
+            <div className="gt-canto" id="gt-canto" role="row" style={{ height: ALTURA_CAB }}>
               <div role="columnheader" className="gt-c num">Id</div>
               <div role="columnheader" className="gt-c">EAP</div>
               <div role="columnheader" className="gt-c nomecol">Nome</div>
@@ -491,7 +493,7 @@ export default function Cronograma() {
               <div role="columnheader" className="gt-c">Responsável</div>
             </div>
             <div className="gt-cab"><CabecalhoTempo escala={escala} faixa={faixa} cadencia={cad} /></div>
-            <div className="gt-tab" role="treegrid" aria-label="Estrutura analítica do plano" aria-rowcount={linhas.length}>
+            <div className="gt-tab" role="treegrid" aria-owns="gt-canto" aria-label="Estrutura analítica do plano" aria-rowcount={linhas.length}>
               {linhas.map(n => {
                 const it = n.item.cartao;
                 const c = r.get(it.id);
@@ -502,7 +504,7 @@ export default function Cronograma() {
                 return (
                   <div key={it.id} role="row" aria-level={n.nivel + 1} aria-expanded={resumo ? !recolhidos.has(it.id) : undefined}
                     aria-selected={sel === it.id}
-                    className={`gt-linha${sel === it.id ? ' sel' : ''}${resumo ? ' resumo' : ''}${c.critica && critico ? ' critica' : ''}${it.status === 'concluida' ? ' feita' : ''}`}
+                    className={`gt-linha${sel === it.id ? ' escolhida' : ''}${resumo ? ' resumo' : ''}${c.critica && critico ? ' critica' : ''}${it.status === 'concluida' ? ' feita' : ''}`}
                     style={{ height: ALTURA_LINHA }} onClick={() => setSel(it.id)} onDoubleClick={() => { setSel(it.id); setInspetor(true); }}>
                     <div role="gridcell" className="gt-c num id">{idLinha.get(it.id)}</div>
                     <div role="gridcell" className="gt-c eap">{n.eap}</div>
@@ -552,7 +554,7 @@ export default function Cronograma() {
             </div>
           </div>
         </div>
-        <Divisor largura={largura} min={MIN_TABELA} max={Math.min(LARGURA_TABELA, tela ? tela - 160 : LARGURA_TABELA)}
+        <Divisor largura={largura} min={minimo(tela)} max={Math.min(LARGURA_TABELA, tela ? tela - 160 : LARGURA_TABELA)}
           onMudar={mudarDivisao} />
         </div>
         {inspetor && itemSel && (
@@ -560,7 +562,9 @@ export default function Cronograma() {
         )}
       </div>
       <p className="gt-legenda">
-        <span><i className="lg-barra" /> tarefa</span>
+        <span><i className="lg-barra" /> feito</span>
+        <span><i className="lg-barra falta" /> a fazer</span>
+        <span><i className="lg-barra folga" /> folga</span>
         <span><i className="lg-barra critica" /> caminho crítico</span>
         <span><i className="lg-resumo" /> fase</span>
         <span><i className="lg-marco" /> marco</span>
@@ -569,7 +573,6 @@ export default function Cronograma() {
         <span><i className="lg-sprint" /> sprint atual ({rotuloSprint(sprintAtual)})</span>
         {editor && <span className="gt-dica-ed">Arraste a barra para mudar o início, a ponta para a duração e a bolinha até outra barra para ligar. Clique duas vezes numa célula para editar.</span>}
       </p>
-      {dialogoConfirmar}
     </div>
   );
 }

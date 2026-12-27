@@ -13,7 +13,8 @@ import { hoje, iso } from '../../motor/datas';
 import { type Cadencia, cadenciaDe, diasPorSprint, fimDaSprint, inicioDaSprint, rotuloSprint, sprintDe } from '../../motor/sprints';
 import { associarRecurso, configParaImportar, type CronogramaPortavel, type EscolhaExtras, extrasParaImportar, type ExtrasPortaveis, lerArquivo,
   paraImportar, pessoaDoArquivo, resumoImportacao, temExtras } from '../../portabilidade';
-import { Alerta, Campo, Dialogo, Escolha, Pill, SAUDE, useAvisos, useConfirmar } from '../../ui/comum';
+import { Campo, Escolha, Estado, Janela, Nota } from '../../ui/blocos';
+import { confirmar, SAUDE, useAvisos } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
 import { MdEditor, useMencoes } from '../../ui/Markdown';
 import { CampoData } from '../Tarefa';
@@ -26,19 +27,19 @@ export default function Ajustes() {
   const { gestor, editor } = usePlanoAtual();
   return (
     <div className="aj">
-      {!gestor && <Alerta tom="signal" titulo="Somente leitura">Os ajustes do plano são de quem gere o projeto ou o trabalho e da gestão.</Alerta>}
+      {!gestor && <Nota tom="info" titulo="Somente leitura">Os ajustes do plano são de quem gere o projeto ou o trabalho e da gestão.</Nota>}
       <DadosDoPlano />
       <SprintsEHoras />
       <Calendario />
       <LinhasDeBase />
       {editor && <Importar />}
-      <section className="painel">
-        <div className="painel-cab"><h2>Exportar</h2><MenuExportar /></div>
-        <p className="mini">O plano sai em MS Project XML (abre no MS Project, no ProjectLibre e no GanttProject), em planilha CSV, em JSON (o plano inteiro, sem perda, para guardar ou versionar) e em iCalendar (os marcos na agenda). Os formatos estão descritos em docs/FORMATOS.md.</p>
+      <section className="n-secao">
+        <div className="n-secao-topo"><h2>Exportar</h2><MenuExportar /></div>
+        <p className="n-ajuda">O plano sai em MS Project XML (abre no MS Project, no ProjectLibre e no GanttProject), em planilha CSV, em JSON (o plano inteiro, sem perda, para guardar ou versionar) e em iCalendar (os marcos na agenda). Os formatos estão descritos em docs/FORMATOS.md.</p>
       </section>
-      <section className="painel">
-        <div className="painel-cab"><h2>Painéis de gestão</h2></div>
-        <p className="mini">Os mesmos dados alimentam os painéis do Apache Superset pelo esquema <code>bi</code> do banco (planos, itens, dependências, alocações, engajamentos, horas, custos mensais, riscos, relatórios, progresso diário, sprints, carga semanal e por sprint, e valor agregado semanal), só para leitura. A configuração está em superset/LEIAME.md.</p>
+      <section className="n-secao">
+        <div className="n-secao-topo"><h2>Painéis de gestão</h2></div>
+        <p className="n-ajuda">Os mesmos dados alimentam os painéis do Apache Superset pelo esquema <code>bi</code> do banco (planos, itens, dependências, alocações, engajamentos, horas, custos mensais, riscos, relatórios, progresso diário, sprints, carga semanal e por sprint, e valor agregado semanal), só para leitura. A configuração está em superset/LEIAME.md.</p>
       </section>
     </div>
   );
@@ -80,19 +81,19 @@ function DadosDoPlano() {
   };
 
   return (
-    <section className="painel">
-      <div className="painel-cab"><h2>Plano</h2>{gestor && <button className="btn claro mini" disabled={ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar'}</button>}</div>
+    <section className="n-secao">
+      <div className="n-secao-topo"><h2>Plano</h2>{gestor && <button className="btn solid mini" disabled={ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar'}</button>}</div>
       <fieldset disabled={!gestor} className="aj-campos">
-        <div className="form-grade">
+        <div className="form-grid">
           <Campo rotulo="Início do plano" htmlFor="aj-ini" ajuda="Nada automático começa antes."><CampoData id="aj-ini" valor={inicio} onMudar={setInicio} /></Campo>
           <Campo rotulo="Fim desejado" htmlFor="aj-fim" ajuda="As folgas também se medem contra ele."><CampoData id="aj-fim" valor={fimAlvo} onMudar={setFimAlvo} /></Campo>
           <Campo rotulo="Data de status" htmlFor="aj-ds" ajuda={dataStatus ? undefined : 'Sem data: vale hoje.'}>
             <span className="aj-linha"><CampoData key={dataStatus ?? ''} id="aj-ds" valor={dataStatus} onMudar={setDataStatus} /><button className="btn ghost mini" type="button" onClick={() => setDataStatus(iso(hoje()))}>Hoje</button></span>
           </Campo>
           <Campo rotulo="Tarefas novas" ajuda={modo === 'automatico' ? 'As datas vêm das dependências.' : 'As datas digitadas valem.'}>
-            <div className="chave" role="radiogroup" aria-label="Modo de agendar das tarefas novas">
-              <button type="button" role="radio" aria-checked={modo === 'automatico'} onClick={() => setModo('automatico')}>Automáticas</button>
-              <button type="button" role="radio" aria-checked={modo === 'manual'} onClick={() => setModo('manual')}>Manuais</button>
+            <div className="n-recorte" role="radiogroup" aria-label="Modo de agendar das tarefas novas">
+              <button type="button" role="radio" aria-checked={modo === 'automatico'} className={modo === 'automatico' ? 'on' : undefined} onClick={() => setModo('automatico')}>Automáticas</button>
+              <button type="button" role="radio" aria-checked={modo === 'manual'} className={modo === 'manual' ? 'on' : undefined} onClick={() => setModo('manual')}>Manuais</button>
             </div>
           </Campo>
           <Campo rotulo="Horas por dia útil" htmlFor="aj-hd" ajuda={`Sem valor: ${num(dados.config?.horas_dia ?? 8, 1)} h (a da NeuroDynamics).`}>
@@ -107,7 +108,7 @@ function DadosDoPlano() {
             <Escolha id="aj-saude" valor={saude} desativado={!gestor} opcoes={(Object.keys(SAUDE) as Saude[]).map(k => ({ valor: k, rotulo: SAUDE[k].rotulo }))} onMudar={setSaude} />
           </Campo>
         </div>
-        {erro && <p className="erro-tx">{erro}</p>}
+        {erro && <p className="n-erro">{erro}</p>}
         <MdEditor valor={saudeTexto} onMudar={setSaudeTexto} rotulo="Comentário de saúde" plano={codigo} referencias={referencias} linhas={3} desativado={!gestor}
           placeholder="O que explica a saúde do plano agora. Aparece na visão geral e na carteira." />
       </fieldset>
@@ -152,14 +153,14 @@ function SprintsEHoras() {
   };
 
   return (
-    <section className="painel" aria-labelledby="aj-spr-tit">
-      <div className="painel-cab"><h2 id="aj-spr-tit">Sprints e horas</h2>{gestor && <button className="btn claro mini" disabled={!mudou || ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar'}</button>}</div>
+    <section className="n-secao" aria-labelledby="aj-spr-tit">
+      <div className="n-secao-topo"><h2 id="aj-spr-tit">Sprints e horas</h2>{gestor && <button className="btn solid mini" disabled={!mudou || ocupado} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar'}</button>}</div>
       <fieldset disabled={!gestor} className="aj-campos">
-        <div className="form-grade">
+        <div className="form-grid">
           <Campo rotulo="Cadência" ajuda={propria ? 'Só deste plano.' : `A da equipe: ${textoCadencia(equipe)}.`}>
-            <div className="chave" role="radiogroup" aria-label="Cadência das sprints do plano">
-              <button type="button" role="radio" aria-checked={!propria} onClick={() => setPropria(false)}>A da equipe</button>
-              <button type="button" role="radio" aria-checked={propria} onClick={() => setPropria(true)}>Própria</button>
+            <div className="n-recorte" role="radiogroup" aria-label="Cadência das sprints do plano">
+              <button type="button" role="radio" aria-checked={!propria} className={!propria ? 'on' : undefined} onClick={() => setPropria(false)}>A da equipe</button>
+              <button type="button" role="radio" aria-checked={propria} className={propria ? 'on' : undefined} onClick={() => setPropria(true)}>Própria</button>
             </div>
           </Campo>
           {propria && (
@@ -177,18 +178,18 @@ function SprintsEHoras() {
           <Campo rotulo="Acompanhamento" ajuda={horas
             ? 'A equipe lança as horas que trabalhou, a gestão aprova, e o valor agregado ganha o custo real.'
             : 'Pelo que se entrega em cada sprint, sem lançar horas.'}>
-            <div className="chave" role="radiogroup" aria-label="Acompanhamento do plano">
-              <button type="button" role="radio" aria-checked={!horas} onClick={() => setHoras(false)}>Por sprint</button>
-              <button type="button" role="radio" aria-checked={horas} onClick={() => setHoras(true)}>Com horas</button>
+            <div className="n-recorte" role="radiogroup" aria-label="Acompanhamento do plano">
+              <button type="button" role="radio" aria-checked={!horas} className={!horas ? 'on' : undefined} onClick={() => setHoras(false)}>Por sprint</button>
+              <button type="button" role="radio" aria-checked={horas} className={horas ? 'on' : undefined} onClick={() => setHoras(true)}>Com horas</button>
             </div>
           </Campo>
         </div>
-        <p className="mini">
+        <p className="n-ajuda">
           Hoje é a {rotuloSprint(atual)}, de {dataBr(iso(inicioDaSprint(cad, atual)))} a {dataBr(iso(fimDaSprint(cad, atual)))}.
           {' '}Neste plano, uma sprint tem {porSprint} dias úteis: uma tarefa de 1,5 sprint dura {Math.round(porSprint * 1.5)} dias úteis.
         </p>
-        {!horas && p.lanca_horas && <p className="mini">As horas já lançadas ficam guardadas e ainda podem ser corrigidas; lançamento novo, não.</p>}
-        {erro && <p className="erro-tx">{erro}</p>}
+        {!horas && p.lanca_horas && <p className="n-ajuda">As horas já lançadas ficam guardadas e ainda podem ser corrigidas; lançamento novo, não.</p>}
+        {erro && <p className="n-erro">{erro}</p>}
       </fieldset>
     </section>
   );
@@ -227,22 +228,22 @@ function Calendario() {
   };
 
   return (
-    <section className="painel">
-      <div className="painel-cab"><h2>Calendário</h2>{gestor && <button className="btn claro mini" disabled={!mudou || ocupado || !dias.size} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar e recalcular'}</button>}</div>
+    <section className="n-secao">
+      <div className="n-secao-topo"><h2>Calendário</h2>{gestor && <button className="btn solid mini" disabled={!mudou || ocupado || !dias.size} onClick={() => void salvar()}>{ocupado ? 'Salvando' : 'Salvar e recalcular'}</button>}</div>
       <fieldset disabled={!gestor} className="aj-campos">
-        <div className="form-grade">
+        <div className="form-grid">
           <Campo rotulo="Dias úteis">
             <div className="aj-dias" role="group" aria-label="Dias úteis da semana">
               {DIAS.map(([k, r]) => {
                 const n = Number(k), on = dias.has(n);
-                return <button key={k} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on} onClick={() => setDias(d => { const x = new Set(d); if (x.has(n)) x.delete(n); else x.add(n); return x; })}>{r}</button>;
+                return <button key={k} type="button" className={`n-escolha${on ? ' on' : ''}`} aria-pressed={on} onClick={() => setDias(d => { const x = new Set(d); if (x.has(n)) x.delete(n); else x.add(n); return x; })}>{r}</button>;
               })}
             </div>
           </Campo>
           <Campo rotulo="Feriados da NeuroDynamics" ajuda={`${dados.feriados.length} no calendário da equipe.`}>
-            <div className="chave" role="radiogroup" aria-label="Usar os feriados da NeuroDynamics">
-              <button type="button" role="radio" aria-checked={feriados} onClick={() => setFeriados(true)}>Valem</button>
-              <button type="button" role="radio" aria-checked={!feriados} onClick={() => setFeriados(false)}>Não valem</button>
+            <div className="n-recorte" role="radiogroup" aria-label="Usar os feriados da NeuroDynamics">
+              <button type="button" role="radio" aria-checked={feriados} className={feriados ? 'on' : undefined} onClick={() => setFeriados(true)}>Valem</button>
+              <button type="button" role="radio" aria-checked={!feriados} className={!feriados ? 'on' : undefined} onClick={() => setFeriados(false)}>Não valem</button>
             </div>
           </Campo>
         </div>
@@ -250,20 +251,20 @@ function Calendario() {
           <button type="button" className="btn ghost mini" onClick={() => setVerFeriados(v => !v)} aria-expanded={verFeriados}>{verFeriados ? 'Esconder os feriados' : 'Ver os feriados'}</button>
         )}
         {verFeriados && (
-          <ul className="aj-feriados">{dados.feriados.map(f => <li key={f.inicio + (f.nome ?? '')}><span className="mini">{dataMedia(f.inicio, ano)}{f.fim && f.fim !== f.inicio ? ` a ${dataMedia(f.fim, ano)}` : ''}</span> {f.nome ?? 'Feriado'}</li>)}</ul>
+          <ul className="aj-feriados">{dados.feriados.map(f => <li key={f.inicio + (f.nome ?? '')}><span className="n-ajuda">{dataMedia(f.inicio, ano)}{f.fim && f.fim !== f.inicio ? ` a ${dataMedia(f.fim, ano)}` : ''}</span> {f.nome ?? 'Feriado'}</li>)}</ul>
         )}
         <h3>Exceções deste plano</h3>
-        <p className="mini">Um dia de folga só do projeto (uma viagem, uma parada) ou um dia útil extra (um sábado de entrega). Vencem os feriados e os dias da semana.</p>
+        <p className="n-ajuda">Um dia de folga só do projeto (uma viagem, uma parada) ou um dia útil extra (um sábado de entrega). Vencem os feriados e os dias da semana.</p>
         {excecoes.length > 0 && (
-          <div className="tabela-rola"><table className="tabela aj-exc">
+          <div className="n-rola"><table className="n-tabela aj-exc">
             <thead><tr><th>Data</th><th>Tipo</th><th>Nome</th><th><span className="sr">Ações</span></th></tr></thead>
             <tbody>
               {excecoes.map(e => (
                 <tr key={e.data}>
                   <td>{dataBr(e.data)}</td>
-                  <td>{e.util ? <Pill tom="signal">Dia útil</Pill> : <Pill>Folga</Pill>}</td>
+                  <td>{e.util ? <Estado tom="info">Dia útil</Estado> : <Estado>Folga</Estado>}</td>
                   <td>{e.nome ?? ''}</td>
-                  <td className="acoes">{gestor && <button type="button" className="icbtn sm" aria-label={`Tirar ${dataBr(e.data)}`} onClick={() => setExcecoes(x => x.filter(y => y.data !== e.data))}><Ic n="lixo" /></button>}</td>
+                  <td className="acoes">{gestor && <button type="button" className="n-bic p" aria-label={`Tirar ${dataBr(e.data)}`} onClick={() => setExcecoes(x => x.filter(y => y.data !== e.data))}><Ic n="lixo" /></button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -273,9 +274,9 @@ function Calendario() {
           <div className="aj-nova">
             <Campo rotulo="Data" htmlFor="aj-exc-data"><CampoData key={nova.data ?? 'vazia'} id="aj-exc-data" valor={nova.data} onMudar={v => setNova(n => ({ ...n, data: v }))} /></Campo>
             <Campo rotulo="Tipo">
-              <div className="chave" role="radiogroup" aria-label="Tipo de exceção">
-                <button type="button" role="radio" aria-checked={!nova.util} onClick={() => setNova(n => ({ ...n, util: false }))}>Folga</button>
-                <button type="button" role="radio" aria-checked={nova.util} onClick={() => setNova(n => ({ ...n, util: true }))}>Dia útil</button>
+              <div className="n-recorte" role="radiogroup" aria-label="Tipo de exceção">
+                <button type="button" role="radio" aria-checked={!nova.util} className={!nova.util ? 'on' : undefined} onClick={() => setNova(n => ({ ...n, util: false }))}>Folga</button>
+                <button type="button" role="radio" aria-checked={nova.util} className={nova.util ? 'on' : undefined} onClick={() => setNova(n => ({ ...n, util: true }))}>Dia útil</button>
               </div>
             </Campo>
             <Campo rotulo="Nome" htmlFor="aj-exc-nome"><input id="aj-exc-nome" value={nova.nome} onChange={e => setNova(n => ({ ...n, nome: e.target.value }))} placeholder="Opcional" /></Campo>
@@ -293,7 +294,6 @@ function LinhasDeBase() {
   const { id, dados, gestor, recarregar, pc } = usePlanoAtual();
   const nome = useNome();
   const { avisar, falhou } = useAvisos();
-  const { confirmar, elemento } = useConfirmar();
   const [gravando, setGravando] = useState<{ numero: number; nome: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const ativa = dados.plano.linha_base_ativa;
@@ -324,11 +324,11 @@ function LinhasDeBase() {
   const pendentes = pc.resultado.itens.size > 0 && dados.itens.some(i => { const c = pc.resultado.itens.get(i.id); return c && (c.inicio !== i.inicio || c.prazo !== i.prazo); });
 
   return (
-    <section className="painel">
-      <div className="painel-cab"><h2>Linhas de base</h2>{gestor && <button className="btn claro mini" onClick={() => setGravando({ numero: livre, nome: '' })}><Ic n="bandeira" />Gravar linha de base</button>}</div>
-      <p className="mini">A linha de base é a fotografia do plano aprovado: datas, durações, trabalho e custo. O Gantt mostra a barra dela embaixo da atual, e a variação e o valor agregado medem contra a ativa. Até 11 (0 a 10), como no MS Project.</p>
+    <section className="n-secao">
+      <div className="n-secao-topo"><h2>Linhas de base</h2>{gestor && <button className="btn solid mini" onClick={() => setGravando({ numero: livre, nome: '' })}><Ic n="bandeira" />Gravar linha de base</button>}</div>
+      <p className="n-ajuda">A linha de base é a fotografia do plano aprovado: datas, durações, trabalho e custo. O Gantt mostra a barra dela embaixo da atual, e a variação e o valor agregado medem contra a ativa. Até 11 (0 a 10), como no MS Project.</p>
       {lbs.length === 0 ? <p>Nenhuma linha de base ainda.</p> : (
-        <div className="tabela-rola"><table className="tabela">
+        <div className="n-rola"><table className="n-tabela">
           <thead><tr><th className="num">Nº</th><th>Nome</th><th>Gravada</th><th>Estado</th><th><span className="sr">Ações</span></th></tr></thead>
           <tbody>
             {lbs.map(l => (
@@ -336,25 +336,24 @@ function LinhasDeBase() {
                 <td className="num">{l.numero}</td>
                 <td>{l.nome}</td>
                 <td>{relativo(l.criado_em)}{l.criado_por ? `, ${nome(l.criado_por)}` : ''}</td>
-                <td>{l.numero === ativa ? <Pill tom="signal">Ativa</Pill> : gestor ? <button className="btn ghost mini" onClick={() => void ativar(l)}>Comparar com esta</button> : null}</td>
+                <td>{l.numero === ativa ? <Estado tom="info">Ativa</Estado> : gestor ? <button className="btn ghost mini" onClick={() => void ativar(l)}>Comparar com esta</button> : null}</td>
                 <td className="acoes">
-                  {gestor && <button className="icbtn sm" aria-label={`Regravar a linha de base ${l.numero}`} onClick={() => setGravando({ numero: l.numero, nome: l.nome })}><Ic n="calcular" /></button>}
-                  {gestor && <button className="icbtn sm" aria-label={`Excluir a linha de base ${l.numero}`} onClick={() => void excluir(l)}><Ic n="lixo" /></button>}
+                  {gestor && <button className="n-bic p" aria-label={`Regravar a linha de base ${l.numero}`} onClick={() => setGravando({ numero: l.numero, nome: l.nome })}><Ic n="calcular" /></button>}
+                  {gestor && <button className="n-bic p" aria-label={`Excluir a linha de base ${l.numero}`} onClick={() => void excluir(l)}><Ic n="lixo" /></button>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table></div>
       )}
-      <Dialogo aberto={!!gravando} onFechar={() => setGravando(null)} titulo="Gravar linha de base"
-        rodape={<><button className="btn ghost" onClick={() => setGravando(null)}>Cancelar</button><button className="btn claro" disabled={ocupado} onClick={() => void gravar()}>{ocupado ? 'Gravando' : 'Gravar'}</button></>}>
-        {pendentes && <Alerta tom="caution" titulo="O cronograma tem recálculo pendente">A linha de base fotografa as datas gravadas. Grave o recálculo antes (a faixa no topo do plano).</Alerta>}
-        <div className="form-grade">
+      <Janela aberto={!!gravando} onFechar={() => setGravando(null)} titulo="Gravar linha de base"
+        rodape={<><button className="btn ghost" onClick={() => setGravando(null)}>Cancelar</button><button className="btn solid" disabled={ocupado} onClick={() => void gravar()}>{ocupado ? 'Gravando' : 'Gravar'}</button></>}>
+        {pendentes && <Nota tom="atencao" titulo="O cronograma tem recálculo pendente">A linha de base fotografa as datas gravadas. Grave o recálculo antes (a faixa no topo do plano).</Nota>}
+        <div className="form-grid">
           <Campo rotulo="Número" htmlFor="lb-n"><Escolha id="lb-n" valor={gravando?.numero ?? 0} opcoes={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ valor: n, rotulo: `Linha de base ${n}`, sub: lbs.some(l => l.numero === n) ? 'já gravada: será trocada' : undefined }))} onMudar={n => setGravando(g => g && { ...g, numero: n })} /></Campo>
           <Campo rotulo="Nome" htmlFor="lb-nome"><input id="lb-nome" value={gravando?.nome ?? ''} onChange={e => setGravando(g => g && { ...g, nome: e.target.value })} placeholder={`Linha de base ${gravando?.numero ?? 0}`} /></Campo>
         </div>
-      </Dialogo>
-      {elemento}
+      </Janela>
     </section>
   );
 }
@@ -445,9 +444,9 @@ function Importar() {
   const soQuemGere = 'Só quem gere o plano importa isto.';
 
   return (
-    <section className="painel">
-      <div className="painel-cab"><h2>Importar</h2></div>
-      <p className="mini">Traga um cronograma do MS Project (Salvar como, XML), do ProjectLibre, do GanttProject, de uma planilha (CSV com Nome, Início, Término ou Duração, Predecessoras, Recursos) ou de um JSON do Projects. As tarefas viram cartões no quadro da equipe, com a hierarquia, as dependências e as alocações. Do JSON do Projects vem também o resto do plano: o RAID, os quadros, os engajamentos e a linha de base.</p>
+    <section className="n-secao">
+      <div className="n-secao-topo"><h2>Importar</h2></div>
+      <p className="n-ajuda">Traga um cronograma do MS Project (Salvar como, XML), do ProjectLibre, do GanttProject, de uma planilha (CSV com Nome, Início, Término ou Duração, Predecessoras, Recursos) ou de um JSON do Projects. As tarefas viram cartões no quadro da equipe, com a hierarquia, as dependências e as alocações. Do JSON do Projects vem também o resto do plano: o RAID, os quadros, os engajamentos e a linha de base.</p>
       <div className="aj-linha">
         {/* o campo nativo fica escondido (o texto dele vem na língua do navegador); o rótulo é o botão */}
         <label className="btn ghost mini arquivo">
@@ -455,32 +454,32 @@ function Importar() {
             onChange={e => void escolher(e.target.files?.[0])} />
           <Ic n="subir" />Escolher o arquivo
         </label>
-        <span className="mini">MS Project XML, CSV ou JSON, até 15 MB</span>
+        <span className="n-ajuda">MS Project XML, CSV ou JSON, até 15 MB</span>
       </div>
-      {erro && <Alerta tom="critical" titulo="Não deu para ler">{erro}</Alerta>}
-      <Dialogo aberto={!!lido} onFechar={() => setLido(null)} largo titulo={`Importar ${lido?.nome ?? ''}`}
-        rodape={<><button className="btn ghost" onClick={() => setLido(null)}>Cancelar</button><button className="btn claro" disabled={ocupado} onClick={() => void importar()}>{ocupado ? 'Importando' : `Importar ${c?.tarefas.length ?? 0} tarefas`}</button></>}>
+      {erro && <Nota tom="erro" titulo="Não deu para ler">{erro}</Nota>}
+      <Janela aberto={!!lido} onFechar={() => setLido(null)} tamanho="larga" titulo={`Importar ${lido?.nome ?? ''}`}
+        rodape={<><button className="btn ghost" onClick={() => setLido(null)}>Cancelar</button><button className="btn solid" disabled={ocupado} onClick={() => void importar()}>{ocupado ? 'Importando' : `Importar ${c?.tarefas.length ?? 0} tarefas`}</button></>}>
         {c && (
           <>
-            <dl className="spec">
-              <dt>Formato</dt><dd>{FORMATO[lido!.formato]}</dd>
-              {c.nome && <><dt>Projeto no arquivo</dt><dd>{c.nome}</dd></>}
-              <dt>Tarefas</dt><dd>{c.tarefas.length - marcos - fases} tarefas, {fases} fases, {marcos} marcos</dd>
-              <dt>Dependências</dt><dd>{c.relacoes.length}</dd>
-              <dt>Recursos</dt><dd>{c.recursos.length}, com {c.alocacoes.length} alocações</dd>
-              {c.inicio && <><dt>Início</dt><dd>{dataBr(c.inicio)}</dd></>}
+            <dl className="n-pares">
+              <div><dt>Formato</dt><dd>{FORMATO[lido!.formato]}</dd></div>
+              {c.nome && <><div><dt>Projeto no arquivo</dt><dd>{c.nome}</dd></div></>}
+              <div><dt>Tarefas</dt><dd>{c.tarefas.length - marcos - fases} tarefas, {fases} fases, {marcos} marcos</dd></div>
+              <div><dt>Dependências</dt><dd>{c.relacoes.length}</dd></div>
+              <div><dt>Recursos</dt><dd>{c.recursos.length}, com {c.alocacoes.length} alocações</dd></div>
+              {c.inicio && <><div><dt>Início</dt><dd>{dataBr(c.inicio)}</dd></div></>}
             </dl>
-            {dados.itens.length > 0 && <Alerta tom="caution" titulo={`O plano já tem ${dados.itens.length} tarefas`}>As do arquivo entram junto, no fim da lista. Nada do que já existe muda.</Alerta>}
+            {dados.itens.length > 0 && <Nota tom="atencao" titulo={`O plano já tem ${dados.itens.length} tarefas`}>As do arquivo entram junto, no fim da lista. Nada do que já existe muda.</Nota>}
             {c.avisos.length > 0 && (
-              <Alerta tom="signal" titulo="Ajustes na leitura">
+              <Nota tom="info" titulo="Ajustes na leitura">
                 {c.avisos.slice(0, 8).join(' ')}{c.avisos.length > 8 ? ` E mais ${c.avisos.length - 8}.` : ''}
-              </Alerta>
+              </Nota>
             )}
             {c.recursos.length > 0 && (
               <>
                 <h3>Pessoas</h3>
-                <p className="mini">Cada pessoa do arquivo vira a pessoa do SOMA escolhida aqui (achada pelo registro, pelo e-mail ou pelo nome). Quem ficar sem associação fica de fora das alocações e dos engajamentos, e o que era dela no RAID entra sem responsável.</p>
-                <div className="tabela-rola"><table className="tabela">
+                <p className="n-ajuda">Cada pessoa do arquivo vira a pessoa do SOMA escolhida aqui (achada pelo registro, pelo e-mail ou pelo nome). Quem ficar sem associação fica de fora das alocações e dos engajamentos, e o que era dela no RAID entra sem responsável.</p>
+                <div className="n-rola"><table className="n-tabela">
                   <thead><tr><th>No arquivo</th><th>No SOMA</th></tr></thead>
                   <tbody>
                     {c.recursos.map(r => (
@@ -496,7 +495,7 @@ function Importar() {
             {x && destino && temExtras(x) && (
               <>
                 <h3>O resto do plano</h3>
-                <p className="mini">O JSON do Projects traz também o que mais o plano tinha. Escolha o que entra junto com as tarefas.</p>
+                <p className="n-ajuda">O JSON do Projects traz também o que mais o plano tinha. Escolha o que entra junto com as tarefas.</p>
                 <ul className="imp-extras">
                   {x.riscos.length > 0 && (
                     <li>
@@ -528,7 +527,7 @@ function Importar() {
                   )}
                 </ul>
                 {(x.historico.status > 0 || x.historico.horas > 0) && (
-                  <p className="mini">Ficam no arquivo, como histórico do plano de origem: {[
+                  <p className="n-ajuda">Ficam no arquivo, como histórico do plano de origem: {[
                     x.historico.status ? `${x.historico.status} ${x.historico.status === 1 ? 'relatório' : 'relatórios'} de status` : '',
                     x.historico.horas ? `${x.historico.horas} ${x.historico.horas === 1 ? 'lançamento' : 'lançamentos'} de horas` : '',
                   ].filter(Boolean).join(' e ')}.</p>
@@ -537,7 +536,7 @@ function Importar() {
             )}
           </>
         )}
-      </Dialogo>
+      </Janela>
     </section>
   );
 }

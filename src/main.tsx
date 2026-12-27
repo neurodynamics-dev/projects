@@ -1,10 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '../ds/tokens.css';
-import '../ds/neuro.css';
-import '../ds/select.css';
-import './estilo/app.css';
+import './estilo/projects.css';
 import { App } from './App';
 import { ErroApi } from './lib/api';
 import { ProvedorSessao } from './lib/sessao';

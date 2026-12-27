@@ -13,7 +13,8 @@ import { dia, iso } from '../../motor/datas';
 import type { NoEap } from '../../motor/eap';
 import { fimDaSprint, inicioDaSprint, lerDuracao, numeroSprints, rotuloSprints, sprintDe, textoDiasUteis, textoSprints } from '../../motor/sprints';
 import type { Modo, Restricao, TipoItem } from '../../motor/cronograma';
-import { Avatar, Campo, Escolha, PRIORIDADE, STATUS_CARTAO, useAvisos } from '../../ui/comum';
+import { Campo, Escolha, Retrato } from '../../ui/blocos';
+import { PRIORIDADE, STATUS_CARTAO, useAvisos } from '../../ui/comum';
 import { Ic } from '../../ui/icones';
 import { usePlanoAtual } from './contexto';
 
@@ -164,15 +165,15 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
           <a className="insp-cod" href={`#/t/${it.codigo}`} title="Abrir a tarefa (descrição, comentários, histórico)">{it.codigo}</a>
           <h2>{it.titulo}</h2>
           <div className="insp-meta">
-            <span className="pill">{resumo ? 'Fase' : it.tipo === 'marco' ? 'Marco' : 'Tarefa'}</span>
-            <span className="pill">{STATUS_CARTAO[it.status]}</span>
-            <span className="pill">{PRIORIDADE[it.prioridade]}</span>
-            {c.critica && <span className="pill st-critical"><span className="dt" />Crítica</span>}
+            <span className="n-estado">{resumo ? 'Fase' : it.tipo === 'marco' ? 'Marco' : 'Tarefa'}</span>
+            <span className="n-estado">{STATUS_CARTAO[it.status]}</span>
+            <span className="n-estado">{PRIORIDADE[it.prioridade]}</span>
+            {c.critica && <span className="n-estado t-erro"><span className="dt" />Crítica</span>}
           </div>
         </div>
-        <button className="icbtn" onClick={onFechar} aria-label="Fechar o detalhe"><Ic n="fechar" /></button>
+        <button className="n-bic" onClick={onFechar} aria-label="Fechar o detalhe"><Ic n="fechar" /></button>
       </div>
-      <div className="abas insp-abas" role="tablist">
+      <div className="n-secoes insp-abas" role="tablist">
         {([['agenda', 'Agendamento'], ['deps', 'Dependências'], ['pessoas', 'Pessoas'], ['base', 'Linha de base']] as const).map(([k, t]) => (
           <button key={k} role="tab" aria-selected={aba === k} className={`aba${aba === k ? ' on' : ''}`} onClick={() => setAba(k)}>{t}</button>
         ))}
@@ -184,12 +185,12 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
             <span className="rotulo">Por que começa em {dataBr(c.inicio)}</span>
             <p>{textoDirecionador(c, pc.porId, dados.externos)}</p>
             {c.conflitos.map(k => <p key={k} className="insp-conf"><Ic n="alerta" />{TEXTO_CONFLITO[k] ?? k}</p>)}
-            <dl className="spec insp-spec">
+            <dl className="n-pares insp-spec">
               {(() => {
                 const a = sprintDe(pc.cadencia, dia(c.inicio)), z = sprintDe(pc.cadencia, dia(c.prazo));
                 return (
                   <div><dt>Sprint</dt><dd className="num">{rotuloSprints(a, z)}{' '}
-                    <span className="mini">({dataCurta(iso(inicioDaSprint(pc.cadencia, a)))} a {dataCurta(iso(fimDaSprint(pc.cadencia, z)))})</span></dd></div>
+                    <span className="n-ajuda">({dataCurta(iso(inicioDaSprint(pc.cadencia, a)))} a {dataCurta(iso(fimDaSprint(pc.cadencia, z)))})</span></dd></div>
                 );
               })()}
               <div><dt>Duração</dt><dd className="num">{it.tipo === 'marco' && !resumo ? 'marco' : emSprints(c.duracao)}</dd></div>
@@ -205,13 +206,13 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
             <fieldset className="insp-form" disabled={!editor}>
               <div className="insp-linha">
                 <Campo rotulo="Tipo">
-                  <div className="chave" role="radiogroup" aria-label="Tipo">
+                  <div className="n-recorte" role="radiogroup" aria-label="Tipo">
                     <button type="button" role="radio" aria-checked={f.tipo === 'tarefa'} className={f.tipo === 'tarefa' ? 'on' : ''} onClick={() => setF({ ...f, tipo: 'tarefa', duracao: f.duracao === '0' ? '1' : f.duracao })}>Tarefa</button>
                     <button type="button" role="radio" aria-checked={f.tipo === 'marco'} className={f.tipo === 'marco' ? 'on' : ''} onClick={() => setF({ ...f, tipo: 'marco', duracao: '0' })}>Marco</button>
                   </div>
                 </Campo>
                 <Campo rotulo="Agendamento">
-                  <div className="chave" role="radiogroup" aria-label="Modo de agendamento">
+                  <div className="n-recorte" role="radiogroup" aria-label="Modo de agendamento">
                     <button type="button" role="radio" aria-checked={f.modo === 'automatico'} className={f.modo === 'automatico' ? 'on' : ''} onClick={() => setF({ ...f, modo: 'automatico' })}>Automático</button>
                     <button type="button" role="radio" aria-checked={f.modo === 'manual'} className={f.modo === 'manual' ? 'on' : ''} onClick={() => setF({ ...f, modo: 'manual' })}>Manual</button>
                   </div>
@@ -256,7 +257,7 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
               {editor && (
                 <div className="insp-acoes">
                   <button type="button" className="btn ghost mini" disabled={!mudou} onClick={() => setF(inicial())}>Desfazer</button>
-                  <button type="button" className="btn claro mini" disabled={!mudou} onClick={() => void gravarAgenda()}>Gravar e recalcular</button>
+                  <button type="button" className="btn solid mini" disabled={!mudou} onClick={() => void gravarAgenda()}>Gravar e recalcular</button>
                 </div>
               )}
             </fieldset>
@@ -275,7 +276,7 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
               return (
                 <li key={r.id}>
                   <button className="insp-link" onClick={() => !x.externo && onSelecionar(r.de_id)} disabled={x.externo}>
-                    <span className="mono">{x.cod}</span> {x.tit}
+                    <span className="n-cod">{x.cod}</span> {x.tit}
                   </button>
                   {agenda && editor ? (
                     <span className="insp-rel">
@@ -285,7 +286,7 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
                       <span className="insp-un">d</span>
                     </span>
                   ) : <span className="insp-rel">{SIGLA[r.tipo] ?? r.tipo}{r.defasagem ? ` ${r.defasagem > 0 ? '+' : ''}${r.defasagem}d` : ''}</span>}
-                  {editor && <button className="icbtn sm" onClick={() => void tirarRel(r.id)} aria-label={`Apagar a dependência de ${x.cod}`}><Ic n="fechar" /></button>}
+                  {editor && <button className="n-bic p" onClick={() => void tirarRel(r.id)} aria-label={`Apagar a dependência de ${x.cod}`}><Ic n="fechar" /></button>}
                 </li>
               );
             })}
@@ -306,10 +307,10 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
               return (
                 <li key={r.id}>
                   <button className="insp-link" onClick={() => !x.externo && onSelecionar(r.para_id)} disabled={x.externo}>
-                    <span className="mono">{x.cod}</span> {x.tit}
+                    <span className="n-cod">{x.cod}</span> {x.tit}
                   </button>
                   <span className="insp-rel">{SIGLA[r.tipo] ?? r.tipo}{r.defasagem ? ` ${r.defasagem > 0 ? '+' : ''}${r.defasagem}d` : ''}</span>
-                  {editor && <button className="icbtn sm" onClick={() => void tirarRel(r.id)} aria-label={`Apagar a dependência com ${x.cod}`}><Ic n="fechar" /></button>}
+                  {editor && <button className="n-bic p" onClick={() => void tirarRel(r.id)} aria-label={`Apagar a dependência com ${x.cod}`}><Ic n="fechar" /></button>}
                 </li>
               );
             })}
@@ -326,7 +327,7 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
           <ul className="insp-lista pessoas">
             {rasc.map((x, k) => (
               <li key={x.registro}>
-                <Avatar registro={x.registro} tamanho={24} decorativo />
+                <Retrato registro={x.registro} tam="p" decorativo />
                 <span className="insp-pessoa">{nome(x.registro)}</span>
                 <input className="insp-un-in" aria-label={`Unidades de ${nome(x.registro)} em %`} value={x.unidades} disabled={!editor}
                   onChange={e => setRasc(rasc.map((y, j) => (j === k ? { ...y, unidades: e.target.value } : y)))} /><span className="insp-un">%</span>
@@ -336,7 +337,7 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
                       onChange={e => setRasc(rasc.map((y, j) => (j === k ? { ...y, trabalho: e.target.value } : y)))} /><span className="insp-un">h</span>
                   </>
                 )}
-                {editor && <button className="icbtn sm" onClick={() => setRasc(rasc.filter((_, j) => j !== k))} aria-label={`Tirar ${nome(x.registro)}`}><Ic n="fechar" /></button>}
+                {editor && <button className="n-bic p" onClick={() => setRasc(rasc.filter((_, j) => j !== k))} aria-label={`Tirar ${nome(x.registro)}`}><Ic n="fechar" /></button>}
               </li>
             ))}
           </ul>
@@ -347,7 +348,7 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
                   opcoes={s.pessoas.filter(p => !rasc.some(x => x.registro === p.registro)).map(p => ({ valor: p.registro, rotulo: p.nome }))} />
                 <button className="btn ghost mini" disabled={!novaPessoa} onClick={() => { if (novaPessoa) { setRasc([...rasc, { registro: novaPessoa, unidades: '100', trabalho: '' }]); setNovaPessoa(null); } }}><Ic n="mais" />Pôr</button>
               </div>
-              <div className="insp-acoes"><button className="btn claro mini" onClick={() => void gravarPessoas()}>Gravar pessoas</button></div>
+              <div className="insp-acoes"><button className="btn solid mini" onClick={() => void gravarPessoas()}>Gravar pessoas</button></div>
             </>
           )}
         </div>
@@ -356,7 +357,7 @@ export function Inspetor({ no, onFechar, onSelecionar }: { no: NoEap<ItemMotor>;
       {aba === 'base' && (
         <div className="insp-corpo">
           {!b ? <p className="insp-nota">{dados.linha_base.length ? 'A tarefa não estava no plano quando a linha de base foi salva.' : 'Ainda não há linha de base. Salve uma em Ajustes para comparar o plano com o combinado.'}</p> : (
-            <dl className="spec">
+            <dl className="n-pares">
               <div><dt>Início da base</dt><dd className="num">{dataBr(b.inicio)}</dd></div>
               <div><dt>Término da base</dt><dd className="num">{dataBr(b.fim)}</dd></div>
               <div><dt>Duração da base</dt><dd className="num">{b.duracao == null ? '' : emSprints(b.duracao)}</dd></div>

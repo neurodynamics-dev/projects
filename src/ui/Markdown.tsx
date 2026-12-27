@@ -7,7 +7,7 @@ import { type ClipboardEvent, type KeyboardEvent, type MouseEvent, useCallback, 
 import { createPortal } from 'react-dom';
 import { alternarTarefa, mencoesNoTexto, renderizar, rotuloMencao } from '../md/markdown';
 import { useOpcoesMd, useSessao } from '../lib/sessao';
-import { Avatar } from './comum';
+import { Retrato } from './blocos';
 import { Ic, type NomeIcone } from './icones';
 
 export interface RefSugerida { codigo: string; titulo: string; sub?: string }
@@ -224,7 +224,7 @@ export function MdEditor({
     { n: 'ligar', t: 'Link (Ctrl+K)', f: link },
     { n: 'lista', t: 'Lista', f: () => prefixar('- ') },
     { n: 'listaNum', t: 'Lista numerada', f: () => prefixar(k => `${k + 1}. `) },
-    { n: 'caixa', t: 'Lista de verificação', f: () => prefixar('- [ ] ') },
+    { n: 'tarefa', t: 'Lista de verificação', f: () => prefixar('- [ ] ') },
     { n: 'citacao', t: 'Citação', f: () => prefixar('> ') },
     { n: 'arroba', t: 'Mencionar alguém (@)', f: () => inserirGatilho('@') },
     { n: 'cerquilha', t: 'Citar uma tarefa (#)', f: () => inserirGatilho('#') },
@@ -236,7 +236,7 @@ export function MdEditor({
     <div className="md-ed">
       <div className="md-topo">
         {rotulo && !ocultarRotulo && <label className="md-rotulo" htmlFor={idCampo}>{rotulo}</label>}
-        <div className="seg" role="tablist" aria-label={rotulo ? `${rotulo}: escrever ou ver` : 'Escrever ou ver'}>
+        <div className="n-secoes" role="tablist" aria-label={rotulo ? `${rotulo}: escrever ou ver` : 'Escrever ou ver'}>
           <button type="button" role="tab" aria-selected={aba === 'escrever'} className={aba === 'escrever' ? 'on' : ''} onClick={() => setAba('escrever')}>Escrever</button>
           <button type="button" role="tab" aria-selected={aba === 'ver'} className={aba === 'ver' ? 'on' : ''} onClick={() => { setPop(null); setAba('ver'); }}>Visualizar</button>
         </div>
@@ -270,7 +270,7 @@ export function MdEditor({
           {sugestoes.map((sg, i) => (
             <button key={sg.chave} type="button" role="option" aria-selected={i === hi} className={`menc-op${i === hi ? ' ativo' : ''}`}
               onMouseDown={e => { e.preventDefault(); aplicarSugestao(sg); }} onMouseEnter={() => setHi(i)}>
-              {sg.registro ? <Avatar registro={sg.registro} tamanho={22} decorativo /> : <span className="menc-cod">{sg.sub}</span>}
+              {sg.registro ? <Retrato registro={sg.registro} tam="p" decorativo /> : <span className="menc-cod">{sg.sub}</span>}
               <span className="nm">{sg.rotulo}</span>
               {sg.registro && <span className="sub">{sg.sub}</span>}
             </button>

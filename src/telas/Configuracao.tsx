@@ -15,7 +15,8 @@ import { useNome } from '../lib/sessao';
 import type { ConfigLida } from '../lib/tipos';
 import { hoje, iso } from '../motor/datas';
 import { cadenciaDe, fimDaSprint, inicioDaSprint, rotuloSprint, sprintDe } from '../motor/sprints';
-import { Alerta, Cab, Campo, Erro, Esqueleto, useAvisos } from '../ui/comum';
+import { Cabecalho, Campo, Erro, Esqueleto, Nota } from '../ui/blocos';
+import { useAvisos } from '../ui/comum';
 
 /** a ordem dos campos na tela: o foco vai para o primeiro com erro */
 const ORDEM: Chave[] = ['sprint_semanas', 'sprint_inicio', 'horas_fte', 'horas_dia', 'capacidade_padrao_h', 'moeda', 'taxa_padrao', 'url_base'];
@@ -35,7 +36,7 @@ export default function Configuracao() {
   const c = q.data;
   return (
     <>
-      <Cab titulo="Configuração" meta={c && <span className="mini">Alterada em {dataHora(c.atualizado_em)}{c.atualizado_por ? `, por ${nome(c.atualizado_por)}` : ''}.</span>}
+      <Cabecalho titulo="Configuração" meta={c && <span className="n-ajuda">Alterada em {dataHora(c.atualizado_em)}{c.atualizado_por ? `, por ${nome(c.atualizado_por)}` : ''}.</span>}
         lead="Os números que valem para todos os planos. O que um plano define nos seus ajustes vale mais que isto." />
       {q.isLoading ? <Esqueleto linhas={8} />
         : q.isError || !c ? <Erro erro={q.error ?? 'A configuração não veio.'} tentar={() => void q.refetch()} />
@@ -86,12 +87,12 @@ function Formulario({ c }: { c: ConfigLida }) {
   const fte = lerNumero(f.horas_fte);
   return (
     <form className="cf" onSubmit={e => void salvar(e)} noValidate>
-      {!pode && <Alerta tom="signal" titulo="Somente leitura">A configuração é de admin, da liderança e do PMO.</Alerta>}
+      {!pode && <Nota tom="info" titulo="Somente leitura">A configuração é de admin, da liderança e do PMO.</Nota>}
       <fieldset disabled={!pode || ocupado} className="cf-campos">
-        <section className="painel">
-          <div className="painel-cab"><h2>Sprints</h2></div>
-          <p className="mini cf-nota">A unidade de tempo dos planos: as durações, o Gantt, a carga e o acompanhamento são contados em sprints. Um plano pode ter a sua cadência, nos ajustes dele.</p>
-          <div className="form-grade cf-grade">
+        <section className="n-secao">
+          <div className="n-secao-topo"><h2>Sprints</h2></div>
+          <p className="n-ajuda cf-nota">A unidade de tempo dos planos: as durações, o Gantt, a carga e o acompanhamento são contados em sprints. Um plano pode ter a sua cadência, nos ajustes dele.</p>
+          <div className="form-grid cf-grade">
             <Campo rotulo="Duração da sprint" htmlFor="cf-sprint_semanas" erro={erros.sprint_semanas}
               ajuda={`Em semanas corridas. ${/^[1-8]$/.test(f.sprint_semanas) ? `Com cinco dias úteis por semana, uma sprint tem ${Number(f.sprint_semanas) * 5} dias úteis.` : ''}`}>
               <select id="cf-sprint_semanas" value={f.sprint_semanas} onChange={mudar('sprint_semanas')} aria-invalid={!!erros.sprint_semanas}>
@@ -105,9 +106,9 @@ function Formulario({ c }: { c: ConfigLida }) {
             </Campo>
           </div>
         </section>
-        <section className="painel">
-          <div className="painel-cab"><h2>Tempo de trabalho</h2></div>
-          <div className="form-grade cf-grade">
+        <section className="n-secao">
+          <div className="n-secao-topo"><h2>Tempo de trabalho</h2></div>
+          <div className="form-grid cf-grade">
             <Campo rotulo="Semana de 1 FTE (horas)" htmlFor="cf-horas_fte" erro={erros.horas_fte}
               ajuda={`Uma pessoa em tempo integral. Os engajamentos e as capacidades viram FTE por ela: 0,5 FTE é ${fte && fte > 0 ? num(fte / 2, 2) + ' h' : 'a metade'} por semana.`}>
               <input id="cf-horas_fte" inputMode="decimal" value={f.horas_fte} onChange={mudar('horas_fte')} aria-invalid={!!erros.horas_fte} />
@@ -123,9 +124,9 @@ function Formulario({ c }: { c: ConfigLida }) {
           </div>
         </section>
         {c.ve_custos && (
-          <section className="painel">
-            <div className="painel-cab"><h2>Custos</h2></div>
-            <div className="form-grade cf-grade">
+          <section className="n-secao">
+            <div className="n-secao-topo"><h2>Custos</h2></div>
+            <div className="form-grid cf-grade">
               <Campo rotulo="Moeda" htmlFor="cf-moeda" erro={erros.moeda} ajuda="O código da ISO 4217. Vale para os orçamentos e o valor agregado.">
                 <input id="cf-moeda" value={f.moeda} maxLength={3} autoCapitalize="characters" spellCheck={false} onChange={mudar('moeda')} aria-invalid={!!erros.moeda} />
               </Campo>
@@ -136,8 +137,8 @@ function Formulario({ c }: { c: ConfigLida }) {
             </div>
           </section>
         )}
-        <section className="painel">
-          <div className="painel-cab"><h2>Endereço do app</h2></div>
+        <section className="n-secao">
+          <div className="n-secao-topo"><h2>Endereço do app</h2></div>
           <Campo rotulo="Endereço" htmlFor="cf-url_base" erro={erros.url_base}
             ajuda="Os avisos do portal levam a ele: as tarefas atribuídas, os riscos, as horas e os engajamentos.">
             <input id="cf-url_base" type="url" inputMode="url" spellCheck={false} value={f.url_base} onChange={mudar('url_base')} aria-invalid={!!erros.url_base} />
@@ -146,7 +147,7 @@ function Formulario({ c }: { c: ConfigLida }) {
       </fieldset>
       {pode && (
         <div className="cf-acoes">
-          <button className="btn claro" type="submit" disabled={!mudou || ocupado}>{ocupado ? 'Salvando' : 'Salvar'}</button>
+          <button className="btn solid" type="submit" disabled={!mudou || ocupado}>{ocupado ? 'Salvando' : 'Salvar'}</button>
           <button className="btn ghost" type="button" disabled={!mudou || ocupado} onClick={() => { setF(inicial); setErros({}); }}>Desfazer</button>
         </div>
       )}
