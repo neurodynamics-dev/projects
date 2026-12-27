@@ -1,7 +1,7 @@
 /* Os tipos do que o Projects usa de nro-sso. Os dois arquivos ao lado são
    cópias de membro/sso/ e não se editam aqui: lá, testes/sso.mjs confere
    que as cópias são iguais. */
-import type { createClient, SupabaseClient } from '@supabase/supabase-js';
+import type { createClient, Session, SupabaseClient } from '@supabase/supabase-js';
 
 export interface OpcoesSso {
   url?: string;
@@ -21,6 +21,8 @@ export interface Sso {
   /** cai para 'local' onde o cookie da casa não funciona (localhost, cookies bloqueados) */
   loja: { modo: 'cookie' | 'local' };
   /** leva para a entrada, que devolve a pessoa a esta mesma tela */
+  /** a sessão; sem ela, leva à entrada e volta para esta tela */
+  exigirSessao(voltarPara?: string | null): Promise<Session | null>;
   irParaEntrada(voltarPara?: string | null, extra?: { motivo?: string; nivel?: 'aal2' }): void;
   sair(op?: { onde?: 'aqui' | 'todos' | 'outros'; ir?: boolean }): Promise<{ ok: boolean; erro: unknown }>;
 }

@@ -60,6 +60,7 @@
       { chave:'soma', nome:'SOMA', origem:'https://membro.neurodynamics.dev', caminho:'/' },
       { chave:'projects', nome:'Projects', origem:'https://projects.neurodynamics.dev', caminho:'/' },
       { chave:'docs', nome:'Docs', origem:'https://docs.neurodynamics.dev', caminho:'/' },
+      { chave:'studio', nome:'Studio', origem:'https://studio.neurodynamics.dev', caminho:'/' },
     ],
   };
 
@@ -470,8 +471,10 @@
       if (ev === 'SIGNED_OUT') {
         if (querSair || !antes) { antes = null; return; }
         antes = null;
-        /* outra aba deste endereço saiu, ou o servidor recusou a renovação */
-        setTimeout(() => acabou(loja.agora().sessao ? 'expirou' : 'saiu'), 0);
+        /* outra aba deste endereço saiu, ou o servidor recusou a renovação. O
+           aviso da outra aba pode chegar antes da mudança no localStorage. */
+        const dizer = n => !loja.agora().sessao ? acabou('saiu') : n ? setTimeout(dizer, 60, n - 1) : acabou('expirou');
+        setTimeout(dizer, 0, 5);
       } else if (s && !loja.retendo) antes = foto(s) || antes;
     });
 

@@ -120,7 +120,7 @@ export function ProvedorSessao({ children }: { children: ReactNode }) {
 
   const sair = useCallback(async () => {
     if (sso) { await sso.sair(); return; } // sai de todas as plataformas neste navegador e vai para a entrada
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: 'local' }); // só este aparelho; o padrão encerraria os outros e os agentes
     usuario.current = null;
     setEstado({ fase: 'fora' });
   }, []);
