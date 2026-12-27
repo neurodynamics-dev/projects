@@ -485,6 +485,7 @@ a:hover>.n-seta,a:hover .n-item-fim>.n-seta{transform:translateX(2px)}
 .tabela tbody tr:hover,.n-tabela tbody tr:hover{background:var(--toque)}
 .n-tabela td small{display:block;font-size:var(--t-menor);color:var(--tinta-3)}
 .n-tabela th button{display:inline-flex;align-items:center;gap:4px;min-height:34px}
+@media (pointer:coarse){.n-tabela th button{min-height:44px}}
 .n-tabela .fixa{position:sticky;left:0;background:var(--superficie)}
 
 /* ---------- nota (aviso dentro da página) ---------- */
@@ -556,6 +557,7 @@ a.n-metrica{transition:background var(--rapido)}a.n-metrica:hover{background:var
 .n-folha-pe{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:var(--e4) var(--e5);border-top:1px solid var(--linha);background:var(--camada)}
 .n-janela>.acts,.n-janela>.n-acoes{justify-content:flex-end;margin-top:var(--e6)}
 .n-janela h3+p{margin-top:10px;color:var(--tinta-2)}
+:is(.n-janela,#modal)>:is(h3,.n-tit)+:is(.fld,.n-pares,.n-duas-col,fieldset,form){margin-top:var(--e4)}
 @media (prefers-reduced-motion:no-preference){
   .n-janela[open]{animation:n-abre var(--medio) var(--curva)}
   .n-folha[open]{animation:n-desliza var(--medio) var(--curva)}
@@ -1489,6 +1491,8 @@ n-pintura.pronta canvas{opacity:1}
 .n-menu [role=option][data-hi]{background:var(--toque-2)}
 }
 @layer padroes{
+/* uma frase no pé de um número quebra; não empurra a página */
+.n-metrica .n-pe .n-estado{white-space:normal;text-align:left}
 :is(.n-barra,.n-kan-filtros) .n-seletor{width:auto;min-width:168px;max-width:240px;min-height:var(--alvo);padding-block:4px}
 .n-painel-sino{z-index:300;top:calc(var(--alto) + 2px);right:12px;width:min(400px,calc(100vw - 24px));max-width:none;max-height:min(620px,calc(100dvh - var(--alto) - 24px));padding:14px 18px 10px}
 .n-painel-sino:focus{outline:none}
@@ -1586,7 +1590,9 @@ n-pintura.pronta canvas{opacity:1}
   .n-tab .n-tabela td.c-rot{color:var(--tinta)}
   .n-tab .n-tabela td.n-tab-marca{order:0;width:22px}
   .n-tab .n-tabela td.n-tab-marca input{width:22px;height:22px}
-  .n-tab .n-tabela td.n-tab-acao{order:3;width:auto;margin-left:-6px}
+  /* o menu da linha fica no canto, mesmo com a última coluna larga */
+  .n-tab .n-tabela tbody tr:has(>.n-tab-acao){position:relative;padding-right:44px}
+  .n-tab .n-tabela td.n-tab-acao{position:absolute;top:6px;right:-10px;width:auto}
   .n-tab .n-tabela tr.n-tab-grupo{display:block;padding:0;border:0}
   .n-tab .n-tabela tr.n-tab-grupo::after{content:none}
   .n-tab .n-tabela tr.n-tab-grupo th{display:block;padding-inline:0}

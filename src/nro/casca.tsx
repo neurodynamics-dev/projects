@@ -5,7 +5,7 @@
    que a busca acha; o resto é daqui. */
 
 import { type KeyboardEvent as KE, type ReactNode, useEffect, useRef, useState } from 'react';
-import { BotaoIcone, Camada, type Gente, Retrato, Vazio } from './blocos';
+import { BotaoIcone, Camada, Carregando, type Gente, Retrato, Vazio } from './blocos';
 import { Ic, type NomeIcone } from './icones';
 import { junta } from './junta';
 import type { ItemMenu } from './nro';
@@ -221,7 +221,7 @@ export function notaDaBusca(termo: string, ...textos: (string | null | undefined
     if (!t) continue;
     const x = semAcento(t), i = x.indexOf(alvo);
     if (i === 0) m = Math.max(m, 100);
-    else if (i > 0) m = Math.max(m, /[^a-z0-9]/.test(x[i - 1]) ? 60 : 30);
+    else if (i > 0) m = Math.max(m, /[^a-z0-9]/.test(x.charAt(i - 1)) ? 60 : 30);
   }
   return m;
 }
@@ -229,12 +229,17 @@ export function notaDaBusca(termo: string, ...textos: (string | null | undefined
 export const melhores = <T,>(termo: string, l: T[], textos: (x: T) => (string | null | undefined)[], faz: (x: T) => Achado, max = 6) => l
   .map(x => ({ x, v: notaDaBusca(termo, ...textos(x)) })).filter(x => x.v).sort((a, b) => b.v - a.v).slice(0, max).map(({ x }) => faz(x));
 
-/** A busca que também leva. procurar('') devolve o que se vê antes de escrever. */
-export function Paleta({ exemplo, vazio, procurar, aoAbrir, onFechar }: {
+/** A busca que também leva. procurar('') devolve o que se vê antes de escrever.
+    Quando a resposta vem do servidor, aoEscrever guarda o texto no app, a
+    consulta roda lá e procurar devolve o que já chegou. */
+export function Paleta({ exemplo, vazio, procurar, aoEscrever, buscando, aoAbrir, onFechar }: {
   /** o que dá para procurar: "Plano, tarefa, pessoa ou tela" */
   exemplo: string;
   vazio: { titulo: string; texto?: string };
   procurar: (q: string) => GrupoDeAchados[];
+  aoEscrever?: (q: string) => void;
+  /** a consulta ainda não voltou: não diz que não achou */
+  buscando?: boolean;
   aoAbrir: (para: string) => void;
   onFechar: () => void;
 }) {
@@ -259,10 +264,10 @@ export function Paleta({ exemplo, vazio, procurar, aoAbrir, onFechar }: {
       <div className="n-paleta-topo">
         <Ic n="buscar" />
         <input type="text" role="combobox" aria-label="Buscar" aria-expanded="true" aria-controls="pl-res" aria-activedescendant={todos.length ? `pl-${no}` : undefined}
-          autoComplete="off" spellCheck={false} placeholder={exemplo} value={q} onChange={e => setQ(e.target.value)} onKeyDown={tecla} />
+          autoComplete="off" spellCheck={false} placeholder={exemplo} value={q} onChange={e => { setQ(e.target.value); aoEscrever?.(e.target.value); }} onKeyDown={tecla} />
       </div>
       <div className="n-paleta-res" id="pl-res" role="listbox" aria-label="Resultados" ref={lista}>
-        {!todos.length && <Vazio titulo={vazio.titulo} texto={vazio.texto} />}
+        {!todos.length && (buscando ? <Carregando texto="Procurando" /> : <Vazio titulo={vazio.titulo} texto={vazio.texto} />)}
         {grupos.map(g => (
           <div key={g.rotulo} role="group" aria-label={g.rotulo}>
             <p className="grupo" aria-hidden="true">{g.rotulo}</p>

@@ -91,7 +91,7 @@ export function Abas<K extends string>({ rotulo, itens, atual, onMudar, classNam
     <div className={junta('n-secoes', className)} role="tablist" aria-label={rotulo}>
       {itens.map(i => (
         <button key={i.k} type="button" role="tab" aria-selected={i.k === atual} onClick={() => onMudar(i.k)}>
-          {i.rotulo}{!!i.n && <span className="n">{i.n}</span>}
+          {i.rotulo}{!!i.n && <> <span className="n">{i.n}</span></>}
         </button>
       ))}
     </div>
@@ -205,7 +205,7 @@ export interface Gente { nome: string; foto_url?: string | null }
 /** 'Ana de Souza Lima' → 'AL' */
 export const iniciais = (nome: string | null | undefined) => {
   const p = String(nome ?? '').trim().split(/\s+/).filter(x => x && !/^(d[aeo]s?|e)$/i.test(x));
-  return p.length ? ((p[0][0] ?? '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() : '?';
+  return p.length ? ((p[0]?.[0] ?? '') + (p.length > 1 ? p[p.length - 1]?.[0] ?? '' : '')).toUpperCase() : '?';
 };
 
 /** O rosto (ou as iniciais) de alguém. Sem pessoa, o lugar fica vago. Ao lado
@@ -312,7 +312,7 @@ export function Escolha<T extends string | number | null>({ valor, opcoes, onMud
   const escolher = (o: Opcao<T>) => { if (o.desativada) return; onMudar(o.valor); setAberta(false); bt.current?.focus(); };
   const mover = (d: number) => {
     let i = hi;
-    for (let k = 0; k < opcoes.length; k++) { i = (i + d + opcoes.length) % opcoes.length; if (!opcoes[i].desativada) break; }
+    for (let k = 0; k < opcoes.length; k++) { i = (i + d + opcoes.length) % opcoes.length; if (!opcoes[i]?.desativada) break; }
     setHi(i);
   };
   const tecla = (e: KE) => {

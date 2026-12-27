@@ -339,7 +339,7 @@
   const esqueleto = (n = 4) => `<div class="n-lista" aria-hidden="true">${Array.from({ length:n }, (_, i) => `<div class="n-item"><span class="n-esq" style="width:36px;height:36px;border-radius:12px"></span><span class="n-item-tx"><span class="n-esq" style="width:${[52, 38, 61, 45][i % 4]}%"></span></span></div>`).join('')}</div>`;
 
   /* seções: [chave, rótulo, href, contagem] */
-  const secoes = (l, atual, rotulo) => `<nav class="n-secoes" aria-label="${esc(rotulo || 'Seções')}">${l.filter(Boolean).map(([k, t, h, n]) => `<a href="${esc(h)}"${k === atual ? ' aria-current="page"' : ''}>${esc(t)}${n ? `<span class="n">${esc(n)}</span>` : ''}</a>`).join('')}</nav>`;
+  const secoes = (l, atual, rotulo) => `<nav class="n-secoes" aria-label="${esc(rotulo || 'Seções')}">${l.filter(Boolean).map(([k, t, h, n]) => `<a href="${esc(h)}"${k === atual ? ' aria-current="page"' : ''}>${esc(t)}${n ? ` <span class="n">${esc(n)}</span>` : ''}</a>`).join('')}</nav>`;
   /* recorte: [valor, rótulo]; aoMudar recebe o valor */
   const recorte = (l, atual, aoMudar, rotulo) => `<div class="n-recorte" role="group" aria-label="${esc(rotulo || 'Mostrar')}">${l.map(([v, t]) => `<button type="button" aria-pressed="${v === atual}" onclick="${esc(`${aoMudar}('${v}')`)}">${esc(t)}</button>`).join('')}</div>`;
 
