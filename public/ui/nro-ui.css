@@ -514,6 +514,8 @@ a:hover>.n-seta,a:hover .n-item-fim>.n-seta{transform:translateX(2px)}
    Cada número é uma superfície: rótulo, valor com a unidade ao lado e, no
    pé, a forma do dado. Dentro de outra superfície vira miolo. */
 .metricas,.n-metricas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:var(--vao);margin:0 0 var(--vao)}
+/* no celular, dois por linha: número sozinho numa linha empurra o conteúdo para fora da tela */
+@media (max-width:560px){.metricas,.n-metricas{grid-template-columns:repeat(2,minmax(0,1fr))}:is(.metricas,.n-metricas)>:last-child:nth-child(odd){grid-column:1/-1}}
 .metrica,.n-metrica{display:flex;flex-direction:column;gap:2px;min-width:0;padding:16px 18px 18px;border:0;border-radius:var(--raio-g);background:var(--superficie);box-shadow:none;color:var(--tinta)}
 :is(.n-superficie,.n-widget,.n-secao:not(.solta),.card,.n-duas-lista,.n-duas-detalhe,.n-janela,.n-folha,.luz) :is(.metrica,.n-metrica){background:var(--miolo);border-radius:var(--raio-m);padding:12px 14px 14px}
 :is(.n-superficie,.n-widget,.n-secao:not(.solta),.card,.n-duas-lista,.n-duas-detalhe,.n-janela,.n-folha,.luz) :is(.metricas,.n-metricas){gap:8px;margin:0 0 var(--e4)}
@@ -654,10 +656,11 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 /* ---------- as etapas: por onde passou, onde está, o que falta ----------
    Um bloco por etapa. Cumprida, leva o visto; a atual é a cheia; o que
    ainda não aconteceu é hachurado. Embaixo, quem e quando. */
-.n-caminho{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:0 0 var(--e4);padding:0}
+/* sem largura para o nome, a etapa desce de linha: nome cortado não diz com quem está */
+.n-caminho{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:8px 4px;margin:0 0 var(--e4);padding:0}
 .n-caminho>li{min-width:0;display:flex;flex-direction:column;gap:8px;font-size:var(--t-menor);color:var(--tinta-3);line-height:1.35}
 .n-etapa{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;padding:5px 12px 5px 15px;border-radius:var(--raio);background-color:var(--toque-2);color:var(--tinta);font-weight:500;min-width:0}
-.n-etapa b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.n-etapa b{min-width:0;font-weight:500;line-height:1.25;overflow-wrap:break-word}
 .n-etapa svg{width:16px;height:16px;flex:none}
 .n-caminho>li.feito .n-etapa{background:var(--acento-fundo)}.n-caminho>li.feito .n-etapa svg{color:var(--acento)}
 .n-caminho>li.agora .n-etapa{background:var(--marca);color:var(--marca-tx)}
@@ -669,7 +672,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .n-etapa-d{padding:0 6px 0 15px;display:flex;flex-direction:column;gap:6px;min-width:0}
 @keyframes n-respira{0%,100%{opacity:1}50%{opacity:.35}}
 @media (max-width:760px){
-  .n-caminho{grid-auto-flow:row;grid-auto-columns:auto;gap:8px}
+  .n-caminho{grid-template-columns:minmax(0,1fr);gap:8px}
   .n-caminho>li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center}
   .n-etapa-d{padding:0}
 }

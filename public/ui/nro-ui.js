@@ -357,9 +357,9 @@
   const erroNoCampo = (id, texto, focar = true) => { const c = document.getElementById(id), e = document.getElementById(`${id}-er`); if (e) e.textContent = texto || '';
     if (c) { texto ? c.setAttribute('aria-invalid', 'true') : c.removeAttribute('aria-invalid'); if (texto && focar) c.focus(); } return !texto; };
 
-  /* ---------- as etapas de um pedido ----------
+  /* ---------- as etapas de uma solicitação ----------
      etapas: [{ nome, situacao:'feito'|'agora'|'falta'|'parou', pessoa, texto }] */
-  const caminho = (etapas, rotulo) => `<ol class="n-caminho" aria-label="${esc(rotulo || 'Etapas do pedido')}">${etapas.map(e => `<li class="${e.situacao}"${e.situacao === 'agora' ? ' aria-current="step"' : ''}><span class="n-etapa"><b title="${esc(e.nome)}">${esc(e.nome)}</b><span class="sr">${{ feito:'concluída', agora:'em andamento', falta:'ainda não começou', parou:'interrompida' }[e.situacao]}</span>${e.situacao === 'feito' ? ic('visto') : e.situacao === 'parou' ? ic('fechar') : ''}</span>${e.texto || e.pessoa ? `<div class="n-etapa-d">${e.pessoa ? pessoa(e.pessoa, e.texto || false, 'p') : `<span>${esc(e.texto)}</span>`}</div>` : ''}</li>`).join('')}</ol>`;
+  const caminho = (etapas, rotulo) => `<ol class="n-caminho" aria-label="${esc(rotulo || 'Etapas da solicitação')}">${etapas.map(e => `<li class="${e.situacao}"${e.situacao === 'agora' ? ' aria-current="step"' : ''}><span class="n-etapa"><b title="${esc(e.nome)}">${esc(e.nome)}</b><span class="sr">${{ feito:'concluída', agora:'em andamento', falta:'ainda não começou', parou:'interrompida' }[e.situacao]}</span>${e.situacao === 'feito' ? ic('visto') : e.situacao === 'parou' ? ic('fechar') : ''}</span>${e.texto || e.pessoa ? `<div class="n-etapa-d">${e.pessoa ? pessoa(e.pessoa, e.texto || false, 'p') : `<span>${esc(e.texto)}</span>`}</div>` : ''}</li>`).join('')}</ol>`;
   /* eventos: [{ autor, texto (html), quando, fala, icone }] */
   const tempo = l => `<ol class="n-tempo">${l.map(e => `<li>${e.autor ? retrato(e.autor) : `<span class="n-marco">${ic(e.icone || 'registro')}</span>`}<div><p>${e.textoHtml || esc(e.texto)} <time datetime="${esc(e.quando)}">${esc(quando(e.quando))}</time></p>${e.fala ? `<div class="fala">${esc(e.fala)}</div>` : ''}</div></li>`).join('')}</ol>`;
 
