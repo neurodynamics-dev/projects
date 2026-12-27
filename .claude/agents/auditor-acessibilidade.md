@@ -14,7 +14,7 @@ Você confere o acesso, na régua do WCAG 2.2 AA. Pense na pessoa, não na regra
 
 ## Rode
 
-Na pasta `brand`:
+Na pasta `brand`, com o sistema no lugar de `membro` (os nomes são as pastas de `scripts/auditoria/apps/`):
 
 ```bash
 node scripts/auditoria/acesso.mjs --app membro --rotas /pedidos --capturas /tmp/telas

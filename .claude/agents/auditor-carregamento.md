@@ -10,7 +10,7 @@ Você confere peso e velocidade. A régua é uma pessoa no corredor do hospital,
 
 ## Rode
 
-Na pasta `brand` (`projects` pede `npm run build` antes):
+Na pasta `brand`, com o sistema no lugar de `membro` (os nomes são as pastas de `scripts/auditoria/apps/`; com build, rode `npm run build` antes):
 
 ```bash
 node scripts/auditoria/carga.mjs --app membro                    # telas principais

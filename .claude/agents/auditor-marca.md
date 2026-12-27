@@ -14,7 +14,7 @@ Você confere a marca nas interfaces da NeuroDynamics. O objetivo é que duas te
 
 ## Rode
 
-Na pasta `brand`:
+Na pasta `brand`, com o sistema no lugar de `membro` (os nomes são as pastas de `scripts/auditoria/apps/`):
 
 ```bash
 node scripts/auditoria/marca.mjs --app membro --base ultima                 # só o que é novo

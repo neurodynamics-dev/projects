@@ -66,4 +66,4 @@ No Projects, "tarefa" é o nome certo do item do plano. Rota (`#/pedidos`), fun�
 
 ## Conferir
 
-No `membro`, `node testes/textos.mjs` abre as telas. Nos outros, no `brand`: `node scripts/auditoria/marca.mjs --app projects --regra M17`. Palavra nova entra em `TEXTOS.md`, em `testes/textos.mjs` e em `scripts/auditoria/regras.json`.
+No `membro`, `node testes/textos.mjs` abre as telas. Nos outros, no `brand`: `node scripts/auditoria/marca.mjs --app projects --regra M17,M33,M34`, que lê vocabulário, títulos e vazios no código. Explicação à vista ele não acusa: leia as capturas. Palavra nova entra em `TEXTOS.md`, em `testes/textos.mjs` e em `scripts/auditoria/regras.json`.

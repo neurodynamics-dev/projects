@@ -467,7 +467,8 @@
   /* ---------- tema e texto ---------- */
   const TEMA = 'nd.tema', TEXTO = 'nd.texto', BASE = 'nd.base', escuroDoSistema = () => raiz.matchMedia?.('(prefers-color-scheme: dark)').matches;
   const lido = k => { try { return raiz.localStorage.getItem(k); } catch (_) { return null; } }, grava = (k, v) => { try { v ? raiz.localStorage.setItem(k, v) : raiz.localStorage.removeItem(k); } catch (_) {} };
-  const temaEscolhido = () => lido(TEMA) || 'claro';
+  /* data-tema-fixo no <html>: sistema de um tema só, como a mesa do Broadcast */
+  const temaEscolhido = () => doc.documentElement.dataset.temaFixo || lido(TEMA) || 'claro';
   const aplicarTema = () => { const t = temaEscolhido(); const r = doc.documentElement; r.dataset.tema = t === 'sistema' ? (escuroDoSistema() ? 'escuro' : 'claro') : t; const x = lido(TEXTO); x ? r.dataset.texto = x : delete r.dataset.texto; const b = lido(BASE); b ? r.dataset.base = b : delete r.dataset.base; };
   const tema = t => { grava(TEMA, t); aplicarTema(); doc.dispatchEvent(new CustomEvent('nro:tema', { detail:t })); };
   const texto = t => { grava(TEXTO, t === 'archivo' ? t : null); aplicarTema(); };

@@ -15,7 +15,7 @@ Com `brand/` ao lado do sistema, na pasta `brand`:
 node scripts/auditoria/tudo.mjs --app membro --rotas /pedidos --base ultima --capturas /tmp/telas
 ```
 
-`--app projects` pede `npm run build` antes. Sem `--rotas`, abre as telas principais, em cerca de um minuto por auditor. Sem `--base`, mostra também o que já existia. O que significa cada código: `marca.mjs --regras`, `acesso.mjs --verificacoes`, `carga.mjs --medidas`.
+Troque `membro` pelo sistema: os nomes são as pastas de `scripts/auditoria/apps/`. Sistema com build pede `npm run build` antes. Sem `--rotas`, abre as telas principais, em cerca de um minuto por auditor. Sem `--base`, mostra também o que já existia. O que significa cada código: `marca.mjs --regras`, `acesso.mjs --verificacoes`, `carga.mjs --medidas`.
 
 No `membro`, rode também `node testes/textos.mjs /pedidos`, com o portal em `http://localhost:8765`: título, vocabulário, vazio e explicação à vista.
 

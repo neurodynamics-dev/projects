@@ -594,7 +594,8 @@ a.n-metrica{transition:background var(--rapido)}a.n-metrica:hover{background:var
 @media (pointer:coarse){.n-info::after{content:'';position:absolute;inset:-10px}}
 
 /* recado que passa */
-#toast,.n-recados{position:fixed;left:auto;right:var(--e5);bottom:var(--e5);z-index:400;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(440px,calc(100vw - 32px));transform:none}
+/* dentro de uma janela ele vira popover: sai a moldura que o navegador põe */
+#toast,.n-recados{position:fixed;inset:auto var(--e5) var(--e5) auto;margin:0;padding:0;border:0;background:none;overflow:visible;z-index:400;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(440px,calc(100vw - 32px));transform:none}
 .toast,.n-recado{display:flex;align-items:center;gap:14px;width:auto;padding:12px 18px;border:0;border-radius:var(--raio-m);background:var(--tinta);color:var(--papel);font-size:var(--t-base);line-height:1.4;box-shadow:var(--sombra);animation:n-abre var(--medio) var(--curva)}
 .toast.err,.n-recado.erro{background:var(--erro);color:var(--folha)}
 .toast-acao,.n-recado button{flex:none;min-height:0;padding:2px 0;text-decoration:underline;text-underline-offset:.2em;color:inherit;font-weight:550}
@@ -893,6 +894,7 @@ button.n-marca:hover{background:var(--toque-2)}
   .n-lugar:not([hidden]){display:flex}
   .n-cab,.cab{padding-inline:6px}
   .n-pe-m{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:45;display:grid;grid-template-columns:repeat(5,1fr);padding:4px;border-radius:var(--raio-g);background:var(--camada);box-shadow:var(--sombra)}
+  body:has(.n-pe-m) :is(#toast,.n-recados){bottom:calc(84px + env(safe-area-inset-bottom))} /* acima da barra */
   .n-pe-m[hidden]{display:none}
   .n-pe-m a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:50px;border-radius:var(--raio-m);font-size:var(--t-nota);color:var(--tinta-3)}
   .n-pe-m svg{width:20px;height:20px}
@@ -1468,6 +1470,97 @@ n-pintura.pronta canvas{opacity:1}
   .n-kan-linha+.n-kan-linha::before{left:54px}
   .n-kan-fim{grid-column:2;grid-row:2;justify-content:flex-start}.n-kan-fim:empty{display:none}.n-kan-fim .n-kan-prazo{min-width:0}.n-kan-fim .n-kan-ets{display:none}
   .n-kan-quem{grid-column:3;grid-row:1/3}
+}
+}
+
+/* ---------- mapa de ramos ----------
+   O tronco é o que vale; cada ramo, uma proposta. Tracejado é o que ainda
+   não aconteceu. A marcação e as linhas vêm de react/ramos.tsx. */
+@layer padroes{
+.n-ramos{--passo:16px;--hora:64px;position:relative;min-width:0}
+.n-ramos-linhas{position:absolute;top:0;left:var(--hora);width:calc(var(--passo)*(var(--faixas) + 1));height:100%;overflow:visible;pointer-events:none;fill:none;stroke-width:1.75;stroke-linecap:round;clip-path:inset(0 -9999px 0 0)}
+.n-ramos-linhas path{fill:none;transition:opacity var(--medio)}
+.n-ramos-linhas .vao{stroke:var(--superficie);stroke-width:6;stroke-linecap:butt}
+.n-ramos-linhas .adiante{stroke-dasharray:1 5}
+.n-ramos-linhas .liga{stroke-width:1;opacity:.5}
+.n-ramos-linhas .tronco{stroke:var(--tinta);stroke-width:2}
+.n-ramos-linhas .tronco.adiante{stroke:var(--tinta-3);stroke-width:1.5}
+.n-ramos-linhas .encerrado{opacity:.4}
+.n-ramos-linhas [data-apagado]{opacity:.2}
+.n-ramos-linhas circle{fill:var(--superficie);stroke-width:2}
+.n-ramos-linhas circle.vivo{fill:currentColor;fill:var(--acento);stroke:var(--superficie)}
+.n-ramos-topo{display:flex;align-items:center;gap:var(--e3);min-height:44px;padding-left:calc(var(--hora) + var(--passo)*(var(--faixas) + 1))}
+.n-ramos-topo h2{display:flex;align-items:center;gap:8px;margin:0;font-family:var(--f-titulo);font-size:var(--t-4);font-weight:550;letter-spacing:-.018em}
+.n-ramos-topo>:last-child:not(h2){margin-left:auto}
+.n-ramos-tronco{position:absolute;left:calc(var(--hora) + var(--passo)/2);top:8px;transform:translateX(-22px);z-index:1;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px 0 6px;border-radius:var(--raio-p);background:var(--miolo);color:var(--tinta);font-size:var(--t-menor);font-weight:550}
+.n-ramos-tronco svg{width:16px;height:16px}
+.n-ramos-vazio{padding:10px 0 14px calc(var(--hora) + var(--passo)*(var(--faixas) + 1));color:var(--tinta-3)}
+.n-ramos-lista{list-style:none;margin:0;padding:0}
+
+.n-ramo-linha{position:relative;display:grid;grid-template-columns:var(--hora) calc(var(--passo)*(var(--faixas) + 1)) minmax(0,1fr);align-items:start;padding:3px 0}
+.n-ramo-linha>time{padding-top:13px;font-size:var(--t-menor);line-height:20px;color:var(--tinta-3);font-variant-numeric:tabular-nums}
+.n-ramo-no{position:absolute;left:calc(var(--hora) + var(--passo)*var(--f) + var(--passo)/2);top:26px;transform:translate(-50%,-50%);display:grid;place-items:center;width:11px;height:11px;border-radius:50%;background:var(--superficie);border:2px solid var(--cor);transition:opacity var(--medio)} /* auditar: ok, o ponto do ramo */
+.n-ramo-no[data-apagado]{opacity:.35}
+.n-ramo-no.ato{width:auto;height:auto;border:0;box-shadow:0 0 0 2px var(--superficie)}
+.n-ramo-no.ato .n-retrato{--tam:24px;box-shadow:0 0 0 2px var(--cor)}
+.n-ramo-no.entra{width:20px;height:20px;border:0;background:var(--tinta);color:var(--papel)}
+.n-ramo-no.fim{width:18px;height:18px;border:0;background:var(--cor);color:var(--superficie)}
+.n-ramo-no svg{width:14px;height:14px;stroke-width:2.2}
+.n-ramo-corpo{grid-column:3;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 14px;min-height:46px;padding:4px 0 4px 10px;border:1px solid transparent;border-radius:var(--raio-m)}
+.n-ramo-linha.espera>.n-ramo-corpo{grid-template-columns:auto minmax(0,1fr) auto}
+.n-ramo-tx{min-width:0;color:inherit}
+.n-ramo-tx b{display:block;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
+.n-ramo-linha:not(.espera) .n-ramo-tx b{font-weight:450}
+a.n-ramo-tx:hover b{text-decoration:underline;text-underline-offset:.25em}
+.n-ramo-tx small{display:block;margin-top:1px;font-size:var(--t-menor);line-height:1.45;color:var(--tinta-3)}
+/* a cor vai no ponto, o texto fica em tinta: o código é que diz qual é o ramo */
+.n-ramo-nome{display:inline-flex;align-items:center;gap:5px;margin-right:8px;color:var(--tinta-2);font-weight:500;white-space:nowrap}
+.n-ramo-nome::before{content:'';width:8px;height:8px;background:var(--cor)}
+.n-ramo-dia{display:none}
+.n-ramo-ato{display:inline-flex;align-items:center;gap:6px;min-width:104px;font-size:var(--t-menor);color:var(--tinta-3);white-space:nowrap}
+.n-ramo-ato svg{width:16px;height:16px;flex:none}
+.n-ramo-ato.ok svg{color:var(--ok)}.n-ramo-ato.atencao svg{color:var(--atencao)}.n-ramo-ato.erro svg{color:var(--erro)}
+.n-ramo-fim .btn svg{display:none}
+.n-ramo-fim{display:flex;align-items:center;gap:12px;font-size:var(--t-menor);color:var(--tinta-3)}
+/* aberta, a linha vira o cartão da proposta, na cor do ramo */
+.n-ramo-linha.aberta>.n-ramo-corpo{padding:12px 14px 16px 9px;border-color:var(--cor);background:var(--folha)}
+.n-ramo-linha.aberta>.n-ramo-no{top:35px}.n-ramo-linha.aberta>time{padding-top:22px}
+.n-ramo-cartao{grid-column:2/-1;min-width:0;padding-top:8px;animation:n-surge var(--medio)}
+
+.n-ramos-agora{position:relative;display:flex;align-items:center;height:40px}
+.n-ramos-agora time{position:relative;z-index:1;padding:3px 7px;border-radius:var(--raio-p);background:var(--acento-fundo);color:var(--acento);font-size:var(--t-menor);font-weight:550;font-variant-numeric:tabular-nums;white-space:nowrap}
+.n-ramos-agora i{position:absolute;inset:50% 0 auto calc(var(--hora) - 6px);height:1px;background:var(--acento);opacity:.45}
+.n-ramos-mais{position:absolute;z-index:1;bottom:4px;left:calc(var(--hora) + var(--passo)*(var(--faixas) + 1) + 10px)}
+.n-ramos:has(>.n-ramos-mais){padding-bottom:52px}
+
+@media (prefers-reduced-motion:no-preference){
+  /* a única entrada: as linhas crescem do passado até o agora */
+  .n-ramos-linhas{animation:n-cresce var(--lento) var(--curva)}
+  .n-ramos-linhas circle.vivo{animation:n-vivo 2.4s ease-in-out infinite}
+}
+@keyframes n-cresce{from{clip-path:inset(100% -9999px 0 0)}}
+@keyframes n-vivo{50%{opacity:.35}}
+@media (max-width:760px){
+  .n-ramos{--passo:11px;--hora:0px}
+  .n-ramo-linha>time{display:none}
+  .n-ramo-dia{display:inline}
+  .n-ramos-tronco{left:0;transform:none;position:relative;top:0;margin-left:-2px}
+  .n-ramos-topo{flex-wrap:wrap;padding-left:0;gap:8px 10px;padding-bottom:8px}
+  .n-ramos-topo>:last-child:not(h2){flex-basis:100%;margin-left:0;flex-wrap:wrap}
+  .n-ramo-linha.espera>.n-ramo-corpo{grid-template-columns:minmax(0,1fr) auto}
+  .n-ramo-linha.espera>.n-ramo-corpo>.n-retrato{display:none}
+  .n-ramo-cartao{grid-column:1/-1}
+  .n-ramo-linha.aberta{grid-template-columns:calc(var(--passo)*2.2) minmax(0,1fr)}
+  .n-ramo-linha.aberta>.n-ramo-corpo{grid-column:2;position:relative;z-index:1;padding:10px 12px 14px}
+  /* o texto fica com a largura: o verbo vira ícone, e abrir, uma seta */
+  .n-ramo-ato{min-width:0}
+  :is(.n-ramo-ato,.n-ramo-fim .btn:not(.solid))>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .n-ramo-fim .btn:not(.solid){width:44px;padding:0;justify-content:center;border-color:transparent;background:none}
+  .n-ramo-fim .btn:not(.solid) svg{display:block}
+  .n-ramo-fim .btn.solid{padding-inline:12px}
+  .n-ramo-no.ato .n-retrato{--tam:20px}
+  .n-ramos-agora{justify-content:flex-end}
+  .n-ramos-agora i{left:0}
 }
 }
 

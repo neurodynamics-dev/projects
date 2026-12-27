@@ -10,7 +10,7 @@ Você decide se uma tela pode subir. Siga a skill `nro-revisar-interface`, do co
 
 ## Rode
 
-Na pasta `brand`:
+Na pasta `brand`, com o sistema no lugar de `membro` (os nomes são as pastas de `scripts/auditoria/apps/`):
 
 ```bash
 node scripts/auditoria/tudo.mjs --app membro --rotas /pedidos --base ultima --capturas /tmp/telas

@@ -1,6 +1,6 @@
 ---
 name: nro-interface
-description: Use ao criar ou mudar qualquer tela, janela, menu, lista, formulário, gráfico ou widget de um sistema da NeuroDynamics (SOMA, Projects e os próximos). Monta a tela com a biblioteca NRO UI, no lugar de HTML e CSS próprios, e termina com os auditores passando.
+description: Use ao criar ou mudar qualquer tela, janela, menu, lista, formulário, gráfico ou widget de um sistema da NeuroDynamics (SOMA, Projects, Broadcast, Docs, Studio e os próximos). Monta a tela com a biblioteca NRO UI, no lugar de HTML e CSS próprios, e termina com os auditores passando.
 ---
 
 <!-- Cópia de neurodynamics-dev/brand/.claude/skills/nro-interface/SKILL.md. Mude lá e rode node scripts/levar-skills.mjs. -->
@@ -8,6 +8,8 @@ description: Use ao criar ou mudar qualquer tela, janela, menu, lista, formulár
 # Montar uma tela com a NRO UI
 
 Leia antes `_biblioteca/LEIAME.md`, no repositório `brand`: as regras em uma página e as pinturas. A lista viva dos blocos está em `#/interface`, no SOMA.
+
+O sistema ainda não tem a pasta `ui/` (ou `public/ui/`)? Instale antes: em `brand`, `node scripts/preparar-sistema.mjs ../<repositório>`. O passo a passo está em `scripts/auditoria/LEIAME.md`, "Sistema novo".
 
 ## Na ordem
 
@@ -18,10 +20,12 @@ Leia antes `_biblioteca/LEIAME.md`, no repositório `brand`: as regras em uma p�
    - *Objeto*: estado no cabeçalho, etapas e conteúdo à esquerda, ficha à direita.
    - *Formulário*: coluna `.n-coluna`, uma superfície por passo.
    - *Caixa*: lista à esquerda, detalhe à direita.
-3. **Os blocos.** `UI.cab`, `UI.secao`, `UI.widget`, `UI.lista`, `UI.pares`, `UI.caminho`, `UI.metricas`, `UI.vazio`. Janela, menu e pergunta vêm de `NRO.*`.
+3. **Os blocos.** `UI.cab`, `UI.secao`, `UI.widget`, `UI.lista`, `UI.pares`, `UI.caminho`, `UI.metricas`, `UI.vazio`. Janela, menu e pergunta vêm de `NRO.*`. Com React, os mesmos blocos são componentes de `src/nro` (`Cabecalho`, `Secao`, `Ic`): é cópia da biblioteca, não edite ali. O que ainda não tem componente entra por `<Html html={UI.caminho(etapas)} />`.
 4. **Os quatro estados:** carregando (`UI.esqueleto`, do tamanho do que vem), vazio, erro e cheio.
 5. **O texto**, com a skill `nro-escrever`. Explicação não fica à vista: ou sai, ou vai para o (i), com `info` em `UI.cab`, `UI.secao`, `UI.campo` e `UI.opcoes`, ou `UI.info(texto, rotulo)`.
 6. **A prova**, com a skill `nro-revisar-interface`.
+
+Numa tela que já existe, liste antes o que ela faz: nada disso pode sumir. Depois troque os blocos de uma vez, sem deixar metade no CSS antigo.
 
 Falta um bloco? Proponha na biblioteca. Não crie outro na tela.
 
