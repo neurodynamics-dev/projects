@@ -286,6 +286,7 @@ main:focus,[tabindex="-1"]:focus{outline:none}
 /* ---------- campo ----------
    Rótulo sempre à vista, ajuda embaixo, erro que diz o que fazer. */
 .fld{display:flex;flex-direction:column;gap:6px;margin:0 0 var(--e5);min-width:0}
+.fld>label:not(.check),.fld>.n-tit>label{margin-block-end:0}
 .fld>label,.fld>.n-tit>label,.fld>.rot,.n-rot{font-family:var(--f-texto);font-size:var(--t-menor);font-weight:550;letter-spacing:0;text-transform:none;color:var(--tinta);line-height:1.35}
 .fld label .opc,.n-opcional{font-weight:400;color:var(--tinta-3)}
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),select,textarea,.sel,.n-campo{

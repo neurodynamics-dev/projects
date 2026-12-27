@@ -382,6 +382,12 @@
      Comportamento
      ============================================================ */
   const doc = raiz.document;
+  /* ao abrir, o navegador foca o primeiro botão que acha: se for o (i) do título, a dica abre sozinha. O foco vai ao que vem depois dele */
+  function focoNaJanela(d) {
+    if (!doc.activeElement?.matches?.('.n-info')) return;
+    const l = [...d.querySelectorAll('input:not([type=hidden]),select,textarea,button:not(.n-info),a[href],[tabindex="0"]')].find(e => !e.disabled && e.offsetParent !== null);
+    if (l) l.focus({ preventScroll:true }); else { d.tabIndex = -1; d.focus({ preventScroll:true }); }
+  }
   /* <dialog> nativo. O navegador prende o foco e o devolve ao fechar. */
   function camada(classe, conteudo, { persistente, rotulo, aoFechar } = {}) {
     const d = doc.createElement('dialog'); d.className = classe; d.innerHTML = conteudo;
@@ -391,7 +397,7 @@
     let baixou = false; d.addEventListener('pointerdown', e => { baixou = e.target === d; });
     d.addEventListener('click', e => { if (e.target.closest?.('[data-fecha]')) return d.close(e.target.closest('[data-fecha]').dataset.fecha);
       if (e.target === d && baixou && !persistente) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } });
-    doc.body.append(d); d.showModal(); return d;
+    doc.body.append(d); d.showModal(); focoNaJanela(d); return d;
   }
   const janela = (conteudo, op = {}) => camada(junta('n-janela', op.tamanho), conteudo, op);
   const folha = ({ titulo, subtitulo, corpoHtml, peHtml, larga, ...op } = {}) => camada(junta('n-folha', larga && 'larga'),
@@ -469,7 +475,7 @@
   if (doc) { aplicarTema(); raiz.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', aplicarTema); raiz.addEventListener?.('storage', e => { if ([TEMA, TEXTO, BASE].includes(e.key)) aplicarTema(); }); }
 
   raiz.UI = Object.assign(raiz.UI || {}, { esc, ic, info, estado, quadro, tomDe, iniciais, retrato, pessoa, pessoas, data, hora, dataCurta, quando, prazo, horas, cab, secao, widget, item, lista, vazio, nota, metricas, partes, riscos, feito, pares, indice, esqueleto, secoes, recorte, campo, opcoes, escolhas, erroNoCampo, caminho, tempo, dia:diaRiscos });
-  raiz.NRO = Object.assign(raiz.NRO || {}, { janela, folha, perguntar, menu, recado, ocupado, tema, texto, base, temaEscolhido, aplicarTema });
+  raiz.NRO = Object.assign(raiz.NRO || {}, { janela, folha, focoNaJanela, perguntar, menu, recado, ocupado, tema, texto, base, temaEscolhido, aplicarTema });
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /* ============================================================
@@ -1420,14 +1426,14 @@ void main(){vec2 p=vec2(gl_FragCoord.x,r.y*d-gl_FragCoord.y)/d;vec3 c;
 
   /* ---------- a coluna, as faixas, a lista ---------- */
   const compositor = (t, k, g) => { const o = t.compor; if (!o || o.coluna !== k || (o.grupo ?? '') !== (g ?? '')) return ''; const c = t.c.criar;
-    return `<form class="n-kan-compor" data-n-compor><textarea rows="1" aria-label="${esc(c.texto || 'Novo cartão')}" placeholder="${esc(c.exemplo || 'O que precisa ser feito')}">${esc(o.texto || '')}</textarea><div class="n-kan-previa" aria-live="polite">${o.texto && c.previa ? c.previa(o.texto) : esc(c.ajuda || '')}</div><div class="n-acoes"><button class="btn mini solid">Criar</button>${c.mais ? '<button type="button" class="btn mini" data-n-mais-campos>Mais campos</button>' : ''}<button type="button" class="n-bic p" data-n-descompor aria-label="Fechar">${ic('fechar')}</button></div></form>`; };
+    return `<form class="n-kan-compor" data-n-compor><textarea rows="1" aria-label="${esc(c.texto || 'Novo item')}" placeholder="${esc(c.exemplo || 'Título')}">${esc(o.texto || '')}</textarea><div class="n-kan-previa" aria-live="polite">${o.texto && c.previa ? c.previa(o.texto) : esc(c.ajuda || '')}</div><div class="n-acoes"><button class="btn mini solid">Criar</button>${c.mais ? '<button type="button" class="btn mini" data-n-mais-campos>Mais campos</button>' : ''}<button type="button" class="n-bic p" data-n-descompor aria-label="Fechar">${ic('fechar')}</button></div></form>`; };
   const conta = (c, n) => !n && !c.limite ? '' : `<span class="${junta('n-kan-n', c.limite && n > c.limite && 'passou')}">${c.limite ? `${n} de ${c.limite}` : n}</span>`;
   const cria = (t, c) => t.c.criar && (c.criar ?? !c.recolhe) && (!t.c.criar.pode || t.c.criar.pode(c.chave));
   const cabeca = (t, c, n, { sozinha } = {}) => { const fecha = recolhida(t, c), podeFechar = n > 0 && (c.recolhe || fecha);
     return `<header class="n-kan-cab"><h3>${marca(c)}<span>${esc(c.nome)}</span>${conta(c, n)}</h3>${podeFechar ? `<button type="button" class="n-bic p" data-n-dobra="${esc(c.chave)}" aria-expanded="${!fecha}" aria-label="${fecha ? 'Mostrar' : 'Recolher'} ${esc(c.nome)}" data-dica="${fecha ? 'Mostrar' : 'Recolher'}">${ic(fecha ? 'expandir' : 'recolher')}</button>` : ''}${cria(t, c) && !sozinha ? `<button type="button" class="n-bic p" data-n-cria="${esc(c.chave)}" aria-label="${esc(t.c.criar.texto || 'Novo cartão')} em ${esc(c.nome)}" data-dica="${esc(t.c.criar.texto || 'Novo cartão')}">${ic('mais')}</button>` : ''}</header>${c.limite && n > c.limite ? `<p class="n-kan-limite">Acima do limite de ${c.limite}</p>` : ''}`; };
   function celula(t, c, itens, g, semCabeca) {
     const fecha = recolhida(t, c), n = itens.length, ate = t.e.ate[c.chave] || t.c.porVez || 60, comp = compositor(t, c.chave, g);
-    return `<section class="${junta('n-kan-col', !n && !comp && 'vazia', fecha && n && 'fechada')}" data-col="${esc(c.chave)}"${g != null ? ` data-grupo="${esc(g)}"` : ''} aria-label="${esc(`${c.nome}, ${n === 1 ? 'um cartão' : n + ' cartões'}`)}">${semCabeca ? (fecha && n ? `<button type="button" class="n-kan-guardados" data-n-dobra="${esc(c.chave)}">${n}<span class="sr"> em ${esc(c.nome)}. Mostrar</span></button>` : '') : cabeca(t, c, n)}${comp}<ul class="n-kan-cartoes" role="list">${itens.slice(0, ate).map(x => cartao(t, x)).join('')}</ul>${n > ate ? `<button type="button" class="btn mini ghost" data-n-mais="${esc(c.chave)}">Mostrar mais ${Math.min(n - ate, t.c.porVez || 60)}</button>` : ''}${g == null && !comp && cria(t, c) ? `<button type="button" class="btn ghost n-kan-cria" data-n-cria="${esc(c.chave)}">${ic('mais')}${esc(t.c.criar.texto || 'Novo cartão')}</button>` : ''}</section>`;
+    return `<section class="${junta('n-kan-col', !n && !comp && 'vazia', fecha && n && 'fechada')}" data-col="${esc(c.chave)}"${g != null ? ` data-grupo="${esc(g)}"` : ''} aria-label="${esc(`${c.nome}, ${n === 1 ? 'um item' : n + ' itens'}`)}">${semCabeca ? (fecha && n ? `<button type="button" class="n-kan-guardados" data-n-dobra="${esc(c.chave)}">${n}<span class="sr"> em ${esc(c.nome)}. Mostrar</span></button>` : '') : cabeca(t, c, n)}${comp}<ul class="n-kan-cartoes" role="list">${itens.slice(0, ate).map(x => cartao(t, x)).join('')}</ul>${n > ate ? `<button type="button" class="btn mini ghost" data-n-mais="${esc(c.chave)}">Mostrar mais ${Math.min(n - ate, t.c.porVez || 60)}</button>` : ''}${g == null && !comp && cria(t, c) ? `<button type="button" class="btn ghost n-kan-cria" data-n-cria="${esc(c.chave)}">${ic('mais')}${esc(t.c.criar.texto || 'Novo cartão')}</button>` : ''}</section>`;
   }
   const trilhos = (t, por) => t.c.colunas.map(c => (por.get(c.chave) || []).length && !recolhida(t, c) || t.compor?.coluna === c.chave ? 'minmax(var(--n-kan-larga),1fr)' : 'minmax(var(--n-kan-fina),.36fr)').join(' ');
   const porColuna = (t, itens) => { const m = new Map(t.c.colunas.map(c => [c.chave, []])); for (const x of itens) { const k = colDe(t, x); (m.get(k) || m.values().next().value).push(x); } return m; };
