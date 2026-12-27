@@ -1,5 +1,5 @@
-/* Os globais da biblioteca NRO UI (public/ui/nro-ui.js), carregada antes
-   do app. Só o que o Projects usa; a lista inteira está na vitrine. */
+/* Os globais de nro-ui.js, carregado na página antes do app. Os de ícone
+   estão em nomes.d.ts, gerado junto com o conjunto. */
 
 export interface ItemMenu {
   texto?: string;
@@ -35,15 +35,15 @@ export interface Pergunta {
 declare module 'react' {
   namespace JSX {
     interface IntrinsicElements {
-      /** a luz da casa atrás de um widget (biblioteca, blocos/pintura.js) */
-      'n-pintura': { cena: 'veu' | 'horizonte' | 'fitas' | 'seda' | 'ceu'; v?: string; vivo?: string; noite?: string };
+      /** a luz da casa atrás de um widget (blocos/pintura.js) */
+      'n-pintura': { cena: 'veu' | 'horizonte' | 'fitas' | 'seda' | 'ceu'; v?: string; vivo?: string; noite?: string; semente?: string; hora?: string };
     }
   }
 }
 
 declare global {
-  var NRO_ICONES: Record<string, string>;
-  var NRO_ESTADOS: Record<string, string>;
+  /** os blocos que devolvem HTML em texto. Num app React, entram por <Html> */
+  var UI: Record<string, (...a: any[]) => string>;
   var NRO: {
     menu(botao: HTMLElement, itens: (ItemMenu | '-')[], op?: { rotulo?: string }): HTMLElement | undefined;
     recado(texto: string, op?: { erro?: boolean; acao?: { rotulo: string; fazer: () => void }; tempo?: number }): HTMLElement;

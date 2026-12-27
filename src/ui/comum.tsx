@@ -3,6 +3,7 @@
 
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import type { Saude } from '../lib/tipos';
+import { avisar as recado, falhou } from '../nro/recados';
 import { Estado, type Tom } from './blocos';
 import type { NomeEstado } from './icones';
 
@@ -13,13 +14,10 @@ interface AcaoAviso { rotulo: string; fazer: () => void }
 interface CtxAvisos { avisar(texto: string, tipo?: TipoAviso, acao?: AcaoAviso): void; falhou(e: unknown): void }
 const Avisos = createContext<CtxAvisos | null>(null);
 
-function avisar(texto: string, tipo: TipoAviso = 'ok', acao?: AcaoAviso) {
-  const r = NRO.recado(texto, { erro: tipo === 'erro', acao });
-  if (tipo === 'erro') r.setAttribute('role', 'alert');
-}
+const avisar: CtxAvisos['avisar'] = (texto, tipo = 'ok', acao) => recado(texto, { erro: tipo === 'erro', acao });
 
 export function ProvedorAvisos({ children }: { children: ReactNode }) {
-  const valor = useMemo(() => ({ avisar, falhou: (e: unknown) => avisar(e instanceof Error ? e.message : String(e), 'erro') }), []);
+  const valor = useMemo(() => ({ avisar, falhou }), []);
   return <Avisos.Provider value={valor}>{children}</Avisos.Provider>;
 }
 
@@ -29,9 +27,7 @@ export function useAvisos(): CtxAvisos {
   return c;
 }
 
-/** Pergunta e espera: resolve com true ou false. */
-export const confirmar = (titulo: string, texto: string, op: { sim?: string; perigo?: boolean } = {}) =>
-  NRO.perguntar({ titulo, texto, botao: op.sim ?? 'Confirmar', perigo: op.perigo });
+export { confirmar } from '../nro/recados';
 
 /* ---------------- saúde, status, prioridade ---------------- */
 

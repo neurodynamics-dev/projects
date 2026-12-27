@@ -8,39 +8,20 @@
 
 /* ---- o que o app pede dos blocos ------------------------------- */
 .sr,.so-leitor{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.t-ok{--st:var(--ok);--tc:var(--ok)}.t-atencao{--st:var(--atencao);--tc:var(--atencao)}.t-erro{--st:var(--erro);--tc:var(--erro)}
-.t-info{--st:var(--info);--tc:var(--info)}.t-neutro{--st:var(--neutro);--tc:var(--neutro)}
-.tx[class*="t-"],.pj-marca{color:var(--st)}
-.pj-marca{width:18px;height:18px;flex:none}
+.tx[class*="t-"]{color:var(--st)}
 .dim{color:var(--tinta-3)}
 .neg,.ruim,.atrasado{color:var(--erro)}
 input.atrasado{border-color:var(--erro)}
-.n-prog[class*="t-"] i{background:var(--st)}
 .n-cod,.reg{white-space:nowrap}
 .n-rodape{align-items:center}
 .n-pedir>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 fieldset:disabled :is(.btn,.n-recorte button){opacity:.45;pointer-events:none}
-.pj-titulo{display:flex;align-items:center;gap:8px;min-width:0}
-.pj-esq{display:grid;gap:var(--vao)}
-.pj-ninguem{background:var(--toque-2);color:var(--tinta-3)}
 .n-pessoas .n-retrato{--tam:26px}
 .n-nota{margin-bottom:var(--vao)}
 .n-secao .n-nota:last-child{margin-bottom:0}
 .n-superficie>.n-barra,.n-secao>.n-barra{margin-bottom:var(--e4)}
-/* a escolha: o botão tem a forma do campo e a seta no fim */
-.pj-escolha{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;cursor:pointer}
-.pj-escolha>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pj-escolha>svg{color:var(--tinta-3)}
-.pj-escolha:disabled{background:var(--toque);border-color:var(--linha);color:var(--tinta-3);cursor:not-allowed}
-.n-menu [role="option"][data-hi]{background:var(--toque-2)}
-:is(.n-barra,.gt-barra-ferr,.n-kan-filtros) .pj-escolha{width:auto;min-width:168px;max-width:240px;min-height:var(--alvo);padding-block:4px}
-.pj-notif{z-index:300;top:calc(var(--alto) + 2px);right:12px;width:min(400px,calc(100vw - 24px));max-width:none;max-height:min(620px,calc(100dvh - var(--alto) - 24px));padding:14px 18px 10px}
-.pj-notif:focus{outline:none}
-.pj-notif li+li{border-top:1px solid var(--linha)}
-.pj-notif .n-item{border:0;align-items:start}
-.pj-notif .n-item::before{content:'';position:absolute;inset:2px -10px;border-radius:var(--raio)}
-.pj-notif .n-item.nova::before{background:var(--acento-fundo)}
+.gt-barra-ferr .n-seletor{width:auto;min-width:168px;max-width:240px;min-height:var(--alvo);padding-block:4px}
 /* a janela: o corpo rola inteiro, as ações no pé */
 .n-janela-corpo{margin-top:var(--e4)}
 .pj-ini{margin-right:auto}
@@ -254,7 +235,7 @@ html:has(.login-wrap){scrollbar-gutter:auto} /* a calha da rolagem mostra o fund
 .insp input:is(.insp-lag,.insp-un-in){width:56px;min-height:30px;padding:2px 6px;font-size:var(--t-menor);text-align:right}
 .insp-un{font-size:var(--t-nota);color:var(--tinta-3)}
 .insp-nova{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 var(--e4)}
-.insp-nova .pj-escolha{flex:1 1 160px;width:auto}
+.insp-nova .n-seletor{flex:1 1 160px;width:auto}
 .insp-pe{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;border-top:1px solid var(--linha)}
 .insp-atual{font-size:var(--t-nota);color:var(--tinta-3)}
 @media (max-width:1200px){
@@ -390,14 +371,9 @@ a.mencao.eu,.md a.mencao.eu{background:var(--acento);color:var(--superficie)}
 .vg>div>*{margin-bottom:var(--vao)}
 .vg h3{margin:var(--e5) 0 var(--e2);font-family:var(--f-texto);font-size:var(--t-base);font-weight:600;letter-spacing:0}
 .vg .indice .val{font-size:var(--t-3)}
-.pj-veu>n-pintura{--pintura-texto:1}
-/* a frente do véu fica onde está o andamento, atrás do texto quando ele é
-   pouco: no escuro, a pintura baixa desse lado para a letra se ler */
-:root[data-tema="escuro"] .pj-veu>n-pintura{-webkit-mask-image:linear-gradient(to right,rgb(0 0 0/.3) 30%,#000 60%);mask-image:linear-gradient(to right,rgb(0 0 0/.3) 30%,#000 60%)} /* auditar: ok, máscara que baixa a luz da pintura atrás do texto, para a letra ter contraste */
 /* a tabela rola de lado quando não cabe; dentro da rolagem o cabeçalho não gruda no alto da página */
 .n-tab.n-rola .n-tabela thead th{position:static}
-.pj-veu .n-mz-n{flex-direction:column;align-items:flex-start;gap:6px}
-.pj-veu .n-tipos{flex-direction:column;gap:2px}
+.com-veu .n-tipos{flex-direction:column;gap:2px}
 .vg .n-metricas{grid-template-columns:repeat(4,minmax(0,1fr))}
 .vg .n-metricas:not(:has(>:nth-child(3))){grid-template-columns:repeat(2,minmax(0,1fr))}
 .vg .n-lateral .n-pares>div{grid-template-columns:minmax(0,1fr) auto}

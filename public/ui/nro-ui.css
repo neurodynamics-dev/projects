@@ -1469,6 +1469,39 @@ n-pintura.pronta canvas{opacity:1}
 }
 }
 
+/* ---------- o que os componentes de react/ pedem ----------
+   Valem também em HTML solto: a escolha com lista própria, o título com um
+   controle ao lado, a marca de estado sozinha, o widget com véu e o painel
+   do sino. */
+@layer blocos{
+.t-ok{--st:var(--ok);--tc:var(--ok)}.t-atencao{--st:var(--atencao);--tc:var(--atencao)}.t-erro{--st:var(--erro);--tc:var(--erro)}
+.t-info{--st:var(--info);--tc:var(--info)}.t-neutro{--st:var(--neutro);--tc:var(--neutro)}
+.n-marca-estado{width:18px;height:18px;flex:none;color:var(--st)}
+.n-prog[class*="t-"] i{background:var(--st)}
+.n-cab-tit{display:flex;align-items:center;gap:8px;min-width:0}
+.n-esqueleto{display:grid;gap:var(--vao)}
+.n-retrato.vago{background:var(--toque-2);color:var(--tinta-3)}
+/* o botão tem a forma do campo e a seta no fim */
+.n-seletor{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;cursor:pointer}
+.n-seletor>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.n-seletor>span.dim,.n-seletor>svg{color:var(--tinta-3)}
+.n-seletor:disabled{background:var(--toque);border-color:var(--linha);color:var(--tinta-3);cursor:not-allowed}
+.n-menu [role=option][data-hi]{background:var(--toque-2)}
+}
+@layer padroes{
+:is(.n-barra,.n-kan-filtros) .n-seletor{width:auto;min-width:168px;max-width:240px;min-height:var(--alvo);padding-block:4px}
+.n-painel-sino{z-index:300;top:calc(var(--alto) + 2px);right:12px;width:min(400px,calc(100vw - 24px));max-width:none;max-height:min(620px,calc(100dvh - var(--alto) - 24px));padding:14px 18px 10px}
+.n-painel-sino:focus{outline:none}
+.n-painel-sino li+li{border-top:1px solid var(--linha)}
+.n-painel-sino .n-item{border:0;align-items:start}
+.n-painel-sino .n-item::before{content:'';position:absolute;inset:2px -10px;border-radius:var(--raio)}
+.n-painel-sino .n-item.nova::before{background:var(--acento-fundo)}
+/* o véu atrás de um número: o texto fica do lado em que a luz é baixa */
+.com-veu>n-pintura{--pintura-texto:1}
+:root[data-tema="escuro"] .com-veu>n-pintura{-webkit-mask-image:linear-gradient(to right,rgb(0 0 0/.3) 30%,#000 60%);mask-image:linear-gradient(to right,rgb(0 0 0/.3) 30%,#000 60%)} /* auditar: ok, máscara que baixa a luz da pintura atrás do texto, para a letra ter contraste */
+.com-veu .n-mz-n{flex-direction:column;align-items:flex-start;gap:6px}
+}
+
 /* Tabela que se busca, filtra, ordena e marca. O uso está em tabela.js.
    No computador é tabela, com o cabeçalho preso ao alto da janela; no
    celular cada linha vira um item de lista. */

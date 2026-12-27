@@ -6,21 +6,10 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import { PORTAL_URL } from '../config';
 import { useContaSessao } from '../lib/sessao';
 import { sso } from '../lib/supabase';
+import { Porta as PortaNro } from '../nro/casca';
 import { Botao, Campo, Nota } from './blocos';
 
-/** a entrada é sempre no escuro, com a imagem da casa ao lado */
-function Porta({ children }: { children: ReactNode }) {
-  return (
-    <div className="login-wrap noite">
-      <div className="lg-fundo" aria-hidden="true" />
-      <div className="lg-frase" aria-hidden="true"><p>Projetos, do escopo à entrega.</p></div>
-      <main className="login">
-        <div className="lg"><img src="/ui/marca/projects.svg" alt="NeuroDynamics Projects" height="26" /></div>
-        {children}
-      </main>
-    </div>
-  );
-}
+const Porta = ({ children }: { children: ReactNode }) => <PortaNro sistema="projects" nome="Projects" frase="Projetos, do escopo à entrega.">{children}</PortaNro>;
 
 /** a caminho da entrada única; o botão serve a quem voltou com o navegador e ficou aqui */
 function IndoParaEntrada() {

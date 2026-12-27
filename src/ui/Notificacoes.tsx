@@ -1,31 +1,20 @@
 /* As notificações, as mesmas do SOMA, presas ao sino da barra do alto. */
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback } from 'react';
 import { PORTAL_URL, PROJECTS_URL } from '../config';
 import { chaves, useNotificacoes } from '../lib/consultas';
 import { relativo } from '../lib/formato';
 import { destino, ir } from '../lib/rota';
 import { useSessao } from '../lib/sessao';
 import { sb } from '../lib/supabase';
+import { PainelDoSino } from '../nro/casca';
 import { Botao, Carregando, Vazio } from './blocos';
 
 export function Notificacoes({ onFechar }: { onFechar: () => void }) {
   const s = useSessao();
   const qc = useQueryClient();
   const notif = useNotificacoes(s.perfil.registro);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const fora = (e: MouseEvent) => {
-      const t = e.target as HTMLElement;
-      if (!ref.current?.contains(t) && !t.closest('#sino')) onFechar();
-    };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { onFechar(); document.getElementById('sino')?.focus(); } };
-    document.addEventListener('mousedown', fora);
-    document.addEventListener('keydown', esc);
-    ref.current?.focus();
-    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
-  }, [onFechar]);
 
   const marcar = useCallback(async (ids: number[]) => {
     if (!ids.length) return;
@@ -46,11 +35,7 @@ export function Notificacoes({ onFechar }: { onFechar: () => void }) {
   const lista = notif.data ?? [];
   const naoLidas = lista.filter(n => !n.lida).map(n => n.id);
   return (
-    <div className="n-menu pj-notif" ref={ref} role="dialog" aria-label="Notificações" tabIndex={-1}>
-      <div className="n-sup-topo">
-        <h2>Notificações</h2>
-        {naoLidas.length > 0 && <Botao mini onClick={() => void marcar(naoLidas)}>Marcar todas como lidas</Botao>}
-      </div>
+    <PainelDoSino onFechar={onFechar} acao={naoLidas.length > 0 && <Botao mini onClick={() => void marcar(naoLidas)}>Marcar todas como lidas</Botao>}>
       {notif.isLoading && <Carregando />}
       {!notif.isLoading && !lista.length && <Vazio titulo="Tudo lido" texto="Menções, prazos e decisões dos seus planos aparecem aqui." />}
       <ul className="n-lista">
@@ -63,6 +48,6 @@ export function Notificacoes({ onFechar }: { onFechar: () => void }) {
           </li>
         ))}
       </ul>
-    </div>
+    </PainelDoSino>
   );
 }
