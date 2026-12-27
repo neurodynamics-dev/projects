@@ -634,7 +634,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .cab-meta,.n-cab-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px var(--e3);font-size:var(--t-menor);color:var(--tinta-3)}
 .cab-voltar,.voltar,.n-voltar{display:inline-flex;align-items:center;gap:6px;min-height:30px;margin:0;font-size:var(--t-menor);font-weight:450;color:var(--tinta-3);letter-spacing:0;text-transform:none}
 .cab-voltar:hover,.voltar:hover,.n-voltar:hover{color:var(--tinta)}
-@media (pointer:coarse){.cab-voltar,.voltar,.n-voltar{min-height:44px}}
+@media (pointer:coarse){.cab-voltar,.voltar,.n-voltar{min-height:44px}.cab-meta>a,.n-cab-meta>a{display:inline-flex;align-items:center;min-height:44px}}
 .trilha,.n-trilha{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:var(--t-menor);color:var(--tinta-3);min-height:30px}
 .trilha a:hover,.n-trilha a:hover{color:var(--tinta);text-decoration:underline;text-underline-offset:.2em}
 .trilha>*+*::before,.n-trilha>*+*::before{content:'/';margin-right:8px;color:var(--linha-campo)}

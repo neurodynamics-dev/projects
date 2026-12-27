@@ -20,9 +20,9 @@ export interface Sso {
   sb: SupabaseClient;
   /** cai para 'local' onde o cookie da casa não funciona (localhost, cookies bloqueados) */
   loja: { modo: 'cookie' | 'local' };
-  /** leva para a entrada, que devolve a pessoa a esta mesma tela */
   /** a sessão; sem ela, leva à entrada e volta para esta tela */
   exigirSessao(voltarPara?: string | null): Promise<Session | null>;
+  /** leva para a entrada, que devolve a pessoa a esta mesma tela */
   irParaEntrada(voltarPara?: string | null, extra?: { motivo?: string; nivel?: 'aal2' }): void;
   sair(op?: { onde?: 'aqui' | 'todos' | 'outros'; ir?: boolean }): Promise<{ ok: boolean; erro: unknown }>;
 }
